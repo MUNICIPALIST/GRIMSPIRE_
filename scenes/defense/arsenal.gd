@@ -470,6 +470,11 @@ func _update_bar() -> void:
 	%Weapons.text = "[right]%s\n%s     %s\n[color=#c8c8cc]R Перезарядка     F Верстак[/color]\n%s     [color=#c8c8cc]B Магазин[/color][/right]" % ["   ".join(parts), ability, grenade, skills]
 
 
+## Ширина надписей об оружии: по ней экран боя растягивает подложку.
+func get_bar_width() -> float:
+	return %Weapons.get_content_width()
+
+
 ## Короткая строка: чем стреляем, готовы ли способность и граната.
 func _show_short_bar() -> void:
 	const READY: String = "#e6e6e8"

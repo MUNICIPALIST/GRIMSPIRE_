@@ -94,7 +94,11 @@ func _process(_delta: float) -> void:
 	label.offset_top = top
 	label.offset_bottom = top + 56.0
 	$Back/WeaponPanel.offset_top = top
-	$Back/WeaponPanel.offset_left = -330.0 if HudLayout.is_full else -260.0
+	# Строка под названием оружия бывает длинной: подложка растёт вместе с ней.
+	var width: float = 330.0 if HudLayout.is_full else 260.0
+	if arsenal:
+		width = maxf(width, arsenal.get_bar_width() + 64.0)
+	$Back/WeaponPanel.offset_left = -width
 	if arsenal:
 		_score_label.visible = HudLayout.is_full and not Network.is_bases
 		$Back/ScorePanel.offset_bottom = 90.0 if _score_label.visible or Network.is_bases else 54.0
