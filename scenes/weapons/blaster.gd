@@ -18,6 +18,8 @@ const BODY_FACTOR: float = 1.5
 const WEAK_SPOT_FACTOR: float = 3.0
 ## Урон, который убивает кого угодно.
 const DEADLY: float = 100000.0
+## Во сколько раз взрыв слабее для пешего героя, чем для моба.
+const HERO_BLAST_SHARE: float = 6.0
 ## С какого нагрева идёт дымок.
 const SMOKE_HEAT: float = 0.45
 ## Попадания чаще этого складываются в одно число.
@@ -33,6 +35,8 @@ class Hit:
 	## Во что попали и куда толкает: см. Robot.feel_hit.
 	var part: int = Robot.Part.BODY
 	var push: Vector3
+	## Взрыв рядом: предел урона по герою для него другой.
+	var is_blast: bool = false
 
 ## Чем стреляем. Сам бластер описан в data/blaster.tres.
 @export var weapon: WeaponData
@@ -220,8 +224,39 @@ func _blast(center: Vector3) -> void:
 	for barrel: ExplosiveBarrel in get_tree().get_nodes_in_group("barrels"):
 		if barrel not in _hits and barrel.global_position.distance_to(center) < weapon.blast_radius:
 			barrel.take_damage(barrel.toughness)
-	Team.hurt_others(get_tree(), center, weapon.blast_radius, team, 3, 0, 0)
+	if Network.is_bases:
+		_blast_foes(center)
 	get_tree().call_group("map_ruin", "chip_at", center, weapon.blast_radius * 0.8, roundi(weapon.damage * weapon.ruin))
+
+
+## «Базы»: взрыв ранит чужих героев, их технику, башни и базу.
+## Сила падает к краю взрыва, как и для мобов.
+func _blast_foes(center: Vector3) -> void:
+	var full: float = weapon.damage * weapon.damage_factor
+	EnergyDome.take_blast(get_tree(), center, weapon.blast_radius, team, roundi(full))
+	for hero: Player in get_tree().get_nodes_in_group("player"):
+		var distance: float = hero.get_aim_point().distance_to(center)
+		var reach: float = weapon.blast_radius + (hero.vehicle.body_radius if hero.vehicle else 0.5)
+		if hero.team == team or hero in _hits or not hero.health.is_alive() or distance > reach or EnergyDome.is_covered(get_tree(), center, hero.get_aim_point(), team):
+			continue
+		var hit := Hit.new()
+		hit.damage = full * lerpf(1.0, 0.45, distance / reach)
+		# Пеший герой: у него 10 здоровья, а урон пушек рассчитан на мобов.
+		if hero.vehicle == null:
+			hit.damage = clampf(hit.damage / HERO_BLAST_SHARE, 2.0, 9.0)
+			hit.is_blast = true
+		hit.point = hero.get_aim_point()
+		hit.push = center.direction_to(hit.point)
+		_hits[hero] = hit
+	for structure: Structure in get_tree().get_nodes_in_group("turrets") + get_tree().get_nodes_in_group("core"):
+		var reach: float = weapon.blast_radius + structure.radius
+		var distance: float = structure.global_position.distance_to(center)
+		if structure.team == team or structure in _hits or not structure.health.is_alive() or distance > reach or EnergyDome.is_covered(get_tree(), center, structure.get_aim_point(), team):
+			continue
+		var hit := Hit.new()
+		hit.damage = full * lerpf(1.0, 0.45, clampf(distance / reach, 0.0, 1.0))
+		hit.point = structure.get_aim_point()
+		_hits[structure] = hit
 
 
 ## Снаряд долетел. Пушку за это время могли сменить, поэтому считаем по старой.
@@ -314,7 +349,8 @@ func _hurt(victim: Object, hit: Hit) -> void:
 	_rest = 0.0 if is_deadly else maxf(hit.damage + _rest - damage, 0.0)
 
 	var life: Health = victim.health if "health" in victim and victim.health is Health else null
-	if victim is Player and Network.is_bases and not is_deadly:
+	var machine: Rover = victim.vehicle if victim is Player else null
+	if victim is Player and Network.is_bases and not is_deadly and not hit.is_blast and machine == null:
 		damage = mini(damage, Team.MAX_HERO_HIT)
 	if life and is_deadly:
 		damage = life.maximum
@@ -322,6 +358,9 @@ func _hurt(victim: Object, hit: Hit) -> void:
 	if damage > 0:
 		if victim is Structure:
 			victim.hit_by_player(damage)
+		elif machine:
+			# По технике урон идёт полный: броня у неё рассчитана на пушки.
+			machine.hit_by_player(damage)
 		elif victim is Player:
 			victim.take_damage(damage, Player.Source.SHOT, owner_title)
 		else:

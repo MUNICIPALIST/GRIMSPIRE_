@@ -415,6 +415,22 @@ func hurt(amount: int) -> void:
 		_explode()
 
 
+## Попадание чужого героя в «Базах». Считает стрелявший, решает сервер.
+func hit_by_player(amount: int) -> void:
+	if Network.is_host():
+		hurt(amount)
+	else:
+		_request_hit.rpc_id(1, amount)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_hit(amount: int) -> void:
+	if not Network.is_host() or not Network.is_bases or not _has_hero():
+		return
+	if HitGuard.find_shooter(self, _hero.team):
+		hurt(clampi(amount, 0, 90))
+
+
 @rpc("authority", "call_local", "reliable")
 func _set_armor(value: int) -> void:
 	var lost: int = armor - value
