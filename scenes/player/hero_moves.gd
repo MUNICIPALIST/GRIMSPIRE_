@@ -50,6 +50,7 @@ var _roll_wait: float = 0.0
 var _slide_wait: float = 0.0
 var _slide_wish: float = 0.0
 var _slide_speed: float = 0.0
+var _melee_held: float = 0.0
 var _melee_wait: float = 0.0
 var _prey: Robot
 ## По одной и той же стене второй раз бежать можно, только коснувшись земли.
@@ -126,7 +127,13 @@ func _try_start() -> void:
 		return
 	var flat: Vector3 = _hero.velocity * Vector3(1, 0, 1)
 	var wish: Vector3 = _get_input()
-	if Input.is_action_just_pressed("melee") and _melee_wait <= 0.0:
+	# Удар — короткое нажатие: если X держат, открывается карусель оружия.
+	if Input.is_action_pressed("melee"):
+		_melee_held += get_physics_process_delta_time()
+	var is_tapped: bool = Input.is_action_just_released("melee") and _melee_held < WeaponWheel.HOLD + 0.05 and not WeaponWheel.is_open(get_tree())
+	if not Input.is_action_pressed("melee"):
+		_melee_held = 0.0
+	if is_tapped and _melee_wait <= 0.0:
 		_prey = find_prey()
 		if _prey:
 			_melee_wait = MELEE_WAIT

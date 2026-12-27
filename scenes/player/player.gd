@@ -1001,7 +1001,7 @@ func _update_weapon(delta: float) -> void:
 	_blaster.rotation.x = lerp_angle(_blaster.rotation.x, target_pitch, 1.0 - exp(-turn_speed * delta))
 
 	_trigger_memory = maxf(_trigger_memory - delta, 0.0)
-	var is_pulled: bool = Input.is_action_pressed("shoot") or _trigger_memory > 0.0
+	var is_pulled: bool = (Input.is_action_pressed("shoot") or _trigger_memory > 0.0) and not WeaponWheel.is_open(get_tree())
 	if not is_pulled:
 		_wait_for_trigger_release = false
 	if is_gun_down:

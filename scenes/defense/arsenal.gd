@@ -86,6 +86,9 @@ func _ready() -> void:
 	for core: Structure in get_tree().get_nodes_in_group("core"):
 		core.health.changed.connect(func(_current: int, _maximum: int) -> void: _update_shop())
 		core.guard.changed.connect(_update_shop)
+	var wheel := WeaponWheel.new()
+	wheel.arsenal = self
+	add_child(wheel)
 	_add_tabs()
 	for item: String in ITEMS:
 		if item not in VEHICLES:
@@ -150,6 +153,33 @@ func _unhandled_input(event: InputEvent) -> void:
 				select(posmod(_index - 1, _owned.size()))
 			MOUSE_BUTTON_WHEEL_DOWN:
 				select(posmod(_index + 1, _owned.size()))
+
+
+## Для карусели оружия (WeaponWheel).
+func get_owned() -> Array[int]:
+	return _owned
+
+
+func get_index_now() -> int:
+	return _index
+
+
+## Можно ли сейчас менять оружие: герой жив, пеший и под управлением.
+func can_switch() -> bool:
+	return _hero != null and is_instance_valid(_hero) and waves.outcome == WaveManager.Outcome.NONE \
+			and _hero.is_controlled() and _hero.health.is_alive() and _hero.vehicle == null and not %Shop.visible
+
+
+## Картинка оружия: та же, что на карточке магазина.
+func get_weapon_icon(weapon: int) -> Texture2D:
+	var item: String = HeroGear.WEAPON_IDS[weapon]
+	if item in _cards and _cards[item].icon:
+		return _cards[item].icon
+	if Network.mode == Network.Mode.SERVER:
+		return null
+	var stage: ModelStage = STAGE.instantiate()
+	add_child(stage)
+	return stage.take_picture(HeroGear.WEAPONS[weapon].model.instantiate(), 128)
 
 
 ## Берёт в руки одно из купленных. Минус один — такого ещё нет.
