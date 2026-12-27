@@ -291,7 +291,7 @@ func _guard(delta: float) -> void:
 		_heal_time = HEAL_TIME
 		for hero: Player in get_tree().get_nodes_in_group("player"):
 			if hero.team == holder and hero.health.is_alive() and hero.health.current < hero.health.maximum and hero.global_position.distance_to(global_position) < SHIELD_WIDTH:
-				hero.health.current += maxi(roundi(hero.health.maximum * HEAL_SHARE[level - 1]), 1)
+				hero.health.current = mini(hero.health.current + maxi(roundi(hero.health.maximum * HEAL_SHARE[level - 1]), 1), hero.health.maximum)
 	_pulse_time -= delta
 	if _pulse_time <= 0.0 and PULSE_DAMAGE[level - 1] > 0:
 		_pulse_time = 0.5

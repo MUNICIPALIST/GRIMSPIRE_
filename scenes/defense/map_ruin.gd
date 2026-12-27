@@ -35,6 +35,8 @@ const NUKE_FLATTEN: float = 9.0
 const NUKE_POWER: float = 5000.0
 ## Снесённое ядерным зарядом не чинится столько волн (в «базах» — минут).
 const NUKE_REST: int = 3
+## Один игрок просит о ядерном взрыве не чаще, мс.
+const NUKE_GAP: int = 15000
 
 
 class Prop:
@@ -52,6 +54,7 @@ var _props: Array[Prop] = []
 var _buildings: Array[Node] = []
 var _ruins: Dictionary[int, BuildingRuin] = {}
 var _ages: Dictionary[int, int] = {}
+var _nuke_times: Dictionary[int, int] = {}
 var _heaps: Dictionary[int, Array] = {}
 var _navigation_wait: float = 0.0
 var _heal_time: float = 0.0
@@ -104,7 +107,11 @@ func nuke_at(point: Vector3) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _ask_nuke(point: Vector3) -> void:
-	if Network.is_host() and point.is_finite() and HitGuard.find_shooter(self):
+	var peer: int = multiplayer.get_remote_sender_id()
+	var now: int = Time.get_ticks_msec()
+	# Чаще перезарядки ядерный заряд не бросить: лишние просьбы не слушаем.
+	if Network.is_host() and point.is_finite() and now - _nuke_times.get(peer, -NUKE_GAP) >= NUKE_GAP and HitGuard.find_shooter(self):
+		_nuke_times[peer] = now
 		_nuke(point)
 
 
@@ -112,9 +119,11 @@ func _nuke(point: Vector3) -> void:
 	_hurt(point, NUKE_RADIUS, NUKE_POWER)
 	for i in _buildings.size():
 		var building: Building = _buildings[i]
-		if not building.has_inside(point, NUKE_RADIUS + 0.5):
+		# Заряд мог упасть на крышу: сравниваем на высоте пола здания.
+		var low := Vector3(point.x, building.global_position.y + 0.5, point.z)
+		if not building.has_inside(low, NUKE_RADIUS + 0.5):
 			continue
-		if building.has_inside(point, NUKE_FLATTEN) and not _get_ruin(i).is_collapsed:
+		if building.has_inside(low, NUKE_FLATTEN) and not _get_ruin(i).is_collapsed:
 			_collapse.rpc(i)
 			_crush(building)
 			_navigation_wait = NAVIGATION_DELAY

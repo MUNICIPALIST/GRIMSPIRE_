@@ -12,7 +12,7 @@ const SAFE_HEIGHT: float = 4.0
 @export var is_jet: bool = false
 ## Подъём и спуск, метров в секунду, и потолок.
 @export var lift_speed: float = 10.0
-@export var ceiling: float = 46.0
+@export var ceiling: float = 92.0
 @export var strafe_speed: float = 15.0
 ## Как быстро нос поворачивается за взглядом, радиан в секунду.
 @export var turn_rate: float = 2.0

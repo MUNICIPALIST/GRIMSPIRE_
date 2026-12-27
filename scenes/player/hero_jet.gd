@@ -14,7 +14,7 @@ const REFILL_GROUND: float = 1.5
 const REFILL_AIR: float = 0.25
 ## Выше этого над землёй карты тяга пропадает: улететь за край нельзя.
 ## Выше этого сопла не тянут.
-const CEILING: Array[float] = [0.0, 24.0, 24.0, 34.0, 46.0]
+const CEILING: Array[float] = [0.0, 48.0, 48.0, 68.0, 92.0]
 const MODEL: PackedScene = preload("res://assets/models/hero_gear/jetpack.glb")
 const LOOP: AudioStream = preload("res://assets/audio/jet_loop.wav")
 

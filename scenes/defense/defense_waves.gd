@@ -145,18 +145,24 @@ const TIPS: Dictionary[String, String] = {
 ]
 ## Сколько врагов может быть на карте сразу. Остальные ждут в порталах:
 ## без этого на поздних волнах сервер не успевал считать бой.
-const LIVE_LIMIT: int = 150
+const LIVE_LIMIT: int = 200
+const SPEED_TOP: float = 1.2
+const VETERAN_WAVE: int = 10
+const VETERAN_HEALTH: float = 1.5
 @export var start_credits: int = 250
 @export var credits_per_wave: int = 140
 ## Пауза между мобами, выходящими из ворот.
 @export var spawn_interval: float = 0.8
 ## На какую долю мобы крепче с каждой новой волной.
-@export var health_growth: float = 0.15
+@export var health_growth: float = 0.2
 ## На сколько растёт урон моба с каждой волной.
-@export var damage_growth: float = 0.05
+@export var damage_growth: float = 0.06
 ## Сколько порталов открыто в каждой волне. Сначала шесть на дорогах, потом шесть за зданиями. Последнее число — для всех дальше.
 @export var portals_per_wave: Array[int] = [1, 2, 3, 4, 5, 6, 8, 10, 12]
 ## На какую долю больше мобов за каждого товарища и сколько кредитов он приносит.
+## На сколько больше врагов с каждой волной и на сколько они быстрее (скорость — не больше SPEED_TOP).
+@export var count_growth: float = 0.04
+@export var speed_growth: float = 0.012
 @export var mobs_per_teammate: float = 1.5
 ## И на столько же крепче каждый враг за каждого товарища.
 @export var health_per_teammate: float = 0.25
@@ -403,7 +409,7 @@ func get_next_wave_text() -> String:
 		_add_endless_wave()
 	for part: String in waves[wave].split(", "):
 		var kind: String = part.get_slice(" ", 0)
-		parts.append("%s ×%d" % [NAMES[kind], _scale_count(kind, part.get_slice(" ", 1).to_int())])
+		parts.append("%s ×%d" % [NAMES[kind], _scale_count(kind, part.get_slice(" ", 1).to_int(), wave + 1)])
 	return ", ".join(parts)
 
 
@@ -491,7 +497,7 @@ func _add_endless_wave() -> void:
 		if waves.size() >= 14:
 			text = "%s 1, " % BOSSES[(first + 1) % 3] + text
 	waves.append(text)
-	robots_per_wave.append(_count_robots(_read_wave(text), waves.size()))
+	robots_per_wave.append(_count_robots(_read_wave(text, waves.size()), waves.size()))
 
 
 ## База взрывается несколько раз подряд.
@@ -502,7 +508,7 @@ func _blow_up_core(core: Structure) -> void:
 
 
 ## Чем больше героев, тем больше мобов. Босс всегда один.
-func _scale_count(kind: String, count: int) -> int:
+func _scale_count(kind: String, count: int, number: int = 1) -> int:
 	# Носителей больше не становится: каждый и так приводит своё звено.
 	if kind in BOSSES or kind == "carrier":
 		return count
@@ -510,14 +516,15 @@ func _scale_count(kind: String, count: int) -> int:
 	if kind == "squad":
 		return count + maxi(get_tree().get_nodes_in_group("player").size() - 1, 0)
 	var teammates: int = maxi(get_tree().get_nodes_in_group("player").size() - 1, 0)
-	count = roundi(count * WaveTwist.get_value(twist, "count", 1.0))
+	# С каждой волной толпа больше: к 20-й волне — вдвое с лишним.
+	count = roundi(count * WaveTwist.get_value(twist, "count", 1.0) * (1.0 + count_growth * (number - 1)))
 	return maxi(roundi(count * Difficulty.get_value("count") * (1.0 + mobs_per_teammate * teammates)), 1)
 
 
 func _count_waves() -> void:
 	robots_per_wave.clear()
 	for i in waves.size():
-		robots_per_wave.append(_count_robots(_read_wave(waves[i]), i + 1))
+		robots_per_wave.append(_count_robots(_read_wave(waves[i], i + 1), i + 1))
 
 
 ## Сколько солдат в отряде волны с этим номером.
@@ -531,11 +538,11 @@ func _count_robots(kinds: Array[String], number: int) -> int:
 
 
 ## Превращает строку в список видов: босс первым, остальные вперемешку.
-func _read_wave(text: String) -> Array[String]:
+func _read_wave(text: String, number: int = 1) -> Array[String]:
 	var kinds: Array[String] = []
 	for part: String in text.split(", "):
 		var kind: String = part.get_slice(" ", 0)
-		for i in _scale_count(kind, part.get_slice(" ", 1).to_int()):
+		for i in _scale_count(kind, part.get_slice(" ", 1).to_int(), number):
 			kinds.append(kind)
 	kinds.shuffle()
 	# Все боссы идут первыми: каждому достанется свой портал.
@@ -592,7 +599,7 @@ func _start_next_wave() -> void:
 	if outcome != Outcome.NONE:
 		return
 	var is_resumed: bool = not _rest.is_empty()
-	var groups: Array = _group_rest() if is_resumed else _group_wave(_read_wave(waves[wave]), wave + 1)
+	var groups: Array = _group_rest() if is_resumed else _group_wave(_read_wave(waves[wave], wave + 1), wave + 1)
 	wave += 1
 	_queue.clear()
 	for group: Array in groups:
@@ -736,13 +743,16 @@ func _send_robot(kind: String, point: Vector3) -> Robot:
 	robot.goal = core
 	var crowd: float = 1.0 + health_per_teammate * maxi(get_tree().get_nodes_in_group("player").size() - 1, 0)
 	robot.health.maximum = maxi(roundi(robot.health.maximum * (1.0 + health_growth * (wave - 1)) * WaveTwist.get_value(twist, "health", 1.0) * crowd), 1)
-	robot.walk_speed *= WaveTwist.get_value(twist, "speed", 1.0)
+	robot.walk_speed *= WaveTwist.get_value(twist, "speed", 1.0) * minf(1.0 + speed_growth * (wave - 1), SPEED_TOP)
 	robot.damage = maxi(roundi(robot.damage * (1.0 + damage_growth * (wave - 1))), 1)
 	Difficulty.apply(robot)
 	# Элитные появляются со второй волны, и чем дальше, тем чаще.
-	var chance: float = minf(0.03 * (wave - 1) * Difficulty.get_value("elite"), 0.5) + WaveTwist.get_value(twist, "elite", 0.0)
+	var chance: float = minf(0.04 * (wave - 1) * Difficulty.get_value("elite"), 0.65) + WaveTwist.get_value(twist, "elite", 0.0)
 	if kind not in BOSSES and kind != "bomber" and randf() < chance:
 		robot.make_elite(randi_range(1, 3) as Robot.Elite)
+		# С 10-й волны элитные ещё и крепче.
+		if wave >= VETERAN_WAVE:
+			robot.health.maximum = roundi(robot.health.maximum * VETERAN_HEALTH)
 	robot.health.restore()
 	robot.health.died.connect(_pay_bounty.bind(robot))
 	if kind in BOSSES:

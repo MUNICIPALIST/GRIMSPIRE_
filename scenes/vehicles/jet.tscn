@@ -49,7 +49,7 @@ camera_distance = 13.5
 is_jet = true
 turn_rate = 1.5
 lift_speed = 12.0
-ceiling = 58.0
+ceiling = 116.0
 gun_cone = 0.6
 heavy = ExtResource("6")
 

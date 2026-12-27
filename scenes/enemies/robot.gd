@@ -424,6 +424,7 @@ func _physics_process(delta: float) -> void:
 	# Шаг через раз вдвое длиннее: скорость на карте та же.
 	velocity *= stride
 	move_and_slide()
+	_step_off()
 	velocity /= stride
 	var is_warning: bool = state == State.ATTACK and _attack_timer <= WARNING_TIME
 	_animate(is_warning)
@@ -1125,6 +1126,19 @@ func _get_hurry() -> float:
 
 ## Когда двое идут навстречу в узком месте, они запирают друг друга, и волна
 ## не кончается. Кто долго топчется, на секунду проходит сквозь своих.
+## В давке моб залезал на головы соседей и стоял на них как на полу: великан так
+## «висел» в воздухе. Кто встал на своего, на секунду проходит сквозь своих и опускается.
+func _step_off() -> void:
+	if is_flying or _free_time > 0.0 or not is_on_floor():
+		return
+	for i in get_slide_collision_count():
+		var hit: KinematicCollision3D = get_slide_collision(i)
+		if hit.get_normal().y > 0.5 and hit.get_collider() is Robot:
+			_free_time = 1.0
+			set_collision_mask_value(2, false)
+			return
+
+
 func _escape_jam(is_walking: bool, delta: float) -> void:
 	if _free_time > 0.0:
 		_free_time -= delta
