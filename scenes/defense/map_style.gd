@@ -405,7 +405,7 @@ func _place_landmarks() -> void:
 		var taken: Array[Vector3] = []
 		for row: Array in LANDMARKS[id]:
 			# Круглая карта вчетверо больше длинной: и вещей на ней больше.
-			for i in int(row[1] * (1.0 if not Network.is_round() else 2.0 if Network.is_four or Network.is_dam else 3.6)):
+			for i in int(row[1] * (2.0 if Network.is_dam else 3.6)):
 				var spot: Vector3 = _find_spot(row[2], taken)
 				if spot == Vector3.INF:
 					continue
@@ -552,7 +552,7 @@ func _place_litter() -> void:
 	for id: int in LITTER:
 		for row: Array in LITTER[id]:
 			var batches: Dictionary = {}
-			for i in int(row[1] * (1.0 if not Network.is_round() else 3.0 if Network.is_four else 5.0 if Network.is_dam else 6.0)):
+			for i in int(row[1] * (5.0 if Network.is_dam else 6.0)):
 				var spot := Vector3(_random.randf_range(-1, 1) * _dressing.half_size.x, 0, _random.randf_range(-1, 1) * _dressing.half_size.y)
 				if spot.length() < 14.0 or not _dressing.is_free(spot, 0.35):
 					continue

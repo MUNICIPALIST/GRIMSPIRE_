@@ -38,7 +38,7 @@ func _bake() -> void:
 	var waves: DefenseWaves = current_scene.get_node("WaveManager")
 	var area: Rect2 = TacticalMap.get_area(waves) if Network.is_round() else TacticalMap.BASES_AREA
 	_measure(area)
-	var ground: ShaderMaterial = load({"dam": "res://scenes/canyon/ground_dam.tres", "defense": "res://scenes/defense/snow_ground_center.tres", "bases": "res://scenes/defense/snow_ground.tres", "four": "res://scenes/defense/snow_ground_four.tres"}[kind])
+	var ground: ShaderMaterial = load({"dam": "res://scenes/canyon/ground_dam.tres", "defense": "res://scenes/defense/snow_ground_center.tres", "bases": "res://scenes/defense/snow_ground_bases.tres", "four": "res://scenes/defense/snow_ground_four.tres"}[kind])
 	var lanes: Image = (ground.get_shader_parameter("lanes") as Texture2D).get_image()
 	if lanes.is_compressed():
 		lanes.decompress()

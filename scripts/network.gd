@@ -85,12 +85,12 @@ static func set_kind(kind: String) -> void:
 
 ## Карта круглая и большая: оборона и «Четыре базы». У «Двух баз» она длинная.
 static func is_round() -> bool:
-	return not is_bases or is_four
+	return true
 
 
 ## От середины карты до края, в метрах.
 static func get_map_radius() -> float:
-	return 58.0 if not is_round() else 115.0 if is_four else 125.0 if is_dam else 180.0
+	return 125.0 if is_dam else 180.0
 
 
 ## Сколько команд воюет.

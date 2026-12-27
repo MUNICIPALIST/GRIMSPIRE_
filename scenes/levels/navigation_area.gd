@@ -11,9 +11,13 @@ const SOURCE_GROUP: StringName = &"navigation_source"
 const FRESH_GROUP: StringName = &"navigation_fresh"
 ## Дольше стольких кадров блоки не ждём.
 const BLOCK_FRAMES: int = 120
+## Сколько микросекунд за кадр можно тратить на сбор карты посреди боя.
+const SLICE: int = 1500
 
 var _is_building: bool = false
 var _is_again: bool = false
+## Карта проходов уже собиралась: дальше собираем её понемногу за кадр.
+var _has_map: bool = false
 ## По номеру предмета: [сам предмет, его части, их состояние, прочитанная форма].
 var _known: Dictionary[int, Array] = {}
 
@@ -55,7 +59,10 @@ func rebuild() -> void:
 		return
 	_is_building = true
 	var fresh: NavigationMesh = navigation_mesh.duplicate()
-	NavigationServer3D.bake_from_source_geometry_data_async(fresh, _collect(), _on_built.bind(fresh))
+	var whole: NavigationMeshSourceGeometryData3D = await _collect()
+	if not is_inside_tree():
+		return
+	NavigationServer3D.bake_from_source_geometry_data_async(fresh, whole, _on_built.bind(fresh))
 
 
 func _on_built(fresh: NavigationMesh) -> void:
@@ -74,8 +81,9 @@ func _on_built(fresh: NavigationMesh) -> void:
 func _collect() -> NavigationMeshSourceGeometryData3D:
 	var whole := NavigationMeshSourceGeometryData3D.new()
 	var still: Dictionary[int, Array] = {}
+	var start: int = Time.get_ticks_usec()
 	for source: Node in get_tree().get_nodes_in_group(SOURCE_GROUP):
-		if source.is_queued_for_deletion():
+		if not is_instance_valid(source) or source.is_queued_for_deletion():
 			continue
 		var id: int = source.get_instance_id()
 		var entry: Array = _known.get(id, [])
@@ -84,7 +92,14 @@ func _collect() -> NavigationMeshSourceGeometryData3D:
 			entry = [source, parts, _get_state(parts), _read(source)]
 		still[id] = entry
 		whole.merge(entry[3])
+		# Посреди боя большая карта собирается по кускам, чтобы кадр не дёргался.
+		if _has_map and Time.get_ticks_usec() - start > SLICE:
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return whole
+			start = Time.get_ticks_usec()
 	_known = still
+	_has_map = true
 	return whole
 
 

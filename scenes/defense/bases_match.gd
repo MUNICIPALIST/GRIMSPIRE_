@@ -23,7 +23,7 @@ const LANE_NAMES: Array[String] = ["слева", "справа"]
 ## На четырёх базах путь — это сосед, на которого идёт отряд.
 const FOE_NAMES: Array[String] = ["сосед слева", "сосед справа", "напротив"]
 ## Середина каждого из двух путей: на сколько метров в сторону от центра карты.
-const LANE_OFFSET: float = 20.0
+const LANE_OFFSET: float = 62.0
 ## Больше бойцов одновременно у команды не бывает: сервер небольшой.
 const ARMY_LIMIT: int = 22
 const TOWER_LIMIT: int = 10
