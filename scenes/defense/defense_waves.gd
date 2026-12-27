@@ -51,6 +51,11 @@ const SCENES: Dictionary[String, PackedScene] = {
 	"flak": preload("res://scenes/enemies/flak.tscn"),
 	"raider": preload("res://scenes/enemies/raider.tscn"),
 	"warjet": preload("res://scenes/enemies/warjet.tscn"),
+	"swarmer": preload("res://scenes/enemies/swarmer.tscn"),
+	"mirror": preload("res://scenes/enemies/mirror.tscn"),
+	"bastion": preload("res://scenes/enemies/bastion.tscn"),
+	"surgeon": preload("res://scenes/enemies/surgeon.tscn"),
+	"breaker": preload("res://scenes/enemies/breaker.tscn"),
 }
 const PAD: PackedScene = preload("res://scenes/defense/tower_pad.tscn")
 const STRIKE: PackedScene = preload("res://scenes/defense/orbital_strike.tscn")
@@ -81,10 +86,13 @@ const NAMES: Dictionary[String, String] = {
 	"squad": "Отряд", "trooper": "Солдат", "grenadier": "Гранатомётчик", "shielder": "Щитоносец", "heavy": "Пулемётчик",
 	"colossus": "КОЛОСС", "broodmother": "МАТКА", "leviathan": "ЛЕВИАФАН", "siege": "Осадная пушка", "jammer": "Глушилка", "arachna": "БОСС АРАХНА", "dread": "БОСС ДРЕДНОУТ",
 	"ravager": "Берсерк", "mender": "Ремонтник", "reaper": "Жнец",
+	"swarmer": "Скарабей", "mirror": "Зеркальщик", "bastion": "БАСТИОН", "surgeon": "ХИРУРГ", "breaker": "КРУШИТЕЛЬ",
 	"wartank": "Вражеский танк", "carrier": "Носитель", "gunship": "Боевой вертолёт", "wasp": "Оса", "kite": "Коршун", "manta": "Скат", "flak": "Зенитка", "raider": "Налётчик", "warjet": "Бомбардировщик",
 }
 ## Боссы всегда поодиночке и выходят первыми.
 const BOSSES: Array[String] = ["boss", "arachna", "dread", "colossus", "broodmother", "leviathan"]
+## Мини-боссы: приходят каждые три волны, от числа игроков их больше не становится.
+const CHAMPIONS: Array[String] = ["surgeon", "bastion", "breaker"]
 ## Гиганты: в разы больше обычных боссов, выходят на поздних волнах.
 const GIANTS: Array[String] = ["colossus", "broodmother", "leviathan"]
 ## Отряд солдат: кто за кем вступает. Чем дальше волна, тем отряд больше.
@@ -99,7 +107,12 @@ const TIPS: Dictionary[String, String] = {
 	"shielder": "ЩИТОНОСЕЦ: обойди сбоку или разбей щит",
 	"grenadier": "ГРАНАТОМЁТЧИК: не сиди на одном месте",
 	"siege": "ОСАДНАЯ ПУШКА: бьёт дальше башен, уничтожь её сам",
-	"jammer": "ГЛУШИЛКА: сбей её, пока она не отключила башни",
+	"jammer": "ГЛУШИЛКА: рядом с ней супер-башни молчат. Сбей её",
+	"swarmer": "СКАРАБЕИ: быстрый рой. Пулемёты, тесла и крио, редкий выстрел не успеет",
+	"mirror": "ЗЕРКАЛЬЩИК: под его куполом супер-башни бессильны. Убей его сам",
+	"bastion": "БАСТИОН: под куполом урон вдвое меньше. Сначала его",
+	"surgeon": "ХИРУРГ: лечит всех вокруг. Сначала его",
+	"breaker": "КРУШИТЕЛЬ: прыгает на башни. Красный круг — место удара",
 	"ravager": "БЕРСЕРК: отбеги от круга и перепрыгни волну",
 	"mender": "РЕМОНТНИК: лечит и собирает погибших. Стреляй в баллоны на спине",
 	"reaper": "ЖНЕЦ: схватил лучом — перекат или за стену",
@@ -123,25 +136,25 @@ const TIPS: Dictionary[String, String] = {
 @export var waves: Array[String] = [
 	"spider 4, robot 2",
 	"robot 4, spider 6, raider 2, squad 1",
-	"drone 5, robot 5, bomber 2, sniper 1, raider 2, squad 1",
+	"drone 5, robot 5, bomber 2, sniper 1, raider 2, squad 1, breaker 1",
 	"arachna 1, spider 8, robot 4, bomber 2, charger 1, wasp 4",
-	"drone 8, robot 8, strider 2, bomber 3, sniper 2, oracle 1, mender 1, gunship 1, squad 1, siege 1, wasp 4, kite 2",
-	"spider 14, robot 8, strider 3, drone 6, bomber 4, charger 2, phantom 2, jammer 1, ravager 1, wartank 1, raider 3, squad 1, wasp 6, kite 3",
-	"dread 1, robot 8, drone 6, bomber 4, sniper 2, phantom 2, reaper 1, gunship 1, flak 1, squad 1, wasp 6, kite 3, manta 1",
-	"spider 12, robot 10, strider 3, charger 3, oracle 2, jammer 2, siege 1, wartank 2, warjet 1, flak 1, ravager 1, mender 1, reaper 1, squad 2, wasp 8, kite 4, manta 1",
-	"drone 12, robot 10, strider 4, phantom 3, sniper 3, bomber 6, jammer 2, siege 2, wartank 2, gunship 2, warjet 1, raider 4, ravager 2, mender 1, reaper 2, squad 2, carrier 2, wasp 8, kite 4, manta 1",
-	"boss 1, strider 3, robot 10, spider 10, drone 8, bomber 5, sniper 2, charger 3, phantom 3, oracle 2, jammer 1, siege 1, wartank 3, gunship 2, warjet 2, flak 2, ravager 1, mender 2, reaper 1, squad 2, wasp 8, kite 5, manta 2",
+	"drone 8, robot 8, strider 2, bomber 3, sniper 2, oracle 1, mender 1, gunship 1, squad 1, siege 1, wasp 4, kite 2, swarmer 10",
+	"spider 14, robot 8, strider 3, drone 6, bomber 4, charger 2, phantom 2, jammer 1, ravager 1, wartank 1, raider 3, squad 1, wasp 6, kite 3, bastion 1, swarmer 12",
+	"dread 1, robot 8, drone 6, bomber 4, sniper 2, phantom 2, reaper 1, gunship 1, flak 1, squad 1, wasp 6, kite 3, manta 1, swarmer 12",
+	"spider 12, robot 10, strider 3, charger 3, oracle 2, jammer 2, siege 1, wartank 2, warjet 1, flak 1, ravager 1, mender 1, reaper 1, squad 2, wasp 8, kite 4, manta 1, swarmer 16",
+	"drone 12, robot 10, strider 4, phantom 3, sniper 3, bomber 6, jammer 2, siege 2, wartank 2, gunship 2, warjet 1, raider 4, ravager 2, mender 1, reaper 2, squad 2, carrier 2, wasp 8, kite 4, manta 1, surgeon 1, swarmer 16",
+	"boss 1, strider 3, robot 10, spider 10, drone 8, bomber 5, sniper 2, charger 3, phantom 3, oracle 2, jammer 1, siege 1, wartank 3, gunship 2, warjet 2, flak 2, ravager 1, mender 2, reaper 1, squad 2, wasp 8, kite 5, manta 2, mirror 1, swarmer 16",
 	# Вторая половина боя: боссов больше с каждой волной, в конце — по боссу на портал.
-	"spider 16, robot 12, drone 10, strider 4, bomber 6, charger 3, phantom 3, sniper 3, oracle 2, siege 2, wartank 3, gunship 2, flak 2, ravager 2, reaper 2, mender 2, squad 2, wasp 10, kite 5, manta 2",
-	"arachna 2, spider 16, robot 10, drone 8, strider 4, bomber 6, charger 4, phantom 4, jammer 2, wartank 3, warjet 2, ravager 2, reaper 2, squad 2, carrier 2, wasp 10, kite 6, manta 2",
-	"leviathan 1, drone 14, robot 14, strider 5, sniper 4, phantom 4, oracle 3, siege 3, jammer 2, wartank 4, gunship 3, warjet 2, flak 2, raider 5, ravager 3, mender 2, reaper 3, squad 3, wasp 10, kite 6, manta 2",
-	"dread 2, boss 1, robot 12, spider 12, drone 10, strider 4, bomber 6, charger 4, sniper 3, wartank 3, gunship 2, flak 2, reaper 2, squad 2, carrier 2, wasp 12, kite 6, manta 3",
-	"colossus 1, spider 20, robot 14, drone 12, strider 6, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, jammer 3, siege 3, wartank 4, gunship 3, warjet 3, flak 3, ravager 3, mender 3, reaper 3, squad 3, wasp 12, kite 7, manta 3",
-	"broodmother 1, boss 2, arachna 2, robot 14, drone 12, strider 5, bomber 6, phantom 4, sniper 4, siege 2, wartank 4, gunship 3, warjet 2, ravager 3, reaper 3, squad 3, carrier 3, wasp 12, kite 8, manta 3",
-	"leviathan 1, colossus 1, drone 16, robot 16, spider 16, strider 6, charger 6, phantom 5, oracle 4, jammer 3, siege 4, wartank 5, gunship 4, warjet 3, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 3, wasp 14, kite 8, manta 3",
-	"broodmother 1, colossus 1, dread 2, boss 2, arachna 2, robot 14, spider 14, drone 12, strider 6, bomber 8, sniper 4, phantom 4, wartank 4, gunship 3, flak 3, ravager 3, reaper 3, squad 3, carrier 3, wasp 14, kite 8, manta 4",
-	"colossus 1, leviathan 1, broodmother 1, spider 22, robot 18, drone 16, strider 8, bomber 10, charger 6, phantom 6, sniper 5, oracle 4, jammer 3, siege 4, wartank 6, gunship 4, warjet 4, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 4, wasp 16, kite 10, manta 4",
-	"colossus 2, leviathan 2, broodmother 2, boss 4, arachna 4, dread 4, strider 8, robot 16, spider 16, drone 14, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, siege 3, wartank 5, gunship 4, warjet 3, flak 3, ravager 4, mender 3, reaper 4, squad 4, carrier 3, wasp 16, kite 10, manta 5",
+	"spider 16, robot 12, drone 10, strider 4, bomber 6, charger 3, phantom 3, sniper 3, oracle 2, siege 2, wartank 3, gunship 2, flak 2, ravager 2, reaper 2, mender 2, squad 2, wasp 10, kite 5, manta 2, mirror 1, swarmer 20",
+	"arachna 2, spider 16, robot 10, drone 8, strider 4, bomber 6, charger 4, phantom 4, jammer 2, wartank 3, warjet 2, ravager 2, reaper 2, squad 2, carrier 2, wasp 10, kite 6, manta 2, breaker 1, bastion 1, mirror 1, swarmer 20",
+	"leviathan 1, drone 14, robot 14, strider 5, sniper 4, phantom 4, oracle 3, siege 3, jammer 2, wartank 4, gunship 3, warjet 2, flak 2, raider 5, ravager 3, mender 2, reaper 3, squad 3, wasp 10, kite 6, manta 2, mirror 2, swarmer 20",
+	"dread 2, boss 1, robot 12, spider 12, drone 10, strider 4, bomber 6, charger 4, sniper 3, wartank 3, gunship 2, flak 2, reaper 2, squad 2, carrier 2, wasp 12, kite 6, manta 3, mirror 2, swarmer 24",
+	"colossus 1, spider 20, robot 14, drone 12, strider 6, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, jammer 3, siege 3, wartank 4, gunship 3, warjet 3, flak 3, ravager 3, mender 3, reaper 3, squad 3, wasp 12, kite 7, manta 3, surgeon 1, breaker 1, mirror 2, swarmer 24",
+	"broodmother 1, boss 2, arachna 2, robot 14, drone 12, strider 5, bomber 6, phantom 4, sniper 4, siege 2, wartank 4, gunship 3, warjet 2, ravager 3, reaper 3, squad 3, carrier 3, wasp 12, kite 8, manta 3, mirror 2, swarmer 24",
+	"leviathan 1, colossus 1, drone 16, robot 16, spider 16, strider 6, charger 6, phantom 5, oracle 4, jammer 3, siege 4, wartank 5, gunship 4, warjet 3, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 3, wasp 14, kite 8, manta 3, mirror 3, swarmer 28",
+	"broodmother 1, colossus 1, dread 2, boss 2, arachna 2, robot 14, spider 14, drone 12, strider 6, bomber 8, sniper 4, phantom 4, wartank 4, gunship 3, flak 3, ravager 3, reaper 3, squad 3, carrier 3, wasp 14, kite 8, manta 4, surgeon 1, bastion 1, breaker 1, mirror 3, swarmer 28",
+	"colossus 1, leviathan 1, broodmother 1, spider 22, robot 18, drone 16, strider 8, bomber 10, charger 6, phantom 6, sniper 5, oracle 4, jammer 3, siege 4, wartank 6, gunship 4, warjet 4, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 4, wasp 16, kite 10, manta 4, mirror 3, swarmer 30",
+	"colossus 2, leviathan 2, broodmother 2, boss 4, arachna 4, dread 4, strider 8, robot 16, spider 16, drone 14, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, siege 3, wartank 5, gunship 4, warjet 3, flak 3, ravager 4, mender 3, reaper 4, squad 4, carrier 3, wasp 16, kite 10, manta 5, surgeon 1, bastion 1, breaker 2, mirror 3, swarmer 30",
 ]
 ## Сколько врагов может быть на карте сразу. Остальные ждут в порталах:
 ## без этого на поздних волнах сервер не успевал считать бой.
@@ -407,7 +420,7 @@ func get_next_wave_text() -> String:
 	# Бесконечные волны сервер придумывает по ходу, у нас они получаются такими же.
 	while waves.size() <= wave:
 		_add_endless_wave()
-	for part: String in waves[wave].split(", "):
+	for part: String in _get_parts(wave):
 		var kind: String = part.get_slice(" ", 0)
 		parts.append("%s ×%d" % [NAMES[kind], _scale_count(kind, part.get_slice(" ", 1).to_int(), wave + 1)])
 	return ", ".join(parts)
@@ -488,6 +501,7 @@ func _add_endless_wave() -> void:
 	var extra: int = waves.size() - 8
 	var text: String = "spider %d, robot %d, drone %d, strider %d, bomber %d" % [mini(8 + extra * 2, 24), mini(6 + extra, 16), mini(4 + extra, 14), mini(1 + extra / 2, 6), mini(4 + extra, 12)]
 	text += ", sniper %d, charger %d, phantom %d, oracle %d" % [mini(1 + extra / 2, 5), mini(1 + extra / 2, 5), mini(1 + extra / 2, 6), mini(1 + extra / 3, 3)]
+	text += ", swarmer %d, mirror %d, %s 1" % [mini(16 + extra * 2, 36), mini(1 + extra / 3, 4), CHAMPIONS[waves.size() % 3]]
 	text += ", squad %d, siege %d, jammer %d" % [mini(2 + extra / 3, 4), mini(1 + extra / 2, 5), mini(1 + extra / 3, 3)]
 	text += ", ravager %d, mender %d, reaper %d" % [mini(1 + extra / 2, 5), mini(1 + extra / 3, 3), mini(1 + extra / 2, 5)]
 	text += ", wartank %d, gunship %d, flak %d, raider %d, warjet %d" % [mini(2 + extra / 3, 5), mini(1 + extra / 3, 4), mini(1 + extra / 4, 3), mini(3 + extra / 2, 8), mini(1 + extra / 4, 3)]
@@ -510,7 +524,7 @@ func _blow_up_core(core: Structure) -> void:
 ## Чем больше героев, тем больше мобов. Босс всегда один.
 func _scale_count(kind: String, count: int, number: int = 1) -> int:
 	# Носителей больше не становится: каждый и так приводит своё звено.
-	if kind in BOSSES or kind == "carrier":
+	if kind in BOSSES or kind in CHAMPIONS or kind == "carrier":
 		return count
 	# Отрядов за каждого товарища на один больше, зато они не раздуваются.
 	if kind == "squad":
@@ -535,6 +549,19 @@ func _get_squad_size(number: int) -> int:
 ## Сколько мобов выйдет: отряд — это сразу несколько.
 func _count_robots(kinds: Array[String], number: int) -> int:
 	return kinds.size() + kinds.count("squad") * (_get_squad_size(number) - 1)
+
+
+## Кто выйдет в этой волне. Особая волна оставляет только своих: одних летающих или одних великанов.
+func _get_parts(index: int) -> PackedStringArray:
+	var parts: PackedStringArray = waves[index].split(", ")
+	var only: Array = WaveTwist.get_value(twist, "only", []) if index == wave else []
+	if only.is_empty():
+		return parts
+	var kept: PackedStringArray = []
+	for part: String in parts:
+		if part.get_slice(" ", 0) in only:
+			kept.append(part)
+	return kept if not kept.is_empty() else parts
 
 
 ## Превращает строку в список видов: босс первым, остальные вперемешку.
@@ -591,6 +618,14 @@ func _open_next_portals() -> void:
 	var bits: int = 0
 	for i in count:
 		bits |= 1 << _portal_order[i]
+	# «Клещи»: на одну волну открыты и ближние ворота, а где их нет — все.
+	if WaveTwist.get_value(twist, "rear", false):
+		var before: int = bits
+		for i in portals.size():
+			if portals[i] is EnemyPortal and portals[i].is_rear:
+				bits |= 1 << i
+		if bits == before:
+			bits = (1 << portals.size()) - 1
 	open_portals = bits
 
 
@@ -599,7 +634,7 @@ func _start_next_wave() -> void:
 	if outcome != Outcome.NONE:
 		return
 	var is_resumed: bool = not _rest.is_empty()
-	var groups: Array = _group_rest() if is_resumed else _group_wave(_read_wave(waves[wave], wave + 1), wave + 1)
+	var groups: Array = _group_rest() if is_resumed else _group_wave(_read_wave(", ".join(_get_parts(wave)), wave + 1), wave + 1)
 	wave += 1
 	_queue.clear()
 	for group: Array in groups:
@@ -748,7 +783,7 @@ func _send_robot(kind: String, point: Vector3) -> Robot:
 	Difficulty.apply(robot)
 	# Элитные появляются со второй волны, и чем дальше, тем чаще.
 	var chance: float = minf(0.04 * (wave - 1) * Difficulty.get_value("elite"), 0.65) + WaveTwist.get_value(twist, "elite", 0.0)
-	if kind not in BOSSES and kind != "bomber" and randf() < chance:
+	if kind not in BOSSES and kind not in CHAMPIONS and kind != "bomber" and kind != "swarmer" and randf() < chance:
 		robot.make_elite(randi_range(1, 3) as Robot.Elite)
 		# С 10-й волны элитные ещё и крепче.
 		if wave >= VETERAN_WAVE:

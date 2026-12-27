@@ -15,7 +15,12 @@ const BUILD_WAIT: float = 11.0
 const MEMORY: float = 9.0
 const COLOR := Color(0.25, 1.0, 0.4, 0.75)
 ## Кого собрать нельзя: слишком сильные и те, кто взорвался.
-const NOT_REPAIRED: Array[String] = ["boss", "arachna", "dread", "ravager", "mender", "bomber", "siege"]
+const NOT_REPAIRED: Array[String] = ["boss", "arachna", "dread", "ravager", "mender", "bomber", "siege", "surgeon", "bastion", "breaker", "mirror", "swarmer", "colossus", "broodmother", "leviathan", "carrier"]
+
+## Как далеко лечит, какую долю здоровья за шаг и скольких сразу.
+@export var heal_range: float = HEAL_RANGE
+@export var heal_share: float = HEAL_SHARE
+@export var patients: int = 1
 
 var _heal_step: float = 0.0
 var _build_wait: float = 4.0
@@ -56,7 +61,10 @@ func _physics_process(delta: float) -> void:
 		_heal_step = HEAL_STEP
 		_patient = _find_patient()
 		if Network.is_host() and _patient and _build_time <= 0.0:
-			_patient.health.restore_part(maxi(ceili(_patient.health.maximum * HEAL_SHARE), 1))
+			_patient.health.restore_part(maxi(ceili(_patient.health.maximum * heal_share), 1))
+			# Хирург лечит ещё и соседей.
+			for other: Robot in _find_more():
+				other.health.restore_part(maxi(ceili(other.health.maximum * heal_share), 1))
 	if _beam:
 		_show_beam(delta)
 
@@ -65,13 +73,28 @@ func _find_patient() -> Robot:
 	var best: Robot = null
 	var worst: float = 0.999
 	for other: Robot in get_tree().get_nodes_in_group("enemies"):
-		if other == self or other.team != team or other is Boss or not other.health.is_alive() or other.global_position.distance_to(global_position) > HEAL_RANGE:
+		if other == self or other.team != team or other is Boss or not other.health.is_alive() or other.global_position.distance_to(global_position) > heal_range:
 			continue
 		var share: float = float(other.health.current) / other.health.maximum
 		if share < worst:
 			worst = share
 			best = other
 	return best
+
+
+## Ещё раненые рядом, кроме главного пациента.
+func _find_more() -> Array[Robot]:
+	var more: Array[Robot] = []
+	if patients <= 1:
+		return more
+	for other: Robot in get_tree().get_nodes_in_group("enemies"):
+		if other == self or other == _patient or other.team != team or other is Boss or not other.health.is_alive() or other.health.current >= other.health.maximum:
+			continue
+		if other.global_position.distance_to(global_position) < heal_range:
+			more.append(other)
+			if more.size() >= patients - 1:
+				break
+	return more
 
 
 func _show_beam(delta: float) -> void:

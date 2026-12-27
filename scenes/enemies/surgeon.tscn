@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/enemies/mender.tscn" id="1"]
+
+
+[node name="Surgeon" instance=ExtResource("1")]
+
+size = 1.7
+walk_speed = 3.0
+bounty = 350
+is_head_deadly = false
+heal_range = 22.0
+heal_share = 0.08
+patients = 5
+glow = Color(0.3, 1, 0.45, 1)
+ring = Color(0.3, 1, 0.45, 1)
+
+[node name="Health" parent="."]
+maximum = 170

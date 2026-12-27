@@ -37,6 +37,12 @@ signal called_help(count: int)
 @export var walk_clip_speed: float = 2.0
 @export var tint: Color = Color.WHITE
 @export var blast_size: float = 0.8
+## Во сколько раз больше или меньше обычного: растут вид и зоны попаданий, ходовое тело прежнее.
+@export var size: float = 1.0
+## Насколько броня зеркальная: 0 — как в модели, 1 — хром.
+@export var polish: float = 0.0
+## Светящееся кольцо под ногами: так помечены мини-боссы. Прозрачное — без кольца.
+@export var ring := Color(0, 0, 0, 0)
 
 const LEAP_TIME: float = 0.7
 const LEAP_COOLDOWN: float = 4.5
@@ -53,6 +59,17 @@ var _stomp_time: float = 0.0
 var _leap_wait: float = randf_range(0.5, 2.5)
 var _leap_time: float = 0.0
 var _barrage_time: float = randf_range(3.0, 7.0)
+
+
+func _ready() -> void:
+	super()
+	if size != 1.0:
+		_visual.scale *= size
+		head_radius *= size
+		aim_height *= size
+		blast_size *= sqrt(size)
+	if ring.a > 0.0 and Network.mode != Network.Mode.SERVER:
+		Team.add_glow_ring(self, ring, clampf(aim_height * 0.8, 1.2, 3.2))
 
 
 func _physics_process(delta: float) -> void:
@@ -234,7 +251,7 @@ func paint_model(model: Node3D) -> void:
 	var looks: Dictionary[BaseMaterial3D, BaseMaterial3D] = {}
 	var shaded: Dictionary[Material, Material] = {}
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		if tint != Color.WHITE or glow != Color.WHITE:
+		if tint != Color.WHITE or glow != Color.WHITE or polish > 0.0:
 			# Пламя двигателей нарисовано своим шейдером, его не красим.
 			if mesh.get_parent() is JetFlame:
 				continue
@@ -285,6 +302,10 @@ func _paint(source: BaseMaterial3D) -> BaseMaterial3D:
 		return lamp
 	var material: BaseMaterial3D = source.duplicate()
 	material.albedo_color = tint
+	if polish > 0.0:
+		material.metallic = lerpf(material.metallic, 1.0, polish)
+		material.roughness = lerpf(material.roughness, 0.12, polish)
+		material.metallic_specular = 0.9
 	return material
 
 

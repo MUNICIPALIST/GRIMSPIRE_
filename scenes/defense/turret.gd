@@ -112,6 +112,8 @@ const DECK_HEIGHT: float = 2.88
 const DECK_RADIUS: float = 2.6
 const FOCUS_DAMAGE: float = 1.25
 ## Дальномер: отдельное улучшение башни, каждая ступень прибавляет столько дальности.
+## С какого расстояния глушилка отключает супер-башню (то же число — Jammer.SUPER_RANGE).
+const JAM_RANGE: float = 26.0
 const REACH_STEP: float = 0.15
 const REACH_PRICES: Array[int] = [70, 120, 190]
 
@@ -152,6 +154,9 @@ var _burn_count: int = 0
 var _damage_rest: float = 0.0
 ## Башня оглушена глушителем и не стреляет.
 var _stun_time: float = 0.0
+## Супер-башню глушит вражеская глушилка рядом: молчит, пока ту не убьют.
+var is_jammed: bool = false
+var _jam_wait: float = 0.0
 
 @onready var camera: Camera3D = $Aim/Camera
 ## Куда башня смотрит. Модель повторяет этот поворот.
@@ -204,8 +209,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	_stun_time -= delta
-	_model.is_stunned = _stun_time > 0.0
-	if _stun_time > 0.0:
+	if kind in SUPER:
+		_jam_wait -= delta
+		if _jam_wait <= 0.0:
+			_jam_wait = 0.4
+			is_jammed = _find_jammer()
+	_model.is_stunned = _stun_time > 0.0 or is_jammed
+	if _stun_time > 0.0 or is_jammed:
 		_model.is_active = false
 		return
 	var interval: float = INTERVAL[kind] / LEVEL_SPEED[level - 1] / speed_factor / get_boost("fire") / get_trait("speed") / rushes[team] / (MANUAL_SPEED if driver != 0 else 1.0)
@@ -259,6 +269,20 @@ func refresh_health() -> void:
 
 
 ## Глушитель врага выключает башню на несколько секунд. Зовут у всех игроков.
+func _find_jammer() -> bool:
+	for jammer: Node in get_tree().get_nodes_in_group("jammers"):
+		if jammer.team != team and jammer.health.is_alive() and jammer.global_position.distance_to(get_foot()) < JAM_RANGE:
+			return true
+	return false
+
+
+func _is_mirrored(victim: Robot) -> bool:
+	for mirror: Node in get_tree().get_nodes_in_group("mirrors"):
+		if mirror.team == victim.team and mirror.health.is_alive() and mirror.global_position.distance_to(victim.global_position) < mirror.aura_range:
+			return true
+	return false
+
+
 func stun(time: float) -> void:
 	_stun_time = maxf(_stun_time, time)
 
@@ -740,6 +764,9 @@ func _burn() -> void:
 
 
 func _hurt(victim: Object, power: int) -> void:
+	# Под куполом зеркальщика супер-башни бессильны.
+	if kind in SUPER and victim is Robot and _is_mirrored(victim):
+		return
 	if victim is Player:
 		victim.take_damage(HERO_DAMAGE[kind], Player.Source.SHOT, "Башня «%s»" % NAMES[kind])
 	elif victim.has_method("take_damage"):

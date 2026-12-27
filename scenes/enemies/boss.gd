@@ -98,6 +98,10 @@ const ENERGY_SHADER: Shader = preload("res://scenes/enemies/electric_shield.gdsh
 @export var energy_color := Color(0.35, 0.75, 1.0)
 
 var _energy_wait: float = 7.0
+## Охота на башни: во второй фазе босс бросает всё и идёт ломать ближайшие башни.
+const HUNT_TIME: float = 24.0
+const HUNT_RANGE: float = 75.0
+var _hunt_time: float = 0.0
 var _shock_wait: float = 0.0
 var _energy_ball: MeshInstance3D
 var _energy_look: ShaderMaterial
@@ -118,6 +122,7 @@ func _physics_process(delta: float) -> void:
 		if health.current == health.maximum and (Network.is_host() or _motion.net_flags & FLAG_INTRO):
 			_show_intro()
 	if Network.is_host() and is_ready_to_fight():
+		_hunt_time -= delta
 		_wave_wait -= delta
 		_laser_wait -= delta
 		_crush_wait -= delta
@@ -425,12 +430,39 @@ func _check_phase() -> void:
 	if _phase == 3:
 		_rest_color = Color(1.0, 0.12, 0.02, 0.22)
 		_flash_material.albedo_color = _rest_color
+	if _phase == 2 and not Network.is_bases:
+		get_tree().create_timer(2.6, false).timeout.connect(_announce.bind("ОХОТА НА БАШНИ"))
 	if Network.is_host():
+		if _phase == 2:
+			_hunt_time = HUNT_TIME + STUN_TIME
 		walk_speed *= 1.2
 		_stun()
 		_wave_wait = STUN_TIME + 0.5
 		_laser_wait = STUN_TIME + 1.0
 		_help_time = STUN_TIME
+
+
+func _choose_target() -> void:
+	if _hunt_time > 0.0 and goal and not Network.is_bases:
+		var prey: Turret = _find_prey()
+		if prey:
+			_target = prey
+			return
+	super()
+
+
+## Ближайшая башня игроков на земле.
+func _find_prey() -> Turret:
+	var best: Turret = null
+	var best_distance: float = HUNT_RANGE
+	for turret: Turret in get_tree().get_nodes_in_group("turrets"):
+		if turret.team == team or turret.is_mounted or turret.is_fixed or not turret.health.is_alive():
+			continue
+		var distance: float = global_position.distance_to(turret.get_foot())
+		if distance < best_distance:
+			best = turret
+			best_distance = distance
+	return best
 
 
 func _announce(text: String) -> void:
