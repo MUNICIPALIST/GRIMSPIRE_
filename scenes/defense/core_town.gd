@@ -510,7 +510,8 @@ func sweep_laser(point: Vector3) -> void:
 				# Летающих луч достаёт, только когда пятно проходит под ними.
 				var reach: float = LASER_WIDTH if not robot.is_flying else 0.0
 				if place.distance_to(near) < reach or place.distance_to(spot * Vector3(1, 0, 1)) < LASER_WIDTH * 1.6:
-					robot.take_damage(damage)
+					# Великанов и боссов луч жжёт вполсилы: иначе Титан сгорал бы за один залп.
+					robot.take_damage(damage if robot.is_head_deadly else damage / 2)
 					if place.distance_to(spot * Vector3(1, 0, 1)) < LASER_WIDTH * 1.6:
 						robot.knock_back(spot - way * 2.0)
 			Team.hurt_others(get_tree(), spot, LASER_WIDTH * 1.6, _core.team, 2, damage, 0)

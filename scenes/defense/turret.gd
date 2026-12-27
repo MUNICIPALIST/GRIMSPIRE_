@@ -535,7 +535,7 @@ func _annihilate() -> void:
 			shown += 1
 			Blast.burst(get_tree().current_scene, point, 1.6, Blast.Look.PLASMA)
 	if _is_real():
-		Team.hurt_others(get_tree(), end, 4.0, team, 0, power, 0)
+		Team.hurt_others(get_tree(), end, 4.0, team, HERO_DAMAGE[kind], power, 0)
 	if Network.mode == Network.Mode.SERVER:
 		return
 	for width: float in [9.0, 3.0]:
@@ -554,7 +554,7 @@ func _call_storm() -> void:
 	var reach: float = get_reach() if driver == 0 else get_reach() * 0.6
 	var found: Array = []
 	for robot: Node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("player"):
-		if robot.team != team and robot.health.is_alive() and not (robot is Player and robot.is_hidden) and robot.global_position.distance_to(middle) < reach:
+		if robot.team != team and robot.health.is_alive() and not (robot is Player and robot.is_hidden) and not (robot is Robot and robot.is_cloaked) and robot.global_position.distance_to(middle) < reach:
 			found.append(robot)
 	found.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(middle) < b.global_position.distance_squared_to(middle))
 	var power: int = _get_damage(DAMAGE[kind])

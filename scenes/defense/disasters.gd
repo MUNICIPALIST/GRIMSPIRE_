@@ -30,11 +30,11 @@ const TORNADO_SPEED: float = 6.0
 const TORNADO_CORE: float = 8.0
 const TORNADO_PULL: float = 40.0
 ## С какой высоты смерч выбрасывает врага наружу.
-const TORNADO_TOP: float = 24.0
+const TORNADO_TOP: float = 12.0
 const TORNADO_WIND: float = 8.0
 const TORNADO_TICK: float = 0.25
 const TORNADO_ROBOT_DAMAGE: int = 7
-const TORNADO_ROBOT_SHARE: float = 0.05
+const TORNADO_ROBOT_SHARE: float = 0.025
 const TORNADO_TOWER_DAMAGE: int = 3
 const TORNADO_CORE_DAMAGE: int = 2
 const TORNADO_HERO_DAMAGE: int = 3
@@ -349,20 +349,25 @@ func _spin_robots(eye: Vector3) -> void:
 		var is_giant: bool = robot is Boss or not robot.is_head_deadly
 		var around: Vector3 = way.normalized().cross(Vector3.UP)
 		if way.length() > reach:
-			if way.length() < TORNADO_PULL:
+			# Кого смерч уже выбросил или кто ещё падает, того второй раз не тянет.
+			var is_thrown: bool = Time.get_ticks_msec() < int(robot.get_meta(&"thrown", 0)) or (not robot.is_flying and robot.global_position.y - eye.y > 4.0)
+			if way.length() < TORNADO_PULL and not is_thrown:
 				robot.chill(0.6, 0.5)
 				# Тянет к себе по спирали, чем ближе, тем сильнее. Великаны только вязнут.
 				var pull: float = 4.0 + 10.0 * (1.0 - way.length() / TORNADO_PULL)
 				robot.hurl(-way.normalized() * pull + around * pull * 0.5 + Vector3.UP * 0.5, TORNADO_TICK + 0.1)
 			continue
+		if not is_giant and Time.get_ticks_msec() < int(robot.get_meta(&"thrown", 0)):
+			continue
 		if not is_giant:
 			# В столбе враг кружит и поднимается, а наверху его выбрасывает наружу.
 			if robot.global_position.y - eye.y < TORNADO_TOP:
-				robot.hurl(around * 16.0 - way.normalized() * 5.0 + Vector3.UP * 11.0, TORNADO_TICK + 0.15)
+				robot.hurl(around * 16.0 - way.normalized() * 5.0 + Vector3.UP * 14.0, TORNADO_TICK + 0.15)
 				robot.take_damage(maxi(1, roundi(robot.health.maximum * TORNADO_ROBOT_SHARE)))
 			else:
 				robot.hurl(around * 10.0 + way.normalized() * 22.0 + Vector3.UP * 3.0, 2.4)
-				robot.take_damage(TORNADO_ROBOT_DAMAGE + roundi(robot.health.maximum * 0.5))
+				robot.set_meta(&"thrown", Time.get_ticks_msec() + 6000)
+				robot.take_damage(TORNADO_ROBOT_DAMAGE + roundi(robot.health.maximum * 0.3))
 			continue
 		robot.take_damage(TORNADO_ROBOT_DAMAGE / 2)
 

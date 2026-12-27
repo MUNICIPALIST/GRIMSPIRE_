@@ -248,7 +248,7 @@ const TEXTS: Dictionary[String, String] = {
 	"     Щит: %d": "     Shield: %d",
 	# scenes/defense/core_town.gd
 	"Командный мостик: E — вести бой всей базой. Светлый луч у стены поднимает в рубку: оттуда можно стрелять. 4 гнезда для твоих башен на стенах. Новые башни: тесла и ракетница.": "Command bridge: E — fight with the whole base. The light beam by the wall lifts you into the cabin to shoot from it. 4 wall mounts for your towers. New towers: Tesla and rocket.",
-	"Четыре своих пулемёта на пилонах. На мостике: лазерный залп (R), ударная волна, форсаж башен и ремонт. Новая башня: лазер.": "On the bridge: laser sweep (R). Four machine guns on the pylons. On the bridge: shockwave, turret overdrive and repair. New tower: laser.",
+	"Четыре своих пулемёта на пилонах. На мостике: лазерный залп (R), ударная волна, форсаж башен и ремонт. Новая башня: лазер.": "Four machine guns on the pylons. On the bridge: laser sweep (R), shockwave, turret overdrive and repair. New tower: laser.",
 	"Корона с лазерами и ракетами, купол на мостике. Башни — до 4 уровня.": "A crown with lasers and rockets, a dome on the bridge. Towers up to level 4.",
 	"Главное орудие само бьёт до 70 м. Ещё 4 гнезда. Башни — до 5 уровня.": "The main cannon fires by itself up to 70 m. 4 more sockets. Towers up to level 5.",
 	"Мощные заряды": "Heavy Charges",

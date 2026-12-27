@@ -1,7 +1,7 @@
 class_name HeroJet
 extends Node3D
 ## Джетпак: в воздухе держи пробел — герой летит вверх, пока есть топливо.
-## На земле бак наполняется сам. Покупается в магазине, вторая ступень —
+## На земле бак наполняется сам. Покупается в магазине, каждая ступень —
 ## бак больше и тяга сильнее. Товарищам по сети идёт только «сопла горят».
 
 const TANK: Array[float] = [0.0, 1.7, 2.9, 4.4, 6.5]
@@ -40,6 +40,7 @@ func _ready() -> void:
 
 
 func set_level(value: int) -> void:
+	value = clampi(value, 0, TANK.size() - 1)
 	if value > level:
 		fuel = TANK[value]
 	level = value

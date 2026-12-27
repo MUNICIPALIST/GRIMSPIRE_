@@ -267,7 +267,8 @@ func _play_build() -> void:
 ## Своя копия светящегося материала: катушки горят порознь.
 func _own_glow(mesh: MeshInstance3D) -> StandardMaterial3D:
 	for i in mesh.mesh.get_surface_count():
-		var material := mesh.mesh.surface_get_material(i) as StandardMaterial3D
+		# Супер-башня уже перекрасила свечение: берём её цвет, а не исходный.
+		var material := (mesh.get_surface_override_material(i) if mesh.get_surface_override_material(i) else mesh.mesh.surface_get_material(i)) as StandardMaterial3D
 		if material and material.resource_name == "t_glow":
 			material = material.duplicate()
 			mesh.set_surface_override_material(i, material)
