@@ -86,6 +86,10 @@ var _ring: MeshInstance3D
 var _siren: AudioStreamPlayer3D
 ## Какое состояние уже показали на экране.
 var _shown: State = State.WAIT
+## Сколько секунд сервер молчит об этом задании.
+var _silence: float = 0.0
+## Сервер шлёт состояние четыре раза в секунду. Молчит дольше — задания у него уже нет.
+const SILENCE_LIMIT: float = 6.0
 
 
 static func launch(waves: DefenseWaves, id: int, site: String, point: Vector3, value: int) -> Mission:
@@ -205,6 +209,11 @@ func _physics_process(delta: float) -> void:
 	time_left = maxf(time_left - delta, 0.0)
 	if Network.is_host():
 		_decide(delta)
+	else:
+		_silence += delta
+		if _silence > SILENCE_LIMIT:
+			queue_free()
+			return
 	if state == State.CARRY:
 		var hero: Player = _find_carrier()
 		if hero:
@@ -437,6 +446,7 @@ func _end(result: State) -> void:
 func _sync(new_state: State, new_time: float, new_progress: float, new_carrier: int, point: Vector3) -> void:
 	if not is_active():
 		return
+	_silence = 0.0
 	state = new_state
 	time_left = new_time
 	progress = new_progress

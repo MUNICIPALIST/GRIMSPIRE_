@@ -378,7 +378,7 @@ func _control_by_itself(delta: float) -> bool:
 	var yaw: float = atan2(-direction.x, -direction.z) - global_rotation.y
 	_aim.rotation.y = lerp_angle(_aim.rotation.y, yaw, weight)
 	_aim.rotation.x = lerp_angle(_aim.rotation.x, asin(direction.y), weight)
-	return (-_aim.global_basis.z).dot(direction) > 0.985
+	return _get_way().dot(direction) > 0.985
 
 
 ## Робот, которому ближе всех до базы: он самый опасный.
@@ -471,7 +471,7 @@ func _fire() -> void:
 ## Луч из прицела. pierce: сколько роботов он может пробить.
 func _shoot_ray(pierce: int, material: Material, width: float) -> void:
 	var from: Vector3 = _aim.global_position
-	var end: Vector3 = from - _aim.global_basis.z * 90.0
+	var end: Vector3 = from + _get_way() * 90.0
 	if is_instance_valid(_target) and driver == 0:
 		end = from + from.direction_to(_target.get_aim_point()) * 90.0
 	var exclude: Array[RID] = _get_own_bodies()
@@ -527,7 +527,7 @@ func _launch_shell() -> void:
 	if driver != 0:
 		var from: Vector3 = camera.global_position
 		var hit: Dictionary = _cast_ray(from, from - camera.global_basis.z * 60.0, [get_rid()])
-		point = hit.position if hit else global_position - _aim.global_basis.z * get_reach()
+		point = hit.position if hit else global_position + _get_way() * get_reach()
 	else:
 		if not is_instance_valid(_target):
 			return
@@ -566,7 +566,7 @@ func _get_own_bodies() -> Array[RID]:
 ## Куда упирается прямой выстрел: сам удар и точка, где луч кончается.
 func _trace(length: float) -> Array:
 	var from: Vector3 = _aim.global_position
-	var way: Vector3 = -_aim.global_basis.z
+	var way: Vector3 = _get_way()
 	if is_instance_valid(_target) and driver == 0:
 		way = from.direction_to(_target.get_aim_point())
 	var hit: Dictionary = _cast_ray(from, from + way * length, _get_own_bodies())
@@ -609,7 +609,7 @@ func _hurt(victim: Object, power: int) -> void:
 func _strike_chain() -> void:
 	var from: Vector3 = _model.get_muzzle()
 	var struck: Array = []
-	var victim: CharacterBody3D = (_target if is_instance_valid(_target) else null) if driver == 0 else _find_chain_target(_aim.global_position - _aim.global_basis.z * get_reach() * 0.6, get_reach() * 0.7, struck)
+	var victim: CharacterBody3D = (_target if is_instance_valid(_target) else null) if driver == 0 else _find_chain_target(_aim.global_position + _get_way() * get_reach() * 0.6, get_reach() * 0.7, struck)
 	var power: int = _get_damage(DAMAGE[kind])
 	for i in TESLA_TARGETS + level - 1 + int(get_trait("targets", 0.0)):
 		if not is_instance_valid(victim):
@@ -659,7 +659,7 @@ func _launch_rockets() -> void:
 		rocket.point = point
 		get_parent().add_child(rocket)
 		var side: Vector3 = _aim.global_basis.x * (0.22 if i % 2 else -0.22) + _aim.global_basis.y * 0.12 * (i / 2)
-		rocket.launch(_model.get_muzzle() + side, (-_aim.global_basis.z + Vector3.UP * 0.7).normalized(), i * 0.09)
+		rocket.launch(_model.get_muzzle() + side, (_get_way() + Vector3.UP * 0.7).normalized(), i * 0.09)
 
 
 ## Замораживает всех вокруг. Под управлением игрока — только впереди,
@@ -672,11 +672,17 @@ func _chill() -> void:
 		var offset: Vector3 = robot.get_aim_point() - _aim.global_position
 		if offset.length() > get_reach() * (1.4 if driver != 0 else 1.0):
 			continue
-		if driver != 0 and (-_aim.global_basis.z).dot(offset.normalized()) < 0.8:
+		if driver != 0 and _get_way().dot(offset.normalized()) < 0.8:
 			continue
 		robot.chill(0.6 - 0.1 * level, CHILL_TIME)
 		if _is_real():
 			robot.take_damage(_get_damage(DAMAGE[kind] * (3 if is_manual else 1)))
+
+
+## Куда смотрит ствол. В гнезде на стене базы башня уменьшена, поэтому длину приводим к единице:
+## без этого башня в гнезде считала, что ещё не довернулась, и никогда не стреляла.
+func _get_way() -> Vector3:
+	return (-_aim.global_basis.z).normalized()
 
 
 func _cast_ray(from: Vector3, to: Vector3, exclude: Array[RID]) -> Dictionary:

@@ -1432,6 +1432,8 @@ func _remove_tower(id: int, is_destroyed: bool) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _clear_towers() -> void:
+	# Задания прошлого боя убираем у всех: иначе у игрока оставался груз, который нельзя взять.
+	get_tree().call_group("missions", "queue_free")
 	for id: int in _towers.keys():
 		_remove_tower(id, false)
 
