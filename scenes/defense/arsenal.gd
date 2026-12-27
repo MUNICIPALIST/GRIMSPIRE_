@@ -473,16 +473,26 @@ func _dress_doll() -> void:
 ## машины лежат созданные кодом столкновения, и на них копирование спотыкается.
 func _copy_look(model: Node3D) -> Node3D:
 	var copy := Node3D.new()
-	var from: Transform3D = model.global_transform.affine_inverse()
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		if mesh.mesh == null or not mesh.is_visible_in_tree() and model.is_visible_in_tree():
+		if mesh.mesh == null:
+			continue
+		# Место детали считаем по цепочке от самой модели, а не по миру: спрятанная машина
+		# у вошедшего по сети стоит где попало, и значок выходил снятым в упор.
+		var place := Transform3D.IDENTITY
+		var node: Node3D = mesh
+		var is_shown: bool = true
+		while node != model and node != null:
+			is_shown = is_shown and node.visible and not node.top_level
+			place = node.transform * place
+			node = node.get_parent() as Node3D
+		if not is_shown or node == null:
 			continue
 		var part := MeshInstance3D.new()
 		part.mesh = mesh.mesh
 		part.material_override = mesh.material_override
 		for i in mesh.get_surface_override_material_count():
 			part.set_surface_override_material(i, mesh.get_surface_override_material(i))
-		part.transform = from * mesh.global_transform
+		part.transform = place
 		copy.add_child(part)
 	return copy
 

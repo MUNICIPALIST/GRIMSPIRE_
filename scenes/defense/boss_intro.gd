@@ -5,6 +5,8 @@ extends CanvasLayer
 
 const TIME: float = 4.0
 const BAR: float = 80.0
+## Что мешает камере: карта, постройки и точные модели (слои 1, 6 и 7). Сами враги не мешают.
+const MASK: int = 1 | 32 | 64
 
 var _boss: Boss
 var _hero: Player
@@ -49,13 +51,28 @@ func _ready() -> void:
 	_camera.make_current()
 
 
-## Камера не должна оказаться внутри скалы.
+## Камера не должна оказаться внутри скалы, башни или базы. Пробуем место, а если оно
+## занято или закрыто от босса, обходим вокруг и подходим ближе.
 func _find_free(offset: Vector3) -> Vector3:
-	var center: Vector3 = _boss.global_position + Vector3.UP * 4.0
-	var point: Vector3 = _boss.global_position + offset
-	var query := PhysicsRayQueryParameters3D.create(center, point, 1)
-	var hit: Dictionary = _boss.get_world_3d().direct_space_state.intersect_ray(query)
-	return hit.position.lerp(center, 0.12) if hit else point
+	var space: PhysicsDirectSpaceState3D = _boss.get_world_3d().direct_space_state
+	var center: Vector3 = _boss.global_position + Vector3.UP * 6.0
+	var ball := SphereShape3D.new()
+	ball.radius = 1.6
+	var room := PhysicsShapeQueryParameters3D.new()
+	room.shape = ball
+	room.collision_mask = MASK
+	for turn: float in [0.0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, 2.8]:
+		for share: float in [1.0, 0.7, 0.45]:
+			var flat: Vector3 = (offset * Vector3(1, 0, 1)).rotated(Vector3.UP, turn) * share
+			var point: Vector3 = _boss.global_position + flat + Vector3.UP * offset.y
+			room.transform = Transform3D(Basis.IDENTITY, point)
+			if not space.intersect_shape(room, 1).is_empty():
+				continue
+			var query := PhysicsRayQueryParameters3D.create(point, center, MASK)
+			if space.intersect_ray(query).is_empty():
+				return point
+	# Свободного места нет совсем: смотрим сверху, там ничего не мешает.
+	return _boss.global_position + offset.normalized() * 6.0 + Vector3.UP * 26.0
 
 
 func _add_text(text: String, size: int, top: float, color: Color) -> void:
