@@ -19,6 +19,7 @@ const GUESTS: int = 16
 const MONEY_LIMIT: float = 20.0
 
 var _heroes: Dictionary[int, Player] = {}
+var _tokens: Dictionary[int, String] = {}
 var _is_joined: bool = false
 ## Сервер меняет карту: обрыв связи сейчас ожидаем.
 var _is_retrying: bool = false
@@ -26,6 +27,7 @@ var _is_retrying: bool = false
 
 func _ready() -> void:
 	add_to_group("session")
+	add_child(Scoreboard.new(self))
 	spawner.spawn_function = _create_hero
 	match Network.mode:
 		Network.Mode.SERVER:
@@ -47,6 +49,11 @@ func _start_server() -> void:
 	(multiplayer as SceneMultiplayer).auth_callback = _on_auth
 	multiplayer.multiplayer_peer = peer
 	multiplayer.peer_disconnected.connect(_on_peer_left)
+	# Пропавший без прощания игрок (вылет, обрыв) уходит из списка за 6–15 с, а не за 30.
+	multiplayer.peer_connected.connect(func(id: int) -> void:
+		var link: ENetPacketPeer = peer.get_peer(id)
+		if link:
+			link.set_timeout(0, 6000, 15000))
 	# Сервер ничего не рисует, больше 60 проходов в секунду ему не нужно.
 	Engine.max_fps = 60
 	print("Сервер запущен. Порт %d (UDP), версия %s" % [Network.port, Network.get_version()])
@@ -74,12 +81,37 @@ func _describe() -> Dictionary:
 	}
 
 
+## Метка этой копии игры: одна на весь запуск. По ней сервер узнаёт игрока,
+## который после обрыва связи вошёл заново.
+static var _token: String = ""
+
+static func _get_token() -> String:
+	if _token == "":
+		_token = "%x%x" % [randi(), Time.get_ticks_usec()]
+	return _token
+
+
+## Тот же игрок вошёл второй раз, а прежнее подключение ещё не истекло:
+## убираем старого героя, иначе на сервере числился бы лишний игрок.
+func _drop_ghost(id: int, token: String) -> void:
+	if token == "":
+		return
+	for other: int in _tokens.keys():
+		if other != id and _tokens[other] == token:
+			print("Игрок вошёл заново, прежнее подключение закрыто.")
+			if other in multiplayer.get_peers():
+				multiplayer.multiplayer_peer.disconnect_peer(other)
+			_on_peer_left(other)
+	_tokens[id] = token
+
+
 ## Игрок загрузил уровень и просится в игру.
 @rpc("any_peer", "call_remote", "reliable")
-func _request_join(protocol: String, kind: String = "defense", wished_team: int = -1, nickname: String = "", difficulty: int = Difficulty.NORMAL) -> void:
+func _request_join(protocol: String, kind: String = "defense", wished_team: int = -1, nickname: String = "", difficulty: int = Difficulty.NORMAL, token: String = "") -> void:
 	var id: int = multiplayer.get_remote_sender_id()
 	if not multiplayer.is_server() or _heroes.has(id):
 		return
+	_drop_ghost(id, token.left(40))
 	if protocol != Network.PROTOCOL:
 		_refuse.rpc_id(id, "Версии не совпадают: на сервере %s, у тебя %s. Перезапусти игру, она обновится" % [Network.PROTOCOL, protocol])
 		return
@@ -148,6 +180,7 @@ func _move_to(kind: String, difficulty: int) -> void:
 
 
 func _on_peer_left(id: int) -> void:
+	_tokens.erase(id)
 	if not _heroes.has(id):
 		return
 	print("Вышел игрок %d. Осталось: %d" % [_heroes[id].slot + 1, _heroes.size() - 1])
@@ -192,7 +225,7 @@ func _find_free_slot(wished_team: int) -> int:
 
 func _connect_to_server() -> void:
 	get_tree().call_group("player_ui", "show_status", "Подключаемся...")
-	multiplayer.connected_to_server.connect(func() -> void: _request_join.rpc_id(1, Network.PROTOCOL, Network.get_kind(), Network.wished_team, GameSettings.nickname, Difficulty.level))
+	multiplayer.connected_to_server.connect(func() -> void: _request_join.rpc_id(1, Network.PROTOCOL, Network.get_kind(), Network.wished_team, GameSettings.nickname, Difficulty.level, _get_token()))
 	var api: SceneMultiplayer = multiplayer
 	api.auth_callback = func(_id: int, _data: PackedByteArray) -> void: pass
 	api.peer_authenticating.connect(func(id: int) -> void:

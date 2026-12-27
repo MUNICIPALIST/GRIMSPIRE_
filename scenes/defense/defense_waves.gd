@@ -58,6 +58,9 @@ const STRIKE_COST: int = 150
 const STRIKE_COOLDOWN: float = 25.0
 const MAX_TOWERS: int = 40
 const SUPPLY_REWARD: int = 360
+## Аванпосты обороны: где стоят и сколько кредитов в секунду дают на первом уровне.
+const FIELD_POSTS: Array[Vector3] = [Vector3(74, 0, 43), Vector3(-74, 0, 43), Vector3(0, 0, -86)]
+const POST_INCOME: float = 3.0
 ## Задание в здании: через сколько секунд волны и сколько за него дают.
 const MISSION_DELAY: float = 7.0
 const MISSION_REWARD: int = 500
@@ -223,6 +226,11 @@ var _portal_order: Array = []
 ## Налёты между волнами. В «Двух базах» их нет.
 var _raids: Raids
 var _disasters: Disasters
+var field_posts: Array[Outpost] = []
+var _post_money: float = 0.0
+var _post_time: float = 0.0
+var _post_quiet: int = 0
+var _post_states := PackedInt32Array()
 ## Сохранение боя: только в одиночной обороне.
 var saver: BattleSave
 ## Кого уже встретили в этом бою: подсказку показываем один раз.
@@ -260,6 +268,7 @@ func _ready() -> void:
 		add_child(_raids)
 		_disasters = Disasters.new(self)
 		add_child(_disasters)
+		_add_field_posts()
 		if not Network.is_online():
 			saver = BattleSave.new(self)
 			add_child(saver)
@@ -325,6 +334,7 @@ func _physics_process(delta: float) -> void:
 		if not Network.is_bases:
 			_check_wave(delta)
 			_send_waiting()
+			_watch_field_posts(delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -815,6 +825,88 @@ func _drop_supply(id: int, point: Vector3, reward: int) -> void:
 
 
 ## Груз открыт: кредиты команде. Зовёт сам груз, и только на сервере.
+# --- Аванпосты ---
+
+## Ставит аванпосты обороны. Места одни и те же у всех, поэтому по сети идут только их состояния.
+func _add_field_posts() -> void:
+	if Network.is_dam or not has_node("../Pads"):
+		return
+	for i in FIELD_POSTS.size():
+		var post: Outpost = load("res://scenes/defense/outpost.tscn").instantiate()
+		post.name = "FieldPost%d" % i
+		post.is_field = true
+		post.index = i
+		post.letter = Outpost.LETTERS[i]
+		post.income = POST_INCOME
+		post.position = FIELD_POSTS[i]
+		post.add_to_group(BattleSave.GROUP)
+		get_node("../Pads").add_child(post)
+		field_posts.append(post)
+
+
+## Сервер: кто стоит у аванпостов, доход, рассылка состояний.
+func _watch_field_posts(delta: float) -> void:
+	if field_posts.is_empty():
+		return
+	for post: Outpost in field_posts:
+		var before: int = post.holder
+		if post.advance(delta):
+			_tell_post.rpc(post.index, post.holder, before)
+		if post.holder == Team.BLUE:
+			_post_money += post.get_income() * delta
+	if _post_money >= 1.0:
+		var whole: int = floori(_post_money)
+		_post_money -= whole
+		take_supply(whole)
+	_post_time -= delta
+	if _post_time <= 0.0:
+		_post_time = 0.25
+		var states := PackedInt32Array()
+		for post: Outpost in field_posts:
+			states.append(post.pack())
+		if states != _post_states:
+			_post_states = states
+			_post_quiet = 0
+		# Изредка шлём и без перемен: так состояние узнаёт тот, кто только вошёл.
+		_post_quiet += 1
+		if Network.is_online() and (_post_quiet == 1 or _post_quiet % 8 == 0):
+			_show_posts.rpc(states)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _show_posts(states: PackedInt32Array) -> void:
+	for i in mini(states.size(), field_posts.size()):
+		field_posts[i].unpack(states[i])
+
+
+@rpc("authority", "call_local", "reliable")
+func _tell_post(index: int, holder: int, before: int) -> void:
+	if Network.mode == Network.Mode.SERVER or index >= field_posts.size():
+		return
+	var post: Outpost = field_posts[index]
+	if holder == Team.BLUE:
+		get_tree().call_group("hud", "show_news", tr("Аванпост %s наш: +%d кредитов в секунду") % [post.letter, roundi(post.get_income())], Color(0.45, 0.9, 1.0))
+	elif before == Team.BLUE:
+		get_tree().call_group("hud", "show_news", tr("Аванпост %s потерян!") % post.letter, Color(1.0, 0.4, 0.3))
+
+
+func request_post(index: int) -> void:
+	_ask_post.rpc_id(1, index)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _ask_post(index: int) -> void:
+	var peer: int = _get_asker()
+	if peer == 0 or index < 0 or index >= field_posts.size() or outcome != Outcome.NONE:
+		return
+	var post: Outpost = field_posts[index]
+	var price: int = post.get_price()
+	if post.holder == _get_team_of(peer) and price >= 0 and pay(price, post.holder):
+		post.level += 1
+		post.unpack(post.pack())
+		_post_time = 0.0
+
+
 func take_supply(reward: int) -> void:
 	credits += reward
 	earned += reward
@@ -1047,6 +1139,8 @@ func stop_match() -> void:
 		_raids.reset()
 	if _disasters and Network.is_host():
 		_disasters.reset()
+	for post: Outpost in field_posts:
+		post.reset()
 	get_tree().call_group("rovers", "reset")
 	get_tree().call_group("supplies", "queue_free")
 	get_tree().call_group("missions", "queue_free")
