@@ -1,6 +1,6 @@
 shader_type spatial;
 // Клубы ядерного гриба: поверхность кипит, сначала раскалена, потом темнеет в дым.
-render_mode blend_mix, cull_back, depth_draw_opaque, shadows_disabled;
+render_mode blend_mix, cull_back, depth_draw_always, shadows_disabled;
 
 uniform sampler2D noise_texture : filter_linear_mipmap, repeat_enable;
 // 1 — огонь, 0 — остывший дым.
@@ -31,5 +31,6 @@ void fragment() {
 	EMISSION = fire * hot * (2.0 + heat * 5.0);
 	ROUGHNESS = 1.0;
 	float edge = smoothstep(0.0, 0.35, abs(dot(normalize(NORMAL), normalize(VIEW))));
-	ALPHA = clamp(fade * (0.55 + body * 0.6) * mix(1.0, edge, 1.0 - fade), 0.0, 1.0);
+	// Пока гриб не тает, он плотный: сквозь шапку не видно ни неба, ни ножки.
+	ALPHA = clamp(mix(fade * (0.55 + body * 0.6) * edge, 1.0, smoothstep(0.85, 1.0, fade)), 0.0, 1.0);
 }

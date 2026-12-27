@@ -508,7 +508,7 @@ func _get_state(item: String) -> String:
 	if item in VEHICLES:
 		if _find_vehicle(item) == null:
 			return "на этой карте нет"
-		return "" if Rover.find_stock(get_tree(), item) else "куплено всё"
+		return "" if Rover.find_stock(get_tree(), item).any(func(rover: Rover) -> bool: return rover.is_for(_hero.team)) else "все машины куплены"
 	if not Progress.is_weapon_open(item):
 		return "с %d уровня" % Progress.WEAPON_LEVELS[item]
 	if HeroGear.get_price(item, _get_count(item)) >= 0:

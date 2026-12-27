@@ -112,7 +112,7 @@ static func restore(tree: SceneTree, state: Array) -> void:
 	var ruin: MapRuin = find(tree)
 	if ruin == null or state.is_empty():
 		return
-	ruin._show_props(state[0], true)
+	ruin._show_props(state[0], true, true)
 	for i: int in state[1]:
 		var house: BuildingRuin = ruin._get_ruin(i)
 		var row: Array = state[1][i]
@@ -334,18 +334,25 @@ func _rebuild_house(index: int) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func _show_props(items: PackedInt32Array, is_broken: bool) -> void:
+func _show_props(items: PackedInt32Array, is_broken: bool, is_quiet: bool = false) -> void:
+	# Сначала убираем столкновения у всех: иначе куча верхней вещи ляжет на короб нижней и повиснет.
+	var changed: Array[int] = []
 	for i: int in items:
 		var prop: Prop = _props[i]
 		if prop.is_broken == is_broken:
 			continue
+		changed.append(i)
 		prop.is_broken = is_broken
 		prop.body.use_collision = not is_broken
 		ExactShapes.switch(prop.body, not is_broken)
 		if not is_broken:
 			prop.left = prop.full
-		if Network.mode == Network.Mode.SERVER:
-			continue
+	if Network.mode == Network.Mode.SERVER:
+		return
+	# Вспышки, обломки и звук — только у первых: ядерный заряд ломает десяток вещей за кадр.
+	var loud: int = 0 if is_quiet else 4
+	for i: int in changed:
+		var prop: Prop = _props[i]
 		var center: Vector3 = prop.body.global_position
 		if is_broken:
 			_hide_prop(prop)
@@ -361,13 +368,18 @@ func _show_props(items: PackedInt32Array, is_broken: bool) -> void:
 					var tall: float = clampf(size.y * randf_range(1.2, 1.9), 1.6, 5.5) if prop.is_stone else clampf(size.y * randf_range(0.3, 0.45), 0.7, 1.7)
 					var heap: MeshInstance3D = _add_rubble(_drop(prop.body.to_global(spot)), Vector3(size.x / count.x * 1.35, tall, size.z / count.y * 1.35), (i + x + z) % 2 if prop.is_stone else 2, prop.body.global_basis)
 					heap.reparent(prop.rubble)
+			loud -= 1
+			if loud < 0:
+				if not is_quiet:
+					_puff(center, clampf(size.length() * 0.28, 1.4, 3.5))
+				continue
 			for k in clampi(int(size.length() / 5.0), 1, 4):
 				var point: Vector3 = prop.body.to_global(Vector3(randf_range(-0.4, 0.4), 0.0, randf_range(-0.4, 0.4)) * size)
 				_puff(point, clampf(size.length() * 0.28, 1.4, 3.5))
 				Debris.throw_plates(self, point, 9, clampf(size.y * 0.8, 1.4, 3.6), Color(0.45, 0.42, 0.4), Vector3.UP * 6.0)
 			# Вещь не оседает, а рвётся: вспышка и клуб огня по её размеру.
 			Blast.burst(self, center, clampf(size.length() * 0.16, 0.7, 2.2))
-			_play(FALL_SOUND if prop.full > 100.0 else BREAK_SOUND, center, 0.0, 1.25)
+			_play(FALL_SOUND if prop.full > 60.0 else BREAK_SOUND, center, 0.0, 1.25)
 			CameraShake.add(get_viewport().get_camera_3d(), center, 0.5)
 		else:
 			_puff(center, 2.0)

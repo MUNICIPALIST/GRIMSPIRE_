@@ -149,3 +149,4 @@ func _shine(middle: Vector3) -> void:
 	tween.tween_property(light, "light_energy", 9.0, 0.5).from(60.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	tween.parallel().tween_property(light, "position:y", 16.0, 0.5)
 	tween.tween_property(light, "light_energy", 0.0, 5.0)
+	tween.tween_callback(light.queue_free)

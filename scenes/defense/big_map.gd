@@ -68,7 +68,7 @@ func _draw_titles() -> void:
 		if robot.health.is_alive() and not robot.is_cloaked and robot.team != _team and robot.bounty >= GIANT_BOUNTY:
 			_write(to_map(robot.global_position) + Vector2(0, -17), _get_name(robot), 13, ENEMY)
 	for rover: Rover in get_tree().get_nodes_in_group("rovers"):
-		if rover.driver == 0 and not rover.is_broken:
+		if rover.driver == 0 and rover.is_owned and not rover.is_broken:
 			_write(to_map(rover.global_position) + Vector2(0, 17), tr(rover.title), 11, Color(TEXT, 0.85))
 	for hero: Player in get_tree().get_nodes_in_group("player"):
 		if hero.health.is_alive() and not hero.is_local and hero.team == _team:

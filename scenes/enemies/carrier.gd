@@ -26,6 +26,7 @@ var _legs: Array[Dictionary] = []
 var _hull: Node3D
 var _launch_wait: float = 5.0
 var _launched: int = 0
+var _flights: int = 0
 var _brood: Array[Robot] = []
 
 
@@ -50,10 +51,11 @@ func _launch() -> void:
 	var waves: DefenseWaves = get_tree().get_first_node_in_group("wave_manager") as DefenseWaves
 	_brood = _brood.filter(func(robot: Robot) -> bool: return is_instance_valid(robot) and robot.health.is_alive())
 	var room: int = mini(BROOD_LIMIT - _brood.size(), LAUNCH_TOTAL - _launched)
-	if waves == null or room <= 0 or get_tree().get_nodes_in_group("enemies").size() >= DefenseWaves.LIVE_LIMIT + 10:
+	if waves == null or room <= 0 or get_tree().get_nodes_in_group("enemies").size() >= DefenseWaves.LIVE_LIMIT - 10:
 		return
 	# Каждый третий вылет — боевой вертолёт, остальные — дроны.
-	var is_heavy: bool = _launched > 0 and (_launched / LAUNCH_COUNT) % 3 == 2
+	_flights += 1
+	var is_heavy: bool = _flights % 3 == 0
 	for i in 1 if is_heavy else mini(LAUNCH_COUNT, room):
 		var side: float = -1.0 if i % 2 == 0 else 1.0
 		var robot: Robot = waves.send_extra("gunship" if is_heavy else "drone", global_position + _visual.global_basis.x.normalized() * side * (3.0 + i))

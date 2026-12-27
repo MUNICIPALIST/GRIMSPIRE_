@@ -2,7 +2,7 @@
 export type Lang = 'en' | 'ru';
 
 /** Версия и размер на случай, если latest.json не ответит. Свежие числа страница берёт сама. */
-export const RELEASE = { version: '0.32.0', size: 690 };
+export const RELEASE = { version: '0.33.0', size: 690 };
 export const DOWNLOAD = '/GrimSpire.zip';
 export const REPO = 'https://github.com/MUNICIPALIST/AIzen';
 
@@ -78,6 +78,7 @@ const en = {
     get: 'Download {v}',
     older: 'Earlier versions',
     list: [
+      ['0.33.0', '27 Dec 2026', 'The Carrier', ['A new enemy, the Carrier: a walking hangar as tall as a house that keeps launching drones and gunships until you bring it down', 'Vehicles are no longer parked on the map: buy a buggy, hoverbike, tank, howitzer, helicopter or jet in the shop and it appears at the base', 'The nuke raises a real mushroom cloud with a shock wave, hits harder and wider, and needs 25 seconds between charges', 'Rocket and grenade launchers deal far more damage and their blasts are bigger', 'Crates, containers and walls break more easily and burst apart; rubble no longer hangs in the air', 'Stars, a galaxy and a nebula in the sky of every map style', 'With every extra player there are 2.5 times more enemies, and they are tougher', 'New explosion, collapse and wave sounds', 'A new crouch walk, exact collisions for crates and containers, and the sky train now knocks you off the rail', 'Three fighters were removed from the picker; new ones are on the way']],
       ['0.32.0', '27 Dec 2026', 'Twenty waves', ['Base defence now lasts 20 waves: bosses come in pairs from wave 12, and the last wave sends a boss out of every portal', 'A garage for vehicles: press G at the wheel and upgrade armour, engine, guns and loading', 'A live battle behind the main menu', 'The tornado now drags and throws vehicles, helicopters included', 'A destroyed vehicle cooks off its ammunition', 'The server keeps up with big crowds: no more than 70 enemies on the map at once']],
       ['0.31.0', '27 Dec 2026', 'Field missions', ['Three new missions under the open sky: kill the enemy commander before he reaches the base, defuse a charge near the base, hold a landing zone under attack', 'Fixed: turrets in the nests on the base walls never fired in the bases modes', 'Fixed: watchtowers and containers you could walk through in Two Bases and Four Bases', 'Fixed: a cargo left over from the previous battle that could not be picked up', 'A heavier opening sound']],
       ['0.30.3', '27 Dec 2026', 'A new voice', ['The opening screen has a new, more natural voice']],
@@ -191,6 +192,7 @@ const ru: typeof en = {
     get: 'Скачать {v}',
     older: 'Прошлые версии',
     list: [
+      ['0.33.0', '27 декабря 2026', 'Носитель', ['Новый враг — Носитель: шагающий ангар ростом с дом, из которого летят дроны и вертолёты, пока его не уничтожить', 'Техника больше не стоит на карте: багги, ховербайк, танк, гаубицу, вертолёт и штурмовик покупают в магазине, и машина появляется у базы', 'Ядерный заряд поднимает настоящий гриб с ударной волной, бьёт сильнее и шире, между зарядами 25 секунд', 'Ракетница и гранатомёты наносят гораздо больше урона, взрывы крупнее', 'Ящики, контейнеры и стены ломаются легче и разлетаются; обломки больше не висят в воздухе', 'Звёзды, галактика и туманность в небе каждого вида карты', 'С каждым новым игроком врагов в 2,5 раза больше, и они крепче', 'Новые звуки взрывов, обвалов и начала волны', 'Новая ходьба вприсядку, точные столкновения у ящиков и контейнеров, поезд на эстакаде сбивает героя', 'Три бойца убраны из выбора, новые в работе']],
       ['0.32.0', '27 декабря 2026', 'Двадцать волн', ['В обороне базы теперь 20 волн: с 12-й боссы идут парами, а в последней босс выходит из каждого портала', 'Гараж техники: нажми G за рулём и улучшай броню, двигатель, орудия и заряжание', 'Живой бой за главным меню', 'Смерч тянет и швыряет технику, вертолёты тоже', 'У подбитой машины рвётся боекомплект', 'Сервер выдерживает большие толпы: на карте не больше 70 врагов сразу']],
       ['0.31.0', '27 декабря 2026', 'Задания в поле', ['Три новых задания под открытым небом: убить командира врага, пока он не дошёл до базы, обезвредить заряд у базы, удержать зону высадки под атакой', 'Исправлено: башни в гнёздах на стенах базы не стреляли в режимах «баз»', 'Исправлено: вышки и контейнеры в «Двух базах» и «Четырёх базах», сквозь которые можно было пройти', 'Исправлено: груз от прошлого боя, который нельзя было забрать', 'Заставка звучит мощнее']],
       ['0.30.3', '27 декабря 2026', 'Новый голос', ['На заставке новый, более живой голос']],

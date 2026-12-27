@@ -59,6 +59,8 @@ vec3 deep_space(vec3 d, vec3 sky_now) {
 	vec3 tint_a = 0.55 + 0.45 * cos(cosmos * 1.9 + vec3(0.0, 2.1, 4.2));
 	vec3 tint_b = 0.55 + 0.45 * cos(cosmos * 1.9 + vec3(3.1, 5.0, 1.0));
 	vec3 sum = vec3(0.0);
+	// Галактика и туманность видны и днём, бледнее.
+	vec3 big = vec3(0.0);
 	// Звёзды: в каждой клетке неба одна, разной яркости и цвета, мерцают.
 	for (int i = 0; i < 2; i++) {
 		float size = 90.0 + float(i) * 130.0;
@@ -73,16 +75,18 @@ vec3 deep_space(vec3 d, vec3 sky_now) {
 	// Полоса далёких звёзд наискось через всё небо.
 	vec3 pole = normalize(vec3(sin(cosmos * 1.3 + 0.4), 0.45, cos(cosmos * 1.3 + 0.4)));
 	float off = dot(d, pole);
-	vec2 along = vec2(atan(dot(d, cross(pole, vec3(0.0, 1.0, 0.0))), dot(d, cross(pole, cross(pole, vec3(0.0, 1.0, 0.0))))) * 2.0, off * 6.0);
-	float dust = fbm(along * 2.0 + cosmos * 3.0);
-	float band = exp(-off * off * 26.0) * (0.35 + dust * 0.9);
-	band *= 1.0 - smoothstep(0.5, 0.7, fbm(along * 4.0 + 8.0)) * 0.7;
-	sum += mix(tint_a, vec3(1.0, 0.95, 0.9), 0.55) * band * 0.3;
+	vec2 along = vec2(atan(dot(d, cross(pole, vec3(0.0, 1.0, 0.0))), -dot(d, cross(pole, cross(pole, vec3(0.0, 1.0, 0.0))))) * 2.0, off * 6.0);
+	if (abs(off) < 0.45) {
+		float dust = fbm(along * 2.0 + cosmos * 3.0);
+		float band = exp(-off * off * 26.0) * (0.35 + dust * 0.9);
+		band *= 1.0 - smoothstep(0.5, 0.7, fbm(along * 4.0 + 8.0)) * 0.7;
+		sum += mix(tint_a, vec3(1.0, 0.95, 0.9), 0.55) * band * 0.3;
+	}
 	// Спиральная галактика: яркое ядро и два рукава.
 	vec3 centre = normalize(vec3(cos(cosmos * 2.3 + 1.0) * 0.6, 0.62, sin(cosmos * 2.3 + 1.0) * 0.6));
 	vec3 right = normalize(cross(centre, vec3(0.0, 1.0, 0.0)));
 	vec3 up = cross(right, centre);
-	vec2 q = vec2(dot(d, right), dot(d, up) * 2.1) / 0.2;
+	vec2 q = vec2(dot(d, right), dot(d, up) * 2.1) / 0.3;
 	float turn = cosmos * 0.9;
 	q = vec2(q.x * cos(turn) - q.y * sin(turn), q.x * sin(turn) + q.y * cos(turn));
 	float far = length(q);
@@ -90,7 +94,7 @@ vec3 deep_space(vec3 d, vec3 sky_now) {
 		float arms = 0.5 + 0.5 * cos(atan(q.y, q.x) * 2.0 - log(far + 0.03) * 5.5);
 		float body = exp(-far * 3.2) * (0.35 + 0.9 * pow(arms, 2.0)) * (0.7 + 0.5 * noise(q * 14.0));
 		float core = exp(-far * 16.0);
-		sum += (mix(tint_b, vec3(1.0), 0.4) * body * 1.5 + vec3(1.0, 0.92, 0.8) * core * 1.6) * smoothstep(1.3, 0.8, far);
+		big += (mix(tint_b, vec3(1.0), 0.4) * body * 1.5 + vec3(1.0, 0.92, 0.8) * core * 1.6) * smoothstep(1.3, 0.8, far);
 	}
 	// Туманность: цветное облако газа в другой стороне неба.
 	vec3 cloud_at = normalize(vec3(-centre.x * 1.2, 0.5, -centre.z * 1.2 + 0.2));
@@ -98,9 +102,9 @@ vec3 deep_space(vec3 d, vec3 sky_now) {
 	if (near > 0.82) {
 		vec2 g = d.xz / (d.y + 0.3) * 3.0 + cosmos * 5.0;
 		float gas = smoothstep(0.35, 0.8, fbm(g + fbm(g * 2.0) * 0.8));
-		sum += mix(tint_a, tint_b, fbm(g * 1.7 + 3.0)) * gas * smoothstep(0.82, 0.97, near) * 0.5;
+		big += mix(tint_a, tint_b, fbm(g * 1.7 + 3.0)) * gas * smoothstep(0.82, 0.97, near) * 0.5;
 	}
-	return sum * show;
+	return sum * show + big * (0.5 + 0.5 * dark) * smoothstep(0.0, 0.18, d.y);
 }
 
 // Высота горизонта: острые горы, плоские скалы или конусы вулканов.

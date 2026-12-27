@@ -114,7 +114,7 @@ func _draw_things() -> void:
 	for post: Outpost in get_tree().get_nodes_in_group("outposts"):
 		_draw_post(post)
 	for rover: Rover in get_tree().get_nodes_in_group("rovers"):
-		if rover.driver == 0 and not rover.is_broken:
+		if rover.driver == 0 and rover.is_owned and not rover.is_broken:
 			_draw_box(to_map(rover.global_position), 4.0 * icon_size, ROVER)
 	_draw_missions()
 	for robot: Robot in get_tree().get_nodes_in_group("enemies"):

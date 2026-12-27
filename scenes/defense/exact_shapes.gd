@@ -9,7 +9,7 @@ extends RefCounted
 const COARSE_LAYER: int = 32
 const WORLD_LAYER: int = 1
 ## Для каких вещей нужна точная форма: слово в названии блока.
-const KINDS: Array[String] = ["Ridge", "Watch", "Drill", "Dish", "Habitat", "Truck", "Train", "Container"]
+const KINDS: Array[String] = ["Ridge", "Watch", "Drill", "Dish", "Habitat", "Truck", "Train", "Container", "Box"]
 const FORT: PackedScene = preload("res://assets/models/center_base/fort.glb")
 
 static var _shapes: Dictionary[Mesh, Shape3D] = {}
@@ -27,19 +27,21 @@ static func fit(level: Node) -> void:
 			continue
 		var solids: Array[StaticBody3D] = []
 		for thing: Node3D in _find_things(decor, body):
+			thing.set_meta("solid", true)
 			for mesh: MeshInstance3D in ([thing] if thing is MeshInstance3D else []) + thing.find_children("*", "MeshInstance3D", true, false):
 				if mesh.mesh:
 					solids.append(add_solid(mesh))
 		if solids:
 			body.collision_layer = COARSE_LAYER
 			body.set_meta("exact", solids)
-	# Ящики стояли вовсе без тела или с общим коробом на всю кучу.
+	# Ящики без своего короба твёрдые только для героя (слой 5): врагам и карте проходов
+	# они не мешают, и на сервере, где моделей нет, всё так же.
 	for thing: Node in decor.get_children():
 		if thing is Node3D and "Box" in thing.name and not thing.has_meta("solid"):
 			thing.set_meta("solid", true)
 			for mesh: MeshInstance3D in ([thing] if thing is MeshInstance3D else []) + thing.find_children("*", "MeshInstance3D", true, false):
 				if mesh.mesh:
-					add_solid(mesh)
+					add_solid(mesh, 16)
 	var field: Node = level.get_node_or_null("Field")
 	for thing: Node in field.get_children() if field else []:
 		if thing is StaticBody3D and thing.has_node("Model"):

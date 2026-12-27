@@ -301,10 +301,24 @@ static func find_stock(tree: SceneTree, kind: String) -> Array[Rover]:
 static func request_buy(hero: Player, kind: String) -> void:
 	var best: Rover = null
 	for rover: Rover in find_stock(hero.get_tree(), kind):
-		if best == null or rover.get_home().distance_to(hero.global_position) < best.get_home().distance_to(hero.global_position):
+		if rover.is_for(hero.team) and (best == null or rover.get_home().distance_to(hero.global_position) < best.get_home().distance_to(hero.global_position)):
 			best = rover
 	if best:
 		best._ask_buy.rpc_id(1)
+
+
+## Машина стоит у базы этой команды, а не у чужой.
+func is_for(of_team: int) -> bool:
+	var waves: DefenseWaves = get_tree().get_first_node_in_group("wave_manager") as DefenseWaves
+	if waves == null:
+		return true
+	var own: Structure = waves.get_core(of_team)
+	if own == null:
+		return false
+	for home: Structure in waves.get_cores():
+		if home and home != own and home.global_position.distance_to(get_home()) < own.global_position.distance_to(get_home()):
+			return false
+	return true
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -313,7 +327,7 @@ func _ask_buy() -> void:
 		return
 	var hero: Player = _find_hero(_get_sender())
 	var waves: DefenseWaves = get_tree().get_first_node_in_group("wave_manager") as DefenseWaves
-	if hero == null or waves == null:
+	if hero == null or waves == null or not is_for(hero.team):
 		return
 	if not waves.pay(price, hero.team):
 		_refuse.rpc_id(hero.peer_id)
@@ -425,8 +439,8 @@ func _receive_state(peer: int, place: Vector3, yaw: float, value: int, broken: b
 	armor = value
 	is_owned = owned
 	_set_driver(peer, place, yaw)
-	_stock()
 	_set_broken(broken)
+	_stock()
 
 
 ## Новый бой: машина снова цела и стоит у базы.

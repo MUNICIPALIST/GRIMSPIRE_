@@ -61,6 +61,7 @@ const TEXTS: Dictionary[String, String] = {
 	"КУПЛЕНО: %s. Ждёт у базы": "BOUGHT: %s. Waiting at the base",
 	"на этой карте нет": "not on this map",
 	"Носитель": "Carrier",
+	"все машины куплены": "all bought",
 	"НОСИТЕЛЬ: из него летят дроны. Бей в голову, пока не выпустил всех": "CARRIER: it launches drones. Hit the head before it sends them all",
 	"Шагающий ангар ростом с дом. Медленно идёт к базе и на героев не отвлекается.": "A walking hangar as tall as a house. Slowly marches to the base and ignores heroes.",
 	"Каждые девять секунд выпускает звено дронов или боевой вертолёт. Сам бьёт с неба по красным кругам.": "Every nine seconds it launches a flight of drones or a gunship. It also strikes from the sky at the red circles.",

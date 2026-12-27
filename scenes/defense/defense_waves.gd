@@ -478,7 +478,8 @@ func _blow_up_core(core: Structure) -> void:
 
 ## Чем больше героев, тем больше мобов. Босс всегда один.
 func _scale_count(kind: String, count: int) -> int:
-	if kind in BOSSES:
+	# Носителей больше не становится: каждый и так приводит своё звено.
+	if kind in BOSSES or kind == "carrier":
 		return count
 	# Отрядов за каждого товарища на один больше, зато они не раздуваются.
 	if kind == "squad":
