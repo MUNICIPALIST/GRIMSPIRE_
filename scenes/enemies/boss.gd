@@ -444,6 +444,8 @@ func _show_death() -> void:
 		var point: Vector3 = get_aim_point() + Vector3(randf_range(-2.8, 2.8), randf_range(-1.5, 1.5), randf_range(-1.8, 1.8))
 		Blast.burst(get_parent(), point, randf_range(0.8, 1.5))
 		await get_tree().create_timer(0.2, false).timeout
+		if not is_inside_tree():
+			return
 	_visual.hide()
 	Debris.throw_plates(get_parent(), get_aim_point(), 16, 3.0, Color(0.4, 0.2, 0.18), Vector3.UP * 5.0)
 	Blast.burst(get_parent(), global_position + Vector3.UP * 2.0, 4.5)
