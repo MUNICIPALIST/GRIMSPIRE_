@@ -33,6 +33,18 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		"sun": Color(0.8, 0.88, 1.0), "power": 0.7, "ambient": 0.75, "fog": Color(0.66, 0.74, 0.83), "mist": 0.042,
 		"zenith": Color(0.38, 0.45, 0.54), "middle": Color(0.55, 0.63, 0.72), "glow": Color(0.62, 0.68, 0.76), "snow": 1.0, "gale": 1.0,
 	},
+	"twister": {
+		"sun": Color(0.75, 0.78, 0.7), "power": 0.75, "ambient": 0.5, "fog": Color(0.27, 0.28, 0.25), "mist": 0.02,
+		"zenith": Color(0.06, 0.07, 0.065), "middle": Color(0.2, 0.21, 0.19), "glow": Color(0.42, 0.42, 0.36), "snow": 0.9, "gale": 1.0, "rain": 0.5,
+	},
+	"meteors": {
+		"sun": Color(1.0, 0.55, 0.36), "power": 1.1, "ambient": 0.44, "fog": Color(0.3, 0.16, 0.12), "mist": 0.013,
+		"zenith": Color(0.07, 0.02, 0.02), "middle": Color(0.3, 0.1, 0.06), "glow": Color(1.0, 0.3, 0.08), "snow": 0.3, "gale": 0.3,
+	},
+	"tempest": {
+		"sun": Color(0.5, 0.6, 1.0), "power": 0.5, "ambient": 0.34, "fog": Color(0.11, 0.13, 0.2), "mist": 0.02,
+		"zenith": Color(0.01, 0.015, 0.04), "middle": Color(0.07, 0.09, 0.16), "glow": Color(0.3, 0.36, 0.6), "snow": 0.8, "gale": 0.8, "rain": 1.0,
+	},
 	"boss": {
 		"sun": Color(1.0, 0.66, 0.5), "power": 1.7, "ambient": 0.42, "fog": Color(0.2, 0.2, 0.27), "mist": 0.012,
 		"zenith": Color(0.03, 0.035, 0.07), "middle": Color(0.14, 0.13, 0.2), "glow": Color(1.0, 0.24, 0.1), "snow": 0.7, "gale": 0.35,
@@ -168,6 +180,9 @@ func _choose() -> String:
 	if not Network.is_bases and waves is DefenseWaves:
 		if get_tree().get_nodes_in_group("enemies").any(func(robot: Robot) -> bool: return robot is Boss):
 			return "boss"
+		var disasters: Disasters = Disasters.find(get_tree())
+		if disasters and disasters.is_active():
+			return Disasters.LOOKS[disasters.kind]
 		match waves.twist:
 			WaveTwist.Kind.BLIZZARD:
 				return "blizzard"

@@ -584,6 +584,15 @@ func knock_back(from: Vector3) -> void:
 	_knock_time = 0.45
 
 
+## Швыряет моба: так делает смерч. Великанов не поднять.
+func hurl(push: Vector3, time: float) -> void:
+	if not is_head_deadly:
+		return
+	velocity = push
+	_knock_time = time
+	_knock_wait = time
+
+
 ## Делает моба элитным. На сервере меняет и силу, у игроков — только вид.
 func make_elite(kind: Elite) -> void:
 	elite = kind

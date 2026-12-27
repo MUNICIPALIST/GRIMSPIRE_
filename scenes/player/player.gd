@@ -163,6 +163,8 @@ var is_hidden: bool = false:
 		return is_hidden or is_inside
 ## Герой на командном мостике: снаружи его нет, ранить его нельзя.
 var is_inside: bool = false
+## Ветер стихийного бедствия: сносит героя в эту сторону, метров в секунду.
+var wind := Vector3.ZERO
 ## Присел: ниже, медленнее, помещается за низким укрытием.
 var is_crouching: bool = false
 ## Лежит: самый низкий, самый точный и почти не двигается.
@@ -966,7 +968,7 @@ func _apply_movement(delta: float) -> void:
 
 	# Меняем только горизонтальную скорость, вертикальной занят прыжок.
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
-	horizontal = horizontal.move_toward(direction * speed, acceleration * delta)
+	horizontal = horizontal.move_toward(direction * speed + wind, maxf(acceleration, wind.length() * 2.0) * delta)
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 

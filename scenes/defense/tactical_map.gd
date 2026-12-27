@@ -108,6 +108,7 @@ func _draw_ground(alpha: float) -> void:
 
 func _draw_things() -> void:
 	_draw_portals()
+	_draw_twister()
 	for structure: Structure in _get_structures():
 		_draw_structure(structure)
 	for post: Outpost in get_tree().get_nodes_in_group("outposts"):
@@ -125,6 +126,17 @@ func _draw_things() -> void:
 
 
 ## Открытые порталы пульсируют: оттуда придёт волна.
+## Смерч на карте: пульсирующее кольцо, чтобы от него можно было уйти заранее.
+func _draw_twister() -> void:
+	var disasters: Disasters = Disasters.find(get_tree())
+	if disasters == null or disasters.kind != Disasters.Kind.TORNADO:
+		return
+	var place: Vector2 = to_map(disasters.get_eye())
+	var beat: float = fmod(Time.get_ticks_msec() * 0.002, 1.0)
+	QuickDraw.ring(self, place, (5.0 + beat * 5.0) * icon_size, Color(1.0, 0.3, 0.2, 1.0 - beat))
+	QuickDraw.dot(self, place, 3.0 * icon_size, Color(1.0, 0.3, 0.2))
+
+
 func _draw_portals() -> void:
 	var beat: float = fmod(Time.get_ticks_msec() * 0.001, 1.0)
 	for portal: EnemyPortal in get_tree().get_nodes_in_group("enemy_portals"):

@@ -189,6 +189,7 @@ var _wished_towers: Array[Vector3] = []
 var _portal_order: Array = []
 ## Налёты между волнами. В «Двух базах» их нет.
 var _raids: Raids
+var _disasters: Disasters
 ## Сохранение боя: только в одиночной обороне.
 var saver: BattleSave
 ## Кого уже встретили в этом бою: подсказку показываем один раз.
@@ -223,6 +224,8 @@ func _ready() -> void:
 	if not Network.is_bases:
 		_raids = Raids.new(self)
 		add_child(_raids)
+		_disasters = Disasters.new(self)
+		add_child(_disasters)
 		if not Network.is_online():
 			saver = BattleSave.new(self)
 			add_child(saver)
@@ -945,6 +948,8 @@ func stop_match() -> void:
 	_sites.clear()
 	if _raids:
 		_raids.reset()
+	if _disasters and Network.is_host():
+		_disasters.reset()
 	get_tree().call_group("rovers", "reset")
 	get_tree().call_group("supplies", "queue_free")
 	get_tree().call_group("missions", "queue_free")

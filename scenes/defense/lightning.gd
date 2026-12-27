@@ -6,7 +6,7 @@ const FADE_TIME: float = 0.35
 const WIDTH: float = 0.05
 
 
-static func strike(parent: Node, from: Vector3, to: Vector3, color: Color) -> void:
+static func strike(parent: Node, from: Vector3, to: Vector3, color: Color, width: float = WIDTH) -> void:
 	if Network.mode == Network.Mode.SERVER or from.distance_to(to) < 0.1:
 		return
 	var bolt := Lightning.new()
@@ -20,19 +20,19 @@ static func strike(parent: Node, from: Vector3, to: Vector3, color: Color) -> vo
 	if side.is_zero_approx():
 		side = Vector3.RIGHT
 	var up: Vector3 = side.cross(from.direction_to(to))
-	var count: int = clampi(roundi(from.distance_to(to) * 1.2), 4, 24)
+	var count: int = clampi(roundi(from.distance_to(to) * 1.2), 4, 24 if width <= WIDTH else 40)
 	var points: Array[Vector3] = []
 	for i in count + 1:
 		var part: float = float(i) / count
 		var bend: float = 0.45 if i > 0 and i < count else 0.0
-		bend *= minf(from.distance_to(to) / 8.0, 1.0)
+		bend *= minf(from.distance_to(to) / 8.0, 1.0) * maxf(width / WIDTH * 0.45, 1.0)
 		points.append(from.lerp(to, part) + (side * randf_range(-1, 1) + up * randf_range(-1, 1)) * bend)
 	# Две ленты крест-накрест: молнию видно с любой стороны.
 	for axis: Vector3 in [side, up]:
 		shape.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, material)
 		for point: Vector3 in points:
-			shape.surface_add_vertex(point - axis * WIDTH)
-			shape.surface_add_vertex(point + axis * WIDTH)
+			shape.surface_add_vertex(point - axis * width)
+			shape.surface_add_vertex(point + axis * width)
 		shape.surface_end()
 	bolt.mesh = shape
 	bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

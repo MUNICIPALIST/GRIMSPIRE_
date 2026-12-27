@@ -1,0 +1,162 @@
+class_name Twister
+extends Node3D
+## Вид смерча: столб из двух слоёв, пыль у земли, обломки по кругу, гул.
+## Только картинка и звук: кого он задел, решает Disasters.
+
+const SHADER: Shader = preload("res://scenes/defense/twister.gdshader")
+const NOISE: Texture2D = preload("res://assets/models/canyon/foam_noise.png")
+const WIND: AudioStream = preload("res://assets/audio/wind_loop.wav")
+const HEIGHT: float = 64.0
+## Радиус столба у земли и под тучами.
+const FOOT: float = 2.6
+const TOP: float = 17.0
+
+var _layers: Array[ShaderMaterial] = []
+var _dust: GPUParticles3D
+var _junk: GPUParticles3D
+var _sound: AudioStreamPlayer3D
+var _power: float = 0.0
+var _wanted: float = 1.0
+
+
+func _ready() -> void:
+	for i in 2:
+		var material := ShaderMaterial.new()
+		material.shader = SHADER
+		material.set_meta(Toaster.KEEP, true)
+		material.set_shader_parameter("noise_texture", NOISE)
+		material.set_shader_parameter("spin", [1.0, -0.6][i])
+		material.set_shader_parameter("tint", [Color(0.07, 0.068, 0.065), Color(0.2, 0.19, 0.18)][i])
+		material.set_shader_parameter("power", 0.0)
+		material.render_priority = i
+		var funnel := MeshInstance3D.new()
+		funnel.mesh = _make_funnel([1.0, 1.55][i])
+		funnel.material_override = material
+		funnel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		funnel.custom_aabb = AABB(Vector3(-40, 0, -40), Vector3(80, HEIGHT, 80))
+		add_child(funnel)
+		_layers.append(material)
+	_dust = _make_particles(150, 2.6, 11.0, Color(0.3, 0.27, 0.24, 0.6), null)
+	var plate := BoxMesh.new()
+	plate.size = Vector3(0.7, 0.08, 0.45)
+	_junk = _make_particles(46, 3.2, 1.0, Color(0.1, 0.1, 0.11), plate)
+	_sound = AudioStreamPlayer3D.new()
+	_sound.stream = WIND
+	_sound.bus = &"SFX"
+	_sound.unit_size = 34.0
+	_sound.max_distance = 240.0
+	_sound.pitch_scale = 0.62
+	_sound.volume_db = -30.0
+	add_child(_sound)
+	_sound.play()
+
+
+## Смерч уходит: столб тает, потом узел убирает себя сам.
+func fade() -> void:
+	_wanted = 0.0
+	_dust.emitting = false
+	_junk.emitting = false
+	await get_tree().create_timer(4.0, false).timeout
+	queue_free()
+
+
+func _process(delta: float) -> void:
+	_power = move_toward(_power, _wanted, delta / 3.0)
+	for material: ShaderMaterial in _layers:
+		material.set_shader_parameter("power", _power)
+	_sound.volume_db = lerpf(-30.0, 9.0, _power)
+	# Звук у записи короткий: крутим его по кругу сами.
+	if not _sound.playing and _wanted > 0.0:
+		_sound.play()
+
+
+## Воронка: тело вращения, внизу узкое, вверху расходится.
+func _make_funnel(wide: float) -> ArrayMesh:
+	const RINGS: int = 26
+	const SIDES: int = 28
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ring in RINGS + 1:
+		var part: float = float(ring) / RINGS
+		var radius: float = (FOOT + (TOP - FOOT) * pow(part, 1.9)) * wide
+		for side in SIDES + 1:
+			var angle: float = TAU * side / SIDES
+			tool.set_uv(Vector2(float(side) / SIDES, part))
+			tool.set_normal(Vector3(cos(angle), 0.0, sin(angle)))
+			tool.add_vertex(Vector3(cos(angle) * radius, part * HEIGHT, sin(angle) * radius))
+	for ring in RINGS:
+		for side in SIDES:
+			var a: int = ring * (SIDES + 1) + side
+			var b: int = a + SIDES + 1
+			for index: int in [a, b, a + 1, a + 1, b, b + 1]:
+				tool.add_index(index)
+	return tool.commit()
+
+
+## Пыль и обломки: рождаются кольцом у земли, летят по кругу и вверх.
+func _make_particles(amount: int, life: float, size: float, color: Color, shape: Mesh) -> GPUParticles3D:
+	var process := ParticleProcessMaterial.new()
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	process.emission_ring_axis = Vector3.UP
+	process.emission_ring_radius = 7.5 if shape == null else 5.0
+	process.emission_ring_inner_radius = 2.0
+	process.emission_ring_height = 1.0
+	process.direction = Vector3.UP
+	process.spread = 25.0
+	process.initial_velocity_min = 3.0 if shape == null else 7.0
+	process.initial_velocity_max = 7.0 if shape == null else 13.0
+	process.gravity = Vector3(0, 1.5 if shape == null else -3.0, 0)
+	process.orbit_velocity_min = 0.35
+	process.orbit_velocity_max = 0.6
+	process.radial_velocity_min = -1.5
+	process.radial_velocity_max = 1.0
+	process.angle_min = -180.0
+	process.angle_max = 180.0
+	process.angular_velocity_min = -260.0 if shape else -40.0
+	process.angular_velocity_max = 260.0 if shape else 40.0
+	process.scale_min = 0.6
+	process.scale_max = 1.5
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 0))
+	fade.add_point(0.2, Color.WHITE)
+	fade.set_color(2, Color(1, 1, 1, 0))
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	process.color_ramp = ramp
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.vertex_color_use_as_albedo = true
+	material.set_meta(Toaster.KEEP, true)
+	if shape == null:
+		# Клуб пыли: мягкое круглое пятно, всегда лицом к камере.
+		var spot := Gradient.new()
+		spot.set_color(0, Color(1, 1, 1, 1))
+		spot.set_color(1, Color(1, 1, 1, 0))
+		var picture := GradientTexture2D.new()
+		picture.gradient = spot
+		picture.fill = GradientTexture2D.FILL_RADIAL
+		picture.fill_from = Vector2(0.5, 0.5)
+		picture.fill_to = Vector2(0.5, 0.0)
+		material.albedo_texture = picture
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		material.billboard_keep_scale = true
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE * size
+		shape = quad
+	else:
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.roughness = 0.8
+	shape.surface_set_material(0, material)
+	var particles := GPUParticles3D.new()
+	particles.amount = amount
+	particles.lifetime = life
+	particles.preprocess = life
+	particles.process_material = process
+	particles.draw_pass_1 = shape
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	particles.visibility_aabb = AABB(Vector3(-30, -2, -30), Vector3(60, 50, 60))
+	particles.position.y = 0.6
+	add_child(particles)
+	return particles
