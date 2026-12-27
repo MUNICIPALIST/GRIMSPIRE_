@@ -138,7 +138,7 @@ def build(count):
             new = '%s_%d' % (n, t + 1)
             # Отражения считаются не больше чем в 12 комнатах: малые посты без них.
             if p == 'Buildings' and (n.startswith('Post') or probes >= 11):
-                new = 'Far' + new
+                new = 'FarSide' + new
             elif p == 'Buildings' and not n.startswith('Far'):
                 probes += 1
             out[p].append(turn(b, turns[t]).replace('name="%s"' % n, 'name="%s"' % new, 1))
