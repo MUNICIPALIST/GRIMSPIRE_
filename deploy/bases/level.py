@@ -67,7 +67,10 @@ def turn(block, a):
 def stem(name):
     if re.match(r'Ridge\dHead', name):
         return name[:10]
-    return re.sub(r'(Body\d*|Head.*|Cliff\d.*|Ramp.*|Light.*)$', '', name)
+    # «YardContainerBody6» и «YardContainer6», «Watch3Body» и «Watch3Tower» — одна вещь:
+    # столкновение и модель убираем только вместе.
+    name = re.sub(r'Body(\d*)$', r'\1', name)
+    return re.sub(r'(Head.*|Cliff\d.*|Ramp.*|Light.*|Tower)$', '', name)
 
 
 def at(x, z, t, y=0.0):

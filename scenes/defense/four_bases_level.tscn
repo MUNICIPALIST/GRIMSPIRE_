@@ -28,7 +28,6 @@
 [ext_resource type="PackedScene" path="res://assets/models/snow_base/stone_b.glb" id="rk_b"]
 [ext_resource type="PackedScene" path="res://assets/models/snow_base/stone_c.glb" id="rk_c"]
 [ext_resource type="PackedScene" path="res://assets/models/snow_base/ridge.glb" id="rk_r"]
-[ext_resource type="PackedScene" path="res://assets/models/center_base/tower.glb" id="e8"]
 [ext_resource type="ArrayMesh" path="res://assets/models/arena/box_red.res" id="e13"]
 [ext_resource type="ArrayMesh" path="res://assets/models/arena/container_plain.res" id="e18"]
 [ext_resource type="Material" path="res://assets/models/arena/container1.tres" id="e19"]
@@ -782,6 +781,34 @@ position = Vector3(-41.3, 0.6, -14.6)
 rotation = Vector3(0, 1.5708, 0)
 use_collision = true
 size = Vector3(2.2, 1.2, 1.6)
+
+[node name="YardContainerBody6_1" type="CSGBox3D" parent="Geometry"]
+visible = false
+position = Vector3(-24.178, 1.55, 27.123)
+rotation = Vector3(0, 2.0944, 0)
+use_collision = true
+size = Vector3(2.6, 3.1, 6.2)
+
+[node name="YardContainerBody6_2" type="CSGBox3D" parent="Geometry"]
+visible = false
+position = Vector3(27.123, 1.55, 24.178)
+rotation = Vector3(0, -2.618, 0)
+use_collision = true
+size = Vector3(2.6, 3.1, 6.2)
+
+[node name="YardContainerBody6_3" type="CSGBox3D" parent="Geometry"]
+visible = false
+position = Vector3(24.178, 1.55, -27.123)
+rotation = Vector3(0, -1.0472, 0)
+use_collision = true
+size = Vector3(2.6, 3.1, 6.2)
+
+[node name="YardContainerBody6_4" type="CSGBox3D" parent="Geometry"]
+visible = false
+position = Vector3(-27.123, 1.55, -24.178)
+rotation = Vector3(0, 0.5236, 0)
+use_collision = true
+size = Vector3(2.6, 3.1, 6.2)
 
 [node name="OutContainer13Body_1" type="CSGBox3D" parent="Geometry"]
 visible = false
@@ -1559,18 +1586,6 @@ transform = Transform3D(-1.8993, 0, -0.8959, 0, 2.1, 0, 0.8959, 0, -1.8993, -14.
 [node name="Ridge3Head_4" parent="Decor" instance=ExtResource("rk_b")]
 transform = Transform3D(0.8959, 0, -1.8993, 0, 2.1, 0, 1.8993, 0, 0.8959, -24.868, -0.2, 14.127)
 
-[node name="Watch3Tower_1" parent="Decor" instance=ExtResource("e8")]
-transform = Transform3D(-0.8281, 0, -0.5605, 0, 1, 0, 0.5605, 0, -0.8281, 10.9, 0, 18.879)
-
-[node name="Watch3Tower_2" parent="Decor" instance=ExtResource("e8")]
-transform = Transform3D(0.5605, 0, -0.8281, 0, 1, 0, 0.8281, 0, 0.5605, 18.879, 0, -10.9)
-
-[node name="Watch3Tower_3" parent="Decor" instance=ExtResource("e8")]
-transform = Transform3D(0.8281, 0, 0.5605, 0, 1, 0, -0.5605, 0, 0.8281, -10.9, 0, -18.879)
-
-[node name="Watch3Tower_4" parent="Decor" instance=ExtResource("e8")]
-transform = Transform3D(-0.5605, 0, 0.8281, 0, 1, 0, -0.8281, 0, -0.5605, -18.879, 0, 10.9)
-
 [node name="Lane4Lantern2_1" parent="Decor" instance=ExtResource("e3")]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.9, 0, 31)
 
@@ -1822,30 +1837,6 @@ position = Vector3(-27.123, 0, -24.178)
 rotation = Vector3(0, 0.5236, 0)
 mesh = ExtResource("e18")
 surface_material_override/0 = ExtResource("e19")
-
-[node name="YardContainer7_1" type="MeshInstance3D" parent="Decor"]
-position = Vector3(-24.445, 3.12, 25.66)
-rotation = Vector3(0, 2.1944, 0)
-mesh = ExtResource("e18")
-surface_material_override/0 = ExtResource("e20")
-
-[node name="YardContainer7_2" type="MeshInstance3D" parent="Decor"]
-position = Vector3(25.66, 3.12, 24.445)
-rotation = Vector3(0, -2.518, 0)
-mesh = ExtResource("e18")
-surface_material_override/0 = ExtResource("e20")
-
-[node name="YardContainer7_3" type="MeshInstance3D" parent="Decor"]
-position = Vector3(24.445, 3.12, -25.66)
-rotation = Vector3(0, -0.9472, 0)
-mesh = ExtResource("e18")
-surface_material_override/0 = ExtResource("e20")
-
-[node name="YardContainer7_4" type="MeshInstance3D" parent="Decor"]
-position = Vector3(-25.66, 3.12, -24.445)
-rotation = Vector3(0, 0.6236, 0)
-mesh = ExtResource("e18")
-surface_material_override/0 = ExtResource("e20")
 
 [node name="OutContainer13_1" type="MeshInstance3D" parent="Decor"]
 position = Vector3(23.8135, 0, 83.2461)
@@ -2564,6 +2555,7 @@ red_core = NodePath("../Pads/RedCore")
 more_cores = [NodePath("../Pads/GreenCore"), NodePath("../Pads/YellowCore")]
 posts = [NodePath("../Pads/Outpost1"), NodePath("../Pads/Outpost2"), NodePath("../Pads/Outpost3"), NodePath("../Pads/Outpost4"), NodePath("../Pads/Outpost5")]
 gate = Vector2(18, 111)
+time_limit = 0.0
 core = NodePath("../Pads/Core")
 towers = NodePath("../Pads")
 area = Rect2(-177, -177, 354, 354)

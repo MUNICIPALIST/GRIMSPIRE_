@@ -14,6 +14,8 @@ Restart=always
 RestartSec=3
 # Игра не должна занять всю память и не может менять систему.
 MemoryMax=800M
+# glibc: один пул памяти и возврат больших кусков системе, минус около 50 МБ.
+Environment=MALLOC_ARENA_MAX=1 MALLOC_MMAP_THRESHOLD_=65536 MALLOC_TRIM_THRESHOLD_=262144
 StateDirectory=aizen
 NoNewPrivileges=true
 ProtectSystem=strict

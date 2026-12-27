@@ -29,7 +29,6 @@
 [ext_resource type="PackedScene" path="res://assets/models/snow_base/stone_b.glb" id="rk_b"]
 [ext_resource type="PackedScene" path="res://assets/models/snow_base/stone_c.glb" id="rk_c"]
 [ext_resource type="PackedScene" path="res://assets/models/snow_base/ridge.glb" id="rk_r"]
-[ext_resource type="PackedScene" path="res://assets/models/center_base/tower.glb" id="e8"]
 [ext_resource type="Material" path="res://assets/models/arena/arena_deck.tres" id="e10"]
 [ext_resource type="Material" path="res://assets/models/snow_base/base_metal.tres" id="e11"]
 [ext_resource type="ArrayMesh" path="res://assets/models/arena/box_red.res" id="e13"]
@@ -1860,12 +1859,6 @@ transform = Transform3D(1.8993, 0, 0.8959, 0, 2.1, 0, -0.8959, 0, 1.8993, 14.127
 [node name="Ridge3Head_2" parent="Decor" instance=ExtResource("rk_b")]
 transform = Transform3D(-1.8993, 0, -0.8959, 0, 2.1, 0, 0.8959, 0, -1.8993, -14.127, -0.2, -24.868)
 
-[node name="Watch3Tower_1" parent="Decor" instance=ExtResource("e8")]
-transform = Transform3D(-0.8281, 0, -0.5605, 0, 1, 0, 0.5605, 0, -0.8281, 10.9, 0, 18.879)
-
-[node name="Watch3Tower_2" parent="Decor" instance=ExtResource("e8")]
-transform = Transform3D(0.8281, 0, 0.5605, 0, 1, 0, -0.5605, 0, 0.8281, -10.9, 0, -18.879)
-
 [node name="Lane4Lantern2_1" parent="Decor" instance=ExtResource("e3")]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.9, 0, 31)
 
@@ -1901,12 +1894,6 @@ transform = Transform3D(-0.866, 0, -0.5, 0, 1, 0, 0.5, 0, -0.866, -33.923, 0, 25
 
 [node name="Lane5Lantern3_2" parent="Decor" instance=ExtResource("e3")]
 transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, 33.923, 0, -25.244)
-
-[node name="Watch5Tower_1" parent="Decor" instance=ExtResource("e8")]
-transform = Transform3D(-0.3365, 0, 0.9417, 0, 1, 0, -0.9417, 0, -0.3365, -21.8, 0, 0)
-
-[node name="Watch5Tower_2" parent="Decor" instance=ExtResource("e8")]
-transform = Transform3D(0.3365, 0, -0.9417, 0, 1, 0, 0.9417, 0, 0.3365, 21.8, 0, 0)
 
 [node name="DepotWindow1_1" type="MeshInstance3D" parent="Decor"]
 position = Vector3(32.742, 3, 26.49)
@@ -3270,6 +3257,7 @@ script = ExtResource("waves")
 red_core = NodePath("../Pads/RedCore")
 posts = [NodePath("../Pads/Outpost1"), NodePath("../Pads/Outpost2"), NodePath("../Pads/Outpost3")]
 gate = Vector2(18, 111)
+time_limit = 0.0
 core = NodePath("../Pads/Core")
 towers = NodePath("../Pads")
 area = Rect2(-177, -177, 354, 354)
