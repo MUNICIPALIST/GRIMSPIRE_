@@ -1040,12 +1040,12 @@ func _update_weapon(delta: float) -> void:
 ## Меняет оружие. Пользуется им магазин обороны.
 func set_weapon(weapon: WeaponData) -> void:
 	var index: int = HeroGear.WEAPONS.find(weapon)
-	_apply_gear(HeroGear.pack(index, HeroGear.unpack_levels(_gear), get_fitting(index), _get_paint()))
+	_apply_gear(HeroGear.pack(index, HeroGear.unpack_levels(_gear), get_fitting(index), _get_paint(index)))
 
 
 ## Своя раскраска берётся из прогресса, у товарища — из того, что пришло по сети.
-func _get_paint() -> int:
-	return Progress.get_paint() if is_local else HeroGear.unpack_paint(_gear)
+func _get_paint(weapon: int) -> int:
+	return Progress.get_paint(weapon) if is_local else HeroGear.unpack_paint(_gear)
 
 
 ## Обвесы на этом оружии, упакованные в число, см. Attachments.
@@ -1071,7 +1071,7 @@ func get_gear_levels() -> Dictionary[String, int]:
 
 ## Надевает улучшения: броню, ранец, ускоритель.
 func set_gear_levels(levels: Dictionary[String, int]) -> void:
-	_apply_gear(HeroGear.pack(HeroGear.unpack_weapon(_gear), levels, HeroGear.unpack_parts(_gear), _get_paint()))
+	_apply_gear(HeroGear.pack(HeroGear.unpack_weapon(_gear), levels, HeroGear.unpack_parts(_gear), _get_paint(HeroGear.unpack_weapon(_gear))))
 
 
 func get_gear() -> int:

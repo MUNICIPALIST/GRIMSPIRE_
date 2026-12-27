@@ -945,6 +945,7 @@ const TEXTS: Dictionary[String, String] = {
 	"%s\nУровень %d": "%s\nLevel %d",
 	"Надета": "Equipped",
 	"Надеть на всё оружие": "Equip on every weapon",
+	"Надеть на это оружие": "Equip on this weapon",
 	"Закрыто": "Locked",
 	"Как открыть: ": "How to unlock: ",
 	"На уровне %d: %s": "At level %d: %s",

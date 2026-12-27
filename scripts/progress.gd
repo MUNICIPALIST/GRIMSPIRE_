@@ -41,6 +41,8 @@ static var stats: Dictionary = {}
 ## Лучшие звёзды на каждой сложности.
 static var stars: Array = [0, 0, 0, 0, 0]
 static var paint: int = 0
+## Своя раскраска у каждого оружия: номер оружия -> номер раскраски. Чего тут нет, носит общую `paint`.
+static var paints: Dictionary = {}
 ## День, на который выданы задания, и сколько в каждом сделано.
 static var quest_day: String = ""
 static var quests: Dictionary = {}
@@ -123,8 +125,14 @@ static func is_paint_open(index: int) -> bool:
 
 
 ## Выбранная раскраска. Закрытую не отдаём, даже если она записана в файле.
-static func get_paint() -> int:
-	return paint if paint >= 0 and paint < Paints.LIST.size() and is_paint_open(paint) else 0
+## weapon — номер оружия в HeroGear.WEAPONS; без него отдаём общую.
+static func get_paint(weapon: int = -1) -> int:
+	var chosen: int = int(paints.get(weapon, paint))
+	return chosen if chosen >= 0 and chosen < Paints.LIST.size() and is_paint_open(chosen) else 0
+
+
+static func set_paint(weapon: int, value: int) -> void:
+	paints[weapon] = value
 
 
 # --- Счёт и задания ---
@@ -183,6 +191,11 @@ static func load_file() -> void:
 			return
 	xp = maxi(int(file.get_value("progress", "xp", 0)), 0)
 	paint = int(file.get_value("progress", "paint", 0))
+	paints.clear()
+	var looks: Variant = file.get_value("progress", "paints", {})
+	if looks is Dictionary:
+		for key: Variant in looks:
+			paints[int(key)] = int(looks[key])
 	quest_day = str(file.get_value("progress", "quest_day", ""))
 	for id: String in _read_numbers(file, "stats"):
 		stats[id] = _read_numbers(file, "stats")[id]
@@ -210,6 +223,7 @@ static func save_file() -> void:
 	var file := ConfigFile.new()
 	file.set_value("progress", "xp", xp)
 	file.set_value("progress", "paint", paint)
+	file.set_value("progress", "paints", paints)
 	file.set_value("progress", "quest_day", quest_day)
 	for id: String in stats:
 		file.set_value("stats", id, stats[id])

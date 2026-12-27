@@ -147,7 +147,7 @@ func _show_model() -> void:
 	var weapon: WeaponData = Attachments.fit(HeroGear.WEAPONS[_weapon], _get_shown_parts())
 	var model: Node3D = weapon.model.instantiate()
 	Attachments.dress(model, weapon)
-	Paints.apply(model, Progress.get_paint())
+	Paints.apply(model, Progress.get_paint(_weapon))
 	_stage.start_yaw = _stage.get_node("Turntable").rotation.y if _stage.has_model() else START_YAW
 	_stage.show_model(model)
 

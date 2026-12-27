@@ -401,7 +401,7 @@ func _create_model(item: String) -> Node3D:
 	var weapon: int = HeroGear.WEAPON_IDS.find(item)
 	if weapon > 0:
 		var gun: Node3D = HeroGear.WEAPONS[weapon].model.instantiate()
-		Paints.apply(gun, Progress.get_paint())
+		Paints.apply(gun, Progress.get_paint(weapon))
 		return gun
 	# Для улучшения показываем детали ступени, которую можно купить.
 	var next: int = mini(levels[item] + 1, HeroGear.PRICES[item].size())
@@ -465,7 +465,7 @@ func _dress_doll() -> void:
 	HeroGear.wear(_doll, preview)
 	var weapon: int = maxi(HeroGear.WEAPON_IDS.find(_selected), 0)
 	var shown: WeaponData = HeroGear.WEAPONS[weapon if weapon > 0 else _owned[_index]].duplicate()
-	shown.paint = Progress.get_paint()
+	shown.paint = Progress.get_paint(weapon if weapon > 0 else _owned[_index])
 	HeroGear.hold(_doll, shown)
 
 

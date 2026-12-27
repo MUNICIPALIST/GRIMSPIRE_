@@ -12,7 +12,7 @@ enum Mode {
 const MAX_PLAYERS: int = 4
 ## Версия сетевых правил, у сервера и игроков должна совпадать. Меняй её, только
 ## если изменилось то, что передаётся по сети: тогда нужно обновить и сервер.
-const PROTOCOL: String = "0.33.0"
+const PROTOCOL: String = "0.34.0"
 ## Наш сервер в интернете: сюда подключаемся и отсюда берём обновления.
 const SERVER_ADDRESS: String = "grimspire.jeanark.dev"
 const DEFAULT_PORT: int = 7777
@@ -95,7 +95,7 @@ static func is_round() -> bool:
 
 ## От середины карты до края, в метрах.
 static func get_map_radius() -> float:
-	return 125.0 if is_dam else 180.0 if is_bases else 250.0
+	return 125.0 if is_dam else 180.0 if is_bases else 340.0
 
 
 ## Сколько команд воюет.

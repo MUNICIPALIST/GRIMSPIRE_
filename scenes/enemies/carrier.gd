@@ -2,10 +2,12 @@ class_name Carrier
 extends WarMachine
 ## Носитель: огромный четырёхногий шагоход-ангар. Сам идёт к базе и бьёт с неба,
 ## а из бортовых ангаров раз за разом выпускает дронов и вертолёты.
-## Модель собрана из простых плит прямо здесь, ноги шагают сами, как у Арахны:
+## Модель `carrier.glb` делает скрипт deploy/carrier/carrier.py (Blender), броню рисует
+## carrier_metal.gdshader. Ноги шагают сами, как у Арахны:
 ## ступня стоит, пока корпус не уйдёт вперёд, потом переступает.
 
-const METAL: Material = preload("res://assets/models/monsters/titan_metal.tres")
+const MODEL: PackedScene = preload("res://assets/models/monsters/carrier.glb")
+const SHADER: Shader = preload("res://scenes/enemies/carrier_metal.gdshader")
 const LAUNCH_SOUND: AudioStream = preload("res://assets/audio/rocket_salvo.wav")
 ## Высота корпуса над землёй и длины ног, в метрах.
 const BODY: float = 6.3
@@ -21,6 +23,8 @@ const LAUNCH_GAP: float = 9.0
 const LAUNCH_COUNT: int = 3
 const BROOD_LIMIT: int = 9
 const LAUNCH_TOTAL: int = 30
+
+static var _looks: Dictionary = {}
 
 var _legs: Array[Dictionary] = []
 var _hull: Node3D
@@ -151,55 +155,13 @@ func _aim(way: Vector3) -> Basis:
 
 
 func _build(root: Node3D) -> void:
-	var glow := StandardMaterial3D.new()
-	glow.albedo_color = Color(0.1, 0.01, 0.0)
-	glow.emission_enabled = true
-	glow.emission = RED_GLOW
-	glow.emission_energy_multiplier = 5.0
-	glow.set_meta(Toaster.KEEP, true)
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.03, 0.03, 0.035)
-	dark.roughness = 0.9
+	var kit: Node = MODEL.instantiate()
 	_hull = Node3D.new()
 	_hull.name = "Hull"
 	_hull.position.y = BODY
 	root.add_child(_hull)
-	# Корпус: длинный бронированный ангар со скошенной крышей.
-	_box(_hull, Vector3(4.2, 2.6, 8.6), Vector3(0, 0.3, 0), METAL)
-	_box(_hull, Vector3(3.3, 0.9, 7.4), Vector3(0, 2.0, 0.2), METAL)
-	_box(_hull, Vector3(2.2, 0.6, 5.0), Vector3(0, 2.7, 0.6), METAL)
-	_box(_hull, Vector3(4.6, 0.5, 9.0), Vector3(0, -1.1, 0), METAL)
-	# Рёбра жёсткости и люки ангаров по бортам: из них вылетают машины.
-	for side: float in [-1.0, 1.0]:
-		for i in 3:
-			_box(_hull, Vector3(0.14, 1.5, 2.0), Vector3(side * 2.12, 0.1, -2.6 + i * 2.6), dark)
-			_box(_hull, Vector3(0.1, 0.12, 2.0), Vector3(side * 2.2, 0.95, -2.6 + i * 2.6), glow)
-		for i in 4:
-			_box(_hull, Vector3(0.3, 2.9, 0.35), Vector3(side * 2.15, 0.3, -3.9 + i * 2.6), METAL)
-		# Кожухи бёдер.
-		var hub: MeshInstance3D = _tube(_hull, 1.15, 1.0, Vector3(side * 2.2, HIP.y - BODY, -HIP.z), METAL)
-		hub.rotation.z = PI / 2.0
-		hub = _tube(_hull, 1.15, 1.0, Vector3(side * 2.2, HIP.y - BODY, HIP.z), METAL)
-		hub.rotation.z = PI / 2.0
-	# Шея и голова с кабиной.
-	_box(_hull, Vector3(1.5, 1.4, 2.4), Vector3(0, -0.2, -5.4), dark)
-	var head := Node3D.new()
-	head.name = "Head"
-	head.position = Vector3(0, -0.3, -7.6)
-	_hull.add_child(head)
-	_box(head, Vector3(2.7, 1.9, 3.2), Vector3.ZERO, METAL)
-	_box(head, Vector3(2.2, 0.7, 1.4), Vector3(0, -0.4, -2.0), METAL)
-	_box(head, Vector3(2.0, 0.28, 0.12), Vector3(0, 0.35, -1.63), glow)
-	for side: float in [-1.0, 1.0]:
-		var gun: MeshInstance3D = _tube(head, 0.2, 2.4, Vector3(side * 1.0, -0.85, -2.6), dark)
-		gun.rotation.x = PI / 2.0
-		_box(head, Vector3(0.35, 1.0, 1.6), Vector3(side * 1.5, 0.0, 0.2), METAL)
-	# Двигатели сзади.
-	for side: float in [-1.0, 1.0]:
-		var jet: MeshInstance3D = _tube(_hull, 0.7, 1.2, Vector3(side * 1.1, 0.5, 4.7), dark)
-		jet.rotation.x = PI / 2.0
-		_box(_hull, Vector3(0.9, 0.9, 0.1), Vector3(side * 1.1, 0.5, 5.32), glow)
-	# Ноги: бедро, голень и широкая ступня.
+	_take(kit, "Hull", _hull, false)
+	# Ноги: бедро, голень и ступня. Левые — зеркальные.
 	for i in 4:
 		var side: float = -1.0 if i % 2 == 0 else 1.0
 		var end: float = -1.0 if i < 2 else 1.0
@@ -208,13 +170,9 @@ func _build(root: Node3D) -> void:
 		var pad := Node3D.new()
 		for part: Node3D in [thigh, shin, pad]:
 			root.add_child(part)
-		_box(thigh, Vector3(THIGH + 0.5, 1.2, 0.95), Vector3(THIGH * 0.5, 0, 0), METAL)
-		_box(thigh, Vector3(THIGH * 0.6, 1.4, 0.3), Vector3(THIGH * 0.5, 0, side * 0.55), dark)
-		_box(shin, Vector3(SHIN + 0.2, 0.85, 0.75), Vector3(SHIN * 0.5, 0, 0), METAL)
-		var knee: MeshInstance3D = _tube(shin, 0.75, 1.05, Vector3.ZERO, dark)
-		knee.rotation.x = PI / 2.0
-		_tube(pad, 1.45, 0.5, Vector3(0, 0.25, 0), METAL)
-		_tube(pad, 0.9, 0.5, Vector3(0, 0.7, 0), dark)
+		_take(kit, "Thigh", thigh, side < 0.0)
+		_take(kit, "Shin", shin, side < 0.0)
+		_take(kit, "Pad", pad, false)
 		_legs.append({
 			"thigh": thigh, "shin": shin, "pad": pad,
 			"hip": Vector3(side * HIP.x, HIP.y, end * HIP.z),
@@ -222,28 +180,39 @@ func _build(root: Node3D) -> void:
 			"group": 0 if (i == 0 or i == 3) else 1,
 			"foot": Vector3.INF, "from": Vector3.ZERO, "step": 1.0,
 		})
+	kit.free()
 
 
-func _box(parent: Node3D, size: Vector3, place: Vector3, material: Material) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material
-	return _add_mesh(parent, mesh, place)
-
-
-func _tube(parent: Node3D, radius: float, height: float, place: Vector3, material: Material) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 18
-	mesh.material = material
-	return _add_mesh(parent, mesh, place)
-
-
-func _add_mesh(parent: Node3D, mesh: Mesh, place: Vector3) -> MeshInstance3D:
+## Берёт деталь из модели и красит её. На выделенном сервере модели нет: остаётся пустой узел.
+func _take(kit: Node, part_name: String, parent: Node3D, is_mirrored: bool) -> void:
+	var source: MeshInstance3D = kit.get_node_or_null(part_name) as MeshInstance3D
+	if source == null or source.mesh == null or Network.mode == Network.Mode.SERVER:
+		return
 	var part := MeshInstance3D.new()
-	part.mesh = mesh
-	part.position = place
+	part.mesh = source.mesh
+	if is_mirrored:
+		part.scale.z = -1.0
+	for i in part.mesh.get_surface_count():
+		var look: Material = part.mesh.surface_get_material(i)
+		part.set_surface_override_material(i, _get_looks().get(look.resource_name if look else "", _get_looks()["plate"]))
 	parent.add_child(part)
-	return part
+
+
+## Четыре краски модели: броня, тёмные узлы, латунь и свет. Одни на всех носителей.
+static func _get_looks() -> Dictionary:
+	if not _looks.is_empty():
+		return _looks
+	for row: Array in [["plate", Color(0.21, 0.22, 0.24), 1.3], ["dark", Color(0.06, 0.062, 0.07), 0.6], ["trim", Color(0.5, 0.3, 0.1), 5.0]]:
+		var metal := ShaderMaterial.new()
+		metal.shader = SHADER
+		metal.set_shader_parameter("paint", row[1])
+		metal.set_shader_parameter("panel", row[2])
+		_looks[row[0]] = metal
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color(0.1, 0.01, 0.0)
+	glow.emission_enabled = true
+	glow.emission = RED_GLOW
+	glow.emission_energy_multiplier = 5.0
+	glow.set_meta(Toaster.KEEP, true)
+	_looks["glow"] = glow
+	return _looks

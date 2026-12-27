@@ -83,7 +83,7 @@ for x in(-24.5,24.5):
         for j in range(n+1): t=2*math.pi*j/n; V.append(q+(r*math.cos(t)+up*math.sin(t))*w*(1 if abs(math.sin(t))<.1 else 1)); U.append((j/n*3,i/10*2.4))
     for i in range(10):
         for j in range(n): a=i*(n+1)+j; Q.append((a,a+1,a+n+2,a+n+1))
-    F.add(V,Q,'flow',U); c=o+d*10.2
+    F.add(V,Q,'flow',U); c=o+d*10.2; c.y=0
     fr2=lambda q,c=c,r=r,d=d:c+r*q[0]+Vector((0,q[1],0))+d*q[2]
     for h,b in(((3.6,.45,.35),(0,.0,3.4)),((3.6,.45,.35),(0,.0,-3.4)),((.35,.45,3.4),(3.3,.0,0)),((.35,.45,3.4),(-3.3,.0,0))): D.box(b,h,'concrete',fr2)
     F.add([fr2(q) for q in((-3,.22,-3.1),(3,.22,-3.1),(3,.22,3.1),(-3,.22,3.1))],[(3,2,1,0)],'foam',[(0,0),(1,0),(1,1),(0,1)])

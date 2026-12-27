@@ -12,6 +12,7 @@ var _shown: int = 0
 var _stage: ModelStage
 var _paints: Array[Button] = []
 var _weapons: Array[Button] = []
+var _all_button: Button
 
 signal closed
 
@@ -20,6 +21,12 @@ func _ready() -> void:
 	hide()
 	%BackButton.pressed.connect(close)
 	%WearButton.pressed.connect(_wear)
+	_all_button = Button.new()
+	_all_button.text = "Надеть на всё оружие"
+	_all_button.custom_minimum_size = %WearButton.custom_minimum_size
+	_all_button.size_flags_horizontal = %WearButton.size_flags_horizontal
+	_all_button.pressed.connect(_wear_all)
+	%WearButton.add_sibling(_all_button)
 	%View.gui_input.connect(_on_view_input)
 	var paint_group := ButtonGroup.new()
 	for i in Paints.LIST.size():
@@ -34,7 +41,7 @@ func open() -> void:
 	show()
 	_stage = STAGE.instantiate()
 	%View.add_child(_stage)
-	_shown = Progress.get_paint()
+	_shown = Progress.get_paint(_weapon)
 	_refresh()
 	_show_model()
 	%BackButton.grab_focus(true)
@@ -80,7 +87,7 @@ func _refresh() -> void:
 	_fill_records()
 	for i in _paints.size():
 		var is_open: bool = Progress.is_paint_open(i)
-		var note: String = "надета" if i == Progress.get_paint() else ("открыта" if is_open else ("особая" if Paints.LIST[i].has("hint") else Paints.get_condition(i)))
+		var note: String = "надета" if i == Progress.get_paint(_weapon) else ("открыта" if is_open else ("особая" if Paints.LIST[i].has("hint") else Paints.get_condition(i)))
 		_paints[i].text = "%s\n%s" % [Paints.LIST[i].title, note]
 		_paints[i].set_pressed_no_signal(i == _shown)
 		_tint(_paints[i], is_open)
@@ -92,8 +99,11 @@ func _refresh() -> void:
 		_weapons[i].set_pressed_no_signal(i == _weapon)
 		_tint(_weapons[i], is_open)
 	var can_wear: bool = Progress.is_paint_open(_shown)
-	%WearButton.disabled = not can_wear or _shown == Progress.get_paint()
-	%WearButton.text = "Надета" if _shown == Progress.get_paint() else ("Надеть на всё оружие" if can_wear else "Закрыто")
+	%WearButton.disabled = not can_wear or _shown == Progress.get_paint(_weapon)
+	%WearButton.text = "Надета" if _shown == Progress.get_paint(_weapon) else ("Надеть на это оружие" if can_wear else "Закрыто")
+	# Вторая кнопка красит всё сразу.
+	_all_button.disabled = not can_wear
+	_all_button.visible = can_wear
 	%Condition.text = "" if can_wear else "Как открыть: " + Paints.get_condition(_shown)
 
 
@@ -167,6 +177,8 @@ func _show_paint(index: int) -> void:
 
 func _show_weapon(index: int) -> void:
 	_weapon = index
+	# У каждого оружия своя раскраска: показываем ту, что на нём надета.
+	_shown = Progress.get_paint(_weapon)
 	_refresh()
 	_show_model()
 
@@ -178,8 +190,15 @@ func _show_model() -> void:
 	%WeaponTitle.text = "%s — %s" % [HeroGear.WEAPONS[_weapon].title, Paints.LIST[_shown].title]
 
 
-func _wear() -> void:
+func _wear_all() -> void:
 	Progress.paint = _shown
+	Progress.paints.clear()
+	Progress.save_file()
+	_refresh()
+
+
+func _wear() -> void:
+	Progress.set_paint(_weapon, _shown)
 	Progress.save_file()
 	_refresh()
 
