@@ -87,7 +87,8 @@ func _process(delta: float) -> void:
 ## Считает, кто стоит рядом. Возвращает true, если точка сменила хозяина.
 func advance(delta: float) -> bool:
 	var counts: Dictionary[int, int] = {}
-	for group: String in ["player", "enemies"]:
+	# Аванпост обороны занимают только герои: иначе каждая колонна врагов отбирала бы его по дороге.
+	for group: String in (["player"] if is_field else ["player", "enemies"]):
 		for node: Node3D in get_tree().get_nodes_in_group(group):
 			if node.health.is_alive() and not (node is Robot and node.is_flying) and node.global_position.distance_to(global_position) < RANGE:
 				counts[node.team] = counts.get(node.team, 0) + 1
@@ -205,7 +206,7 @@ func _paint() -> void:
 		var is_near: bool = hero != null and hero.global_position.distance_to(global_position) < RANGE * 2.0
 		var text: String = tr("АВАНПОСТ %s") % letter
 		if holder == Team.BLUE:
-			text += "\n" + tr("уровень %d · +%d в секунду") % [level, roundi(get_income())]
+			text += "\n" + tr("уровень %d · +%d в секунду") % [level, floori(get_income())]
 			if is_near and get_price() >= 0:
 				text += "\n" + tr("E — улучшить: %d") % get_price()
 		elif progress > 0.0 and taker == Team.BLUE:

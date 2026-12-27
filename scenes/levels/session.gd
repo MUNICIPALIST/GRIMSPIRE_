@@ -93,16 +93,19 @@ static func _get_token() -> String:
 
 ## Тот же игрок вошёл второй раз, а прежнее подключение ещё не истекло:
 ## убираем старого героя, иначе на сервере числился бы лишний игрок.
-func _drop_ghost(id: int, token: String) -> void:
+func _drop_ghost(id: int, token: String) -> bool:
+	var is_replaced: bool = false
 	if token == "":
-		return
+		return false
 	for other: int in _tokens.keys():
 		if other != id and _tokens[other] == token:
 			print("Игрок вошёл заново, прежнее подключение закрыто.")
 			if other in multiplayer.get_peers():
 				multiplayer.multiplayer_peer.disconnect_peer(other)
-			_on_peer_left(other)
+			_tokens.erase(other)
+			is_replaced = _remove_hero(other) or is_replaced
 	_tokens[id] = token
+	return is_replaced
 
 
 ## Игрок загрузил уровень и просится в игру.
@@ -111,7 +114,8 @@ func _request_join(protocol: String, kind: String = "defense", wished_team: int 
 	var id: int = multiplayer.get_remote_sender_id()
 	if not multiplayer.is_server() or _heroes.has(id):
 		return
-	_drop_ghost(id, token.left(40))
+	# Вернувшийся игрок продолжает прежний бой, а не начинает новый.
+	var is_back: bool = _drop_ghost(id, token.left(40))
 	if protocol != Network.PROTOCOL:
 		_refuse.rpc_id(id, "Версии не совпадают: на сервере %s, у тебя %s. Перезапусти игру, она обновится" % [Network.PROTOCOL, protocol])
 		return
@@ -134,7 +138,7 @@ func _request_join(protocol: String, kind: String = "defense", wished_team: int 
 			Network.switch_server.call_deferred(get_tree(), kind)
 		return
 	var slot: int = _find_free_slot(wished_team)
-	var is_first: bool = _heroes.is_empty()
+	var is_first: bool = _heroes.is_empty() and not is_back
 	if is_first:
 		# Сложность выбирает тот, кто пришёл первым.
 		Difficulty.level = clampi(difficulty, 0, Difficulty.LEVELS.size() - 1)
@@ -181,19 +185,26 @@ func _move_to(kind: String, difficulty: int) -> void:
 
 func _on_peer_left(id: int) -> void:
 	_tokens.erase(id)
-	if not _heroes.has(id):
+	if not _remove_hero(id):
 		return
-	print("Вышел игрок %d. Осталось: %d" % [_heroes[id].slot + 1, _heroes.size() - 1])
-	_heroes[id].queue_free()
-	_heroes.erase(id)
-	HitGuard.forget(id)
-	waves.hero_left(id)
 	if _heroes.is_empty():
 		waves.stop_match()
 		if not _is_retrying and not is_equal_approx(Network.money_factor, 1.0):
 			# Особые правила жили, пока в бою кто-то был.
 			Network.money_factor = 1.0
 			Network.switch_server.call_deferred(get_tree(), Network.get_kind())
+
+
+## Убирает героя ушедшего игрока. Пустой сервер здесь не трогаем.
+func _remove_hero(id: int) -> bool:
+	if not _heroes.has(id):
+		return false
+	print("Вышел игрок %d. Осталось: %d" % [_heroes[id].slot + 1, _heroes.size() - 1])
+	_heroes[id].queue_free()
+	_heroes.erase(id)
+	HitGuard.forget(id)
+	waves.hero_left(id)
+	return true
 
 
 ## Команды садятся по кругу: в «Двух базах» чётные места у синих, нечётные

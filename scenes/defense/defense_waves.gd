@@ -60,7 +60,7 @@ const MAX_TOWERS: int = 40
 const SUPPLY_REWARD: int = 360
 ## Аванпосты обороны: где стоят и сколько кредитов в секунду дают на первом уровне.
 const FIELD_POSTS: Array[Vector3] = [Vector3(74, 0, 43), Vector3(-74, 0, 43), Vector3(0, 0, -86)]
-const POST_INCOME: float = 3.0
+const POST_INCOME: float = 2.0
 ## Задание в здании: через сколько секунд волны и сколько за него дают.
 const MISSION_DELAY: float = 7.0
 const MISSION_REWARD: int = 500
@@ -470,6 +470,10 @@ func continue_endless() -> void:
 	is_endless = true
 	_add_endless_wave()
 	outcome = Outcome.NONE
+	# Кто погиб перед самой победой, тот иначе остался бы лежать.
+	if Network.is_host():
+		for hero: Player in get_tree().get_nodes_in_group("player"):
+			_revive(hero)
 	_schedule_next_wave()
 
 
@@ -857,7 +861,8 @@ func _watch_field_posts(delta: float) -> void:
 	if _post_money >= 1.0:
 		var whole: int = floori(_post_money)
 		_post_money -= whole
-		take_supply(whole)
+		# Доход аванпостов не идёт в счёт очков прокачки.
+		refund(whole, Team.BLUE)
 	_post_time -= delta
 	if _post_time <= 0.0:
 		_post_time = 0.25
@@ -885,7 +890,7 @@ func _tell_post(index: int, holder: int, before: int) -> void:
 		return
 	var post: Outpost = field_posts[index]
 	if holder == Team.BLUE:
-		get_tree().call_group("hud", "show_news", tr("Аванпост %s наш: +%d кредитов в секунду") % [post.letter, roundi(post.get_income())], Color(0.45, 0.9, 1.0))
+		get_tree().call_group("hud", "show_news", tr("Аванпост %s наш: +%d кредитов в секунду") % [post.letter, floori(post.get_income())], Color(0.45, 0.9, 1.0))
 	elif before == Team.BLUE:
 		get_tree().call_group("hud", "show_news", tr("Аванпост %s потерян!") % post.letter, Color(1.0, 0.4, 0.3))
 
@@ -1512,6 +1517,9 @@ func get_place_problem(point: Vector3, team: int = Team.BLUE) -> String:
 			if _towers[id].global_position.distance_to(point) < 1.0:
 				return "Место занято"
 		return ""
+	for post: Outpost in field_posts:
+		if post.global_position.distance_to(point) < Outpost.RANGE:
+			return "Место занято"
 	if not area.has_point(Vector2(point.x, point.z)) or point.y > 9.0 or not Canyon.is_open(point, 0.5):
 		return "За краем карты"
 	for portal: Marker3D in get_portals():

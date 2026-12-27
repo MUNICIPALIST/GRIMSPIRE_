@@ -20,6 +20,7 @@ var _kills: int = 0
 var _heads: int = 0
 var _deaths: int = 0
 var _time: float = 0.0
+var _wave: int = 0
 var _net := NetStats.new()
 ## Сервер: что прислал каждый игрок.
 var _reports: Dictionary[int, PackedInt32Array] = {}
@@ -28,6 +29,7 @@ var _view: Control
 
 func _init(session: Session) -> void:
 	name = "Scoreboard"
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_session = session
 
 
@@ -65,6 +67,13 @@ func _tick() -> void:
 			_show.rpc(_collect())
 		return
 	_watch_hero()
+	# Новый бой на той же карте: счёт с нуля.
+	var wave: int = _session.waves.wave if _session.waves else 0
+	if wave < _wave:
+		_kills = 0
+		_heads = 0
+		_deaths = 0
+	_wave = wave
 	if Network.mode == Network.Mode.CLIENT:
 		_net.refresh(get_tree())
 		if _net.is_connected:
