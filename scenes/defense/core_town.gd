@@ -147,6 +147,10 @@ func set_rank(item: String, value: int) -> void:
 	else:
 		ranks[item] = value
 	_apply()
+	# Новый уровень чинит базу целиком (просьба пользователя, 27.12.2026). Исследования не чинят.
+	if item == "level" and value > 1 and Network.is_host() and _core.health.is_alive():
+		_core.health.current = _core.health.maximum
+		_core.health.changed.emit(_core.health.current, _core.health.maximum)
 
 
 func describe() -> Array:
@@ -173,7 +177,7 @@ func reset() -> void:
 ## Приводит здоровье, размеры, турели и усиления в соответствие с уровнями.
 func _apply() -> void:
 	var health: Health = _core.health
-	# Прокачка не чинит: побитая база остаётся побитой на столько же процентов.
+	# Исследования не чинят: доля здоровья остаётся прежней. Новый уровень чинит, см. set_rank.
 	var share: float = float(health.current) / maxi(health.maximum, 1)
 	health.maximum = get_health()
 	if health.is_alive() and Network.is_host():

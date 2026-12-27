@@ -276,13 +276,14 @@ func _add_vehicle_cards() -> void:
 
 func _add_card(item: String) -> void:
 	var card := Button.new()
-	card.custom_minimum_size = Vector2(176, 52)
+	# Товаров 26: в три столбца по девять они помещаются на экран без прокрутки.
+	card.custom_minimum_size = Vector2(152, 44)
 	card.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	card.focus_mode = Control.FOCUS_NONE
 	card.toggle_mode = true
 	card.theme_type_variation = &"Slot"
-	card.add_theme_constant_override("icon_max_width", 40)
-	card.add_theme_font_size_override("font_size", 13)
+	card.add_theme_constant_override("icon_max_width", 30)
+	card.add_theme_font_size_override("font_size", 12)
 	card.add_theme_constant_override("h_separation", 8)
 	card.pressed.connect(show_item.bind(item))
 	card.gui_input.connect(_on_card_input.bind(item))

@@ -16,11 +16,24 @@ const MAX_FLIGHT: float = 4.6
 ## Разброс залпа, метров.
 const SCATTER: float = 10.0
 const TOP_HEIGHT: float = 85.0
+## Подсказка наводчику: точек на дуге и сколько первых отрезков проверяем на преграду.
+const ARC_POINTS: int = 32
+const ARC_CHECKS: int = 12
+const GUIDE_COLOR := Color(1.0, 0.62, 0.2)
+const BLOCK_COLOR := Color(1.0, 0.16, 0.1)
+const WHISTLE: AudioStream = preload("res://assets/audio/bomb_drop.wav")
 
 ## Куда ляжет снаряд.
 var spot: Vector3
 var _top: Camera3D
 var _is_top: bool = false
+## Снаряд упрётся в стену или крышу рядом с машиной.
+var is_blocked: bool = false
+var _guide: Node3D
+var _ring: MeshInstance3D
+var _arc: MultiMeshInstance3D
+var _pole: MeshInstance3D
+var _guide_look: StandardMaterial3D
 
 
 func _find_slots() -> void:
@@ -34,6 +47,8 @@ func get_mark() -> Vector3:
 ## Дальность и время полёта рядом с меткой.
 func get_mark_text() -> String:
 	var way: float = Vector2(spot.x - global_position.x, spot.z - global_position.z).length()
+	if is_blocked:
+		return tr("ПРЕГРАДА: отъедь от стены")
 	return tr("%d м   %.1f с") % [roundi(way), _get_flight(way)]
 
 
@@ -105,12 +120,127 @@ func _launch_missile(from: Vector3, way: Vector3, target: Robot, is_real: bool) 
 	_kick = 0.7
 	if Network.mode != Network.Mode.SERVER:
 		Blast.burst(get_parent(), _muzzle.global_position, 0.4)
+		_whistle(from, way)
+
+
+## Выстрел главного калибра: ствол откатывается далеко, из дула вырывается огонь, водителя трясёт.
+func _launch(from: Vector3, way: Vector3, index: int, is_real: bool) -> void:
+	super(from, way, index, is_real)
+	_kick = 1.35
+	if Network.mode == Network.Mode.SERVER:
+		return
+	var along: Vector3 = way.normalized()
+	Blast.burst(get_parent(), from + along * 1.2, 0.9)
+	Blast.burst(get_parent(), from + along * 3.0, 0.5)
+	if is_real:
+		CameraShake.add(_hero.get_camera(), global_position, 1.3)
+	_whistle(from, way)
+
+
+## Свист падающего снаряда слышен у цели за секунду до взрыва.
+func _whistle(from: Vector3, push: Vector3) -> void:
+	var time: float = (push.y + sqrt(push.y * push.y + 4.0 * HeroShell.GRAVITY)) / HeroShell.GRAVITY
+	var place: Vector3 = from + Vector3(push.x, 0.0, push.z) * time
+	place.y = from.y - 2.0
+	var lead: float = 1.2
+	if time < lead + 0.3:
+		return
+	get_tree().create_timer(time - lead, false).timeout.connect(func() -> void:
+		var sound := AudioStreamPlayer3D.new()
+		sound.stream = WHISTLE
+		sound.bus = &"SFX"
+		sound.unit_size = 26.0
+		sound.max_distance = 140.0
+		sound.pitch_scale = randf_range(0.5, 0.6)
+		get_tree().current_scene.add_child(sound)
+		sound.global_position = place
+		sound.play()
+		sound.finished.connect(sound.queue_free))
+
+
+# --- Подсказка наводчику: дуга полёта и круг поражения на земле ---
+
+func _make_guide() -> void:
+	_guide = Node3D.new()
+	_guide.top_level = true
+	add_child(_guide)
+	_guide_look = StandardMaterial3D.new()
+	_guide_look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_guide_look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_guide_look.no_depth_test = true
+	_guide_look.albedo_color = Color(GUIDE_COLOR, 0.8)
+	_guide_look.set_meta(Toaster.KEEP, true)
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.955
+	torus.outer_radius = 1.0
+	torus.rings = 72
+	torus.ring_segments = 6
+	_ring = MeshInstance3D.new()
+	_ring.mesh = torus
+	_ring.material_override = _guide_look
+	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_guide.add_child(_ring)
+	# Тонкий столб света над целью: её видно и из-за домов.
+	var beam := CylinderMesh.new()
+	beam.top_radius = 0.05
+	beam.bottom_radius = 0.16
+	beam.height = 26.0
+	var pole := MeshInstance3D.new()
+	pole.mesh = beam
+	pole.material_override = _guide_look
+	pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_guide.add_child(pole)
+	_pole = pole
+	var dot := SphereMesh.new()
+	dot.radius = 0.28
+	dot.height = 0.56
+	dot.radial_segments = 8
+	dot.rings = 4
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.mesh = dot
+	many.instance_count = ARC_POINTS
+	_arc = MultiMeshInstance3D.new()
+	_arc.multimesh = many
+	_arc.material_override = _guide_look
+	_arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_arc.custom_aabb = AABB(Vector3(-400, -50, -400), Vector3(800, 400, 800))
+	_guide.add_child(_arc)
+
+
+func _update_guide() -> void:
+	var from: Vector3 = _get_muzzle(_hero)
+	var push: Vector3 = _get_push(from, spot)
+	var time: float = _get_flight(Vector2(spot.x - from.x, spot.z - from.z).length())
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var last: Vector3 = from
+	is_blocked = false
+	for i in ARC_POINTS:
+		var t: float = time * (i + 1.0) / (ARC_POINTS + 1.0)
+		var point: Vector3 = from + push * t + Vector3.DOWN * HeroShell.GRAVITY * t * t * 0.5
+		_arc.multimesh.set_instance_transform(i, Transform3D(Basis(), point))
+		if i < ARC_CHECKS and not is_blocked:
+			is_blocked = not space.intersect_ray(PhysicsRayQueryParameters3D.create(last, point, Player.WORLD_LAYER)).is_empty()
+		last = point
+	# Круг показывает, где достанет взрыв; у залпа он шире на разброс.
+	var is_salvo: bool = _slots[slot] == Slot.MISSILE
+	var reach: float = (missile.blast_radius * 0.6 + SCATTER) if is_salvo else heavy.blast_radius
+	_ring.global_transform = Transform3D(Basis.from_scale(Vector3(reach, 2.5, reach)), spot + Vector3.UP * 0.3)
+	_pole.global_position = spot + Vector3.UP * 13.0
+	_guide_look.albedo_color = Color(BLOCK_COLOR if is_blocked else GUIDE_COLOR, 0.8)
 
 
 func _physics_process(delta: float) -> void:
 	super(delta)
 	if Network.mode == Network.Mode.SERVER:
 		return
+	var is_aiming: bool = _has_hero() and _hero.is_local and not is_broken
+	if is_aiming and _guide == null:
+		_make_guide()
+	if _guide:
+		_guide.visible = is_aiming
+		if is_aiming:
+			_update_guide()
 	# Вид сверху на цель: только у водителя и пока зажат прицел.
 	var wants: bool = _has_hero() and _hero.is_local and zoom > 0.5 and not is_broken
 	if wants != _is_top:

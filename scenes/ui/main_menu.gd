@@ -43,7 +43,8 @@ func _ready() -> void:
 	if Toaster.needs_restart():
 		Toaster.restart(get_tree())
 		return
-	_add_battle()
+	# Бой на фоне пользователь забраковал (27.12.2026, «криво косо»): фон — картинка выбранной карты.
+	# Код боя оставлен в menu_battle.gd, включать его не нужно.
 	# Общая группа: выбрана всегда только одна карточка.
 	var group := ButtonGroup.new()
 	for card: Button in _cards:
