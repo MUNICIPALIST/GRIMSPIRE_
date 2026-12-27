@@ -47,6 +47,19 @@ const CLICK: AudioStream = preload("res://assets/audio/ui_click.wav")
 const LOCK_CONE: float = 0.14
 const LOCK_RANGE: float = 240.0
 const LOCK_TIME: float = 0.8
+## Гараж: что улучшается у машины. Уровней три, действуют до конца боя.
+const UPGRADES: Array[Dictionary] = [
+	{"title": "Броня", "text": "+25% брони"},
+	{"title": "Двигатель", "text": "+8% скорости"},
+	{"title": "Орудия", "text": "+20% урона"},
+	{"title": "Заряжание", "text": "-15% перезарядки"},
+]
+const UPGRADE_PRICES: Array[int] = [120, 200, 320]
+const ARMOR_STEP: float = 0.25
+const ENGINE_STEP: float = 0.08
+const DAMAGE_STEP: float = 0.2
+const RELOAD_STEP: float = 0.15
+enum Track { ARMOR, ENGINE, DAMAGE, RELOAD }
 
 enum Slot { GUN, HEAVY, MISSILE }
 
@@ -120,6 +133,11 @@ var heat: float = 0.0
 var is_overheated: bool = false
 var is_boosting: bool = false
 var is_broken: bool = false
+## Уровни улучшений по порядку UPGRADES и открыт ли гараж на экране водителя.
+var ranks: PackedInt32Array = [0, 0, 0, 0]
+var is_garage_open: bool = false
+## Числа машины до улучшений.
+var _base: Dictionary = {}
 
 var _home: Transform3D
 var _place: Vector3
@@ -183,6 +201,7 @@ func _ready() -> void:
 	add_to_group("rovers")
 	add_to_group("gadgets")
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_base = {"armor": max_armor, "shot": shot_damage, "heavy": heavy, "missile": missile, "heavy_reload": heavy_reload, "missile_reload": missile_reload}
 	armor = max_armor
 	is_owned = price == 0
 	_find_slots()
@@ -332,6 +351,7 @@ func _release() -> void:
 	_hero = null
 	_fires = false
 	is_boosting = false
+	is_garage_open = false
 	_engine.stop()
 
 
@@ -348,11 +368,12 @@ func _find_hero(peer: int) -> Player:
 
 ## Зовёт сервер, когда в бой вошёл новый игрок.
 func tell(peer: int) -> void:
-	_receive_state.rpc_id(peer, driver, _place, _yaw, armor, is_broken, is_owned)
+	_receive_state.rpc_id(peer, driver, _place, _yaw, armor, is_broken, is_owned, _pack_ranks())
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_state(peer: int, place: Vector3, yaw: float, value: int, broken: bool, owned: bool) -> void:
+func _receive_state(peer: int, place: Vector3, yaw: float, value: int, broken: bool, owned: bool, packed: int) -> void:
+	_unpack_ranks(packed)
 	armor = value
 	is_owned = owned
 	_set_driver(peer, place, yaw)
@@ -369,6 +390,7 @@ func reset() -> void:
 @rpc("authority", "call_local", "reliable")
 func _forget() -> void:
 	is_owned = price == 0
+	_unpack_ranks(0)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -453,7 +475,7 @@ func is_burning() -> bool:
 
 ## Сколько тяги осталось у двигателя.
 func get_power() -> float:
-	return BURN_POWER if is_burning() else 1.0
+	return (BURN_POWER if is_burning() else 1.0) * (1.0 + ENGINE_STEP * ranks[Track.ENGINE])
 
 
 ## Искры и куски брони там, куда пришёлся удар.
@@ -488,6 +510,38 @@ func _show_explosion(place: Vector3) -> void:
 	Blast.burst(get_parent(), place + Vector3.UP * 0.8, 2.0 * size)
 	Debris.throw_plates(get_parent(), place + Vector3.UP, int(12 * size), 1.5 * size, Color(0.2, 0.24, 0.2), Vector3.UP * 6.0)
 	CameraShake.add(get_viewport().get_camera_3d(), place, 1.4)
+	GroundMarks.add_crater(get_parent(), place, 2.6 * size)
+	_flash(place + Vector3.UP * 1.2, 9.0 * size, 14.0, 0.6)
+	# Следом рвётся боекомплект: несколько взрывов поменьше.
+	var tween: Tween = create_tween()
+	for i in 3 + (3 if is_heavy else 0):
+		tween.tween_interval(randf_range(0.16, 0.42))
+		tween.tween_callback(_cook_off.bind(place, size))
+
+
+func _cook_off(place: Vector3, size: float) -> void:
+	if not is_broken:
+		return
+	var at: Vector3 = place + global_basis * Vector3(randf_range(-1.5, 1.5) * body_radius, randf_range(0.5, 1.7), randf_range(-0.5, 0.5) * body_length)
+	Blast.burst(get_parent(), at, randf_range(0.6, 1.1) * size)
+	Impact.burst(get_tree(), at, Vector3.UP, 2.6)
+	Debris.throw_plates(get_parent(), at, 3, 0.8 * size, Color(0.2, 0.24, 0.2), Vector3.UP * 8.0)
+	CameraShake.add(get_viewport().get_camera_3d(), at, 0.5)
+	_flash(at, 6.0 * size, 8.0, 0.3)
+
+
+## Короткая вспышка света: взрыв и выстрел освещают землю вокруг.
+func _flash(at: Vector3, reach_out: float, energy: float, time: float) -> void:
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.62, 0.28)
+	light.omni_range = reach_out
+	light.light_energy = energy
+	light.shadow_enabled = false
+	get_parent().add_child(light)
+	light.global_position = at
+	var fade: Tween = light.create_tween()
+	fade.tween_property(light, "light_energy", 0.0, time)
+	fade.tween_callback(light.queue_free)
 
 
 func _set_broken(value: bool) -> void:
@@ -744,6 +798,83 @@ func _crash(hero: Player, before: Vector3, delta: float) -> void:
 		return
 
 
+# --- Гараж ---
+
+## Цена следующего уровня. 0 — улучшать больше некуда.
+func get_upgrade_price(track: int) -> int:
+	return UPGRADE_PRICES[ranks[track]] if ranks[track] < UPGRADE_PRICES.size() else 0
+
+
+func request_upgrade(track: int) -> void:
+	_ask_upgrade.rpc_id(1, track)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _ask_upgrade(track: int) -> void:
+	if not Network.is_host() or driver == 0 or _get_sender() != driver or track < 0 or track >= UPGRADES.size():
+		return
+	var cost: int = get_upgrade_price(track)
+	var waves: DefenseWaves = get_tree().get_first_node_in_group("wave_manager") as DefenseWaves
+	if cost == 0 or waves == null or not _has_hero():
+		return
+	if not waves.pay(cost, _hero.team):
+		_refuse_upgrade.rpc_id(driver, cost)
+		return
+	var next: PackedInt32Array = ranks.duplicate()
+	next[track] += 1
+	_set_ranks.rpc(_pack_ranks(next), track)
+
+
+@rpc("authority", "call_local", "reliable")
+func _refuse_upgrade(cost: int) -> void:
+	_beep(0.5)
+	get_tree().call_group("player_ui", "show_big", tr("Не хватает кредитов: %d") % cost)
+
+
+@rpc("authority", "call_local", "reliable")
+func _set_ranks(packed: int, track: int) -> void:
+	_unpack_ranks(packed)
+	if Network.mode == Network.Mode.SERVER:
+		return
+	if _hero and _hero.is_local:
+		_beep(1.5)
+		get_tree().call_group("player_ui", "show_big", "%s: %s %d" % [tr(title), tr(UPGRADES[track].title), ranks[track]])
+	Impact.burst(get_tree(), global_position + Vector3.UP * (body_height + 0.6), Vector3.UP, 2.2)
+
+
+## По два бита на улучшение.
+func _pack_ranks(values: PackedInt32Array = ranks) -> int:
+	var packed: int = 0
+	for i in values.size():
+		packed |= (values[i] & 3) << (i * 2)
+	return packed
+
+
+func _unpack_ranks(packed: int) -> void:
+	var before: int = max_armor
+	for i in ranks.size():
+		ranks[i] = (packed >> (i * 2)) & 3
+	max_armor = roundi(_base.armor * (1.0 + ARMOR_STEP * ranks[Track.ARMOR]))
+	# Новая броня сразу целая.
+	armor = clampi(armor + maxi(max_armor - before, 0), 0, max_armor)
+	var power: float = 1.0 + DAMAGE_STEP * ranks[Track.DAMAGE]
+	shot_damage = maxi(roundi(_base.shot * power), _base.shot + ranks[Track.DAMAGE])
+	heavy = _strengthen(_base.heavy, power)
+	missile = _strengthen(_base.missile, power)
+	var pace: float = 1.0 - RELOAD_STEP * ranks[Track.RELOAD]
+	heavy_reload = _base.heavy_reload * pace
+	missile_reload = _base.missile_reload * pace
+
+
+## Копия оружия с другим уроном: само описание общее для всех машин, его не трогаем.
+func _strengthen(data: WeaponData, power: float) -> WeaponData:
+	if data == null or is_equal_approx(power, 1.0):
+		return data
+	var copy: WeaponData = data.duplicate()
+	copy.damage = roundi(data.damage * power)
+	return copy
+
+
 ## Приборы: название, доля от нуля до единицы, цвет.
 func get_rows() -> Array[Array]:
 	var part: float = float(armor) / max_armor
@@ -807,7 +938,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode
-		if key >= KEY_1 and key <= KEY_3:
+		if key == KEY_G and is_owned:
+			is_garage_open = not is_garage_open
+			_beep(1.2)
+		elif is_garage_open and key >= KEY_1 and key <= KEY_4:
+			request_upgrade(key - KEY_1)
+		elif key >= KEY_1 and key <= KEY_3:
 			choose_weapon(key - KEY_1)
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -942,6 +1078,14 @@ func _launch(from: Vector3, way: Vector3, index: int, is_real: bool) -> void:
 func _show_launch(_index: int) -> void:
 	$Heavy.pitch_scale = randf_range(0.94, 1.05)
 	$Heavy.play()
+	if Network.mode != Network.Mode.SERVER and _muzzle and heavy_count == 1:
+		# Вспышка у дула и пыль, выбитая из-под машины.
+		var way: Vector3 = (-_barrels.global_basis.z).normalized()
+		Impact.burst(get_tree(), _muzzle.global_position + way * 0.4, way, 1.5 * heavy_size)
+		_flash(_muzzle.global_position + way, 7.0 * heavy_size, 6.0, 0.14)
+		if is_heavy and _dust:
+			_dust.restart()
+			_dust.emitting = true
 
 
 @rpc("any_peer", "call_remote", "reliable")

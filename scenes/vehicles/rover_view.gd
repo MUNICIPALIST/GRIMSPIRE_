@@ -55,6 +55,29 @@ func _draw() -> void:
 	draw_string(_font, Vector2(246, top + 58), tr("км/ч"), HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color(0.664, 0.664, 0.664))
 	_draw_mark()
 	_draw_lock()
+	_draw_garage(top)
+
+
+## Гараж над приборами: четыре улучшения, покупаются клавишами 1–4.
+func _draw_garage(top: float) -> void:
+	var grey := Color(0.664, 0.664, 0.664)
+	if not _rover.is_garage_open:
+		draw_string(_font, Vector2(12, top - 8.0), tr("G — гараж"), HORIZONTAL_ALIGNMENT_LEFT, 200, 13, grey)
+		return
+	var height: float = 30.0 + Rover.UPGRADES.size() * 24.0
+	var y: float = top - height - 6.0
+	draw_rect(Rect2(0.0, y, SIZE.x, height), Color(0.049, 0.049, 0.049, 0.86))
+	draw_string(_font, Vector2(12, y + 19.0), tr("ГАРАЖ"), HORIZONTAL_ALIGNMENT_LEFT, 120, 15, Color.WHITE)
+	draw_string(_font, Vector2(130, y + 19.0), tr("G — закрыть"), HORIZONTAL_ALIGNMENT_RIGHT, SIZE.x - 142.0, 13, grey)
+	for i in Rover.UPGRADES.size():
+		var row: float = y + 30.0 + i * 24.0
+		var rank: int = _rover.ranks[i]
+		var price: int = _rover.get_upgrade_price(i)
+		draw_string(_font, Vector2(12, row + 14.0), "%d  %s" % [i + 1, tr(Rover.UPGRADES[i].title)], HORIZONTAL_ALIGNMENT_LEFT, 120, 14, Color.WHITE)
+		for step in Rover.UPGRADE_PRICES.size():
+			draw_rect(Rect2(128.0 + step * 16.0, row + 4.0, 12.0, 10.0), Color.WHITE if step < rank else Color(1, 1, 1, 0.14))
+		draw_string(_font, Vector2(180, row + 14.0), tr(Rover.UPGRADES[i].text), HORIZONTAL_ALIGNMENT_LEFT, 96, 12, grey)
+		draw_string(_font, Vector2(270, row + 14.0), ("%d" % price) if price > 0 else tr("макс."), HORIZONTAL_ALIGNMENT_RIGHT, SIZE.x - 282.0, 14, Color.WHITE if price > 0 else grey)
 
 
 ## Рамка захвата ракет: сходится к цели и краснеет, когда захват готов.

@@ -43,6 +43,7 @@ func _ready() -> void:
 	if Toaster.needs_restart():
 		Toaster.restart(get_tree())
 		return
+	_add_battle()
 	# Общая группа: выбрана всегда только одна карточка.
 	var group := ButtonGroup.new()
 	for card: Button in _cards:
@@ -149,6 +150,16 @@ func _show_picture(is_instant: bool = false) -> void:
 	_next_picture.modulate.a = 0.0
 	_fade = create_tween()
 	_fade.tween_property(_next_picture, "modulate:a", 1.0, 0.45)
+
+
+## Живой бой за меню, поверх картинки карты. На «Тостере» его нет: остаётся картинка.
+func _add_battle() -> void:
+	if Toaster.is_on or DisplayServer.get_name() == "headless":
+		return
+	var battle := MenuBattle.new()
+	battle.material = _picture.material
+	add_child(battle)
+	move_child(battle, _next_picture.get_index() + 1)
 
 
 ## Кнопки сложности делаем по таблице: новый уровень появится сам.
