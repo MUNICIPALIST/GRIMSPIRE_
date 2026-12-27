@@ -92,6 +92,9 @@ const LIFT: float = 3.35
 const DECK_HEIGHT: float = 2.88
 const DECK_RADIUS: float = 2.6
 const FOCUS_DAMAGE: float = 1.25
+## Дальномер: отдельное улучшение башни, каждая ступень прибавляет столько дальности.
+const REACH_STEP: float = 0.15
+const REACH_PRICES: Array[int] = [70, 120, 190]
 
 var kind: Kind = Kind.GUN
 ## Стоит в гнезде на стене базы: мобы до неё не достают, площадки у неё нет.
@@ -104,6 +107,8 @@ var level: int = 1
 ## Путь, выбранный на третьем уровне, см. TurretPaths. Минус один — ещё не выбран.
 var path: int = -1
 var spent: int = 0
+## Сколько ступеней дальномера куплено.
+var reach_rank: int = 0
 ## Башней управляет игрок за этим компьютером.
 var is_manual: bool = false
 ## Номер игрока, который сел за башню. Ноль — стреляет сама.
@@ -136,7 +141,7 @@ var _stun_time: float = 0.0
 
 ## Дальность с учётом погоды.
 func get_reach() -> float:
-	return RANGE[kind] * range_factor * get_boost("reach") * get_trait("reach")
+	return RANGE[kind] * range_factor * get_boost("reach") * get_trait("reach") * (1.0 + REACH_STEP * reach_rank)
 
 
 ## Число выбранного пути: множитель или количество.
@@ -237,6 +242,18 @@ func refresh_health() -> void:
 ## Глушитель врага выключает башню на несколько секунд. Зовут у всех игроков.
 func stun(time: float) -> void:
 	_stun_time = maxf(_stun_time, time)
+
+
+## Цена следующей ступени дальномера. Минус один — больше некуда.
+func get_reach_price() -> int:
+	return REACH_PRICES[reach_rank] if reach_rank < REACH_PRICES.size() and not is_fixed else -1
+
+
+func add_reach() -> void:
+	spent += maxi(get_reach_price(), 0)
+	reach_rank += 1
+	if not is_fixed:
+		$UpgradeSound.play()
 
 
 ## Следующий уровень просит выбрать путь.

@@ -123,8 +123,8 @@ const FLAG_CLIMB: int = 32
 ## Три бита: какой приём сейчас делает, см. HeroMoves.Kind.
 const MOVE_SHIFT: int = 6
 const GEAR_SHIFT: int = 9
-## Снаряжение занимает 29 бит, дальше — «сопла джетпака горят».
-const GEAR_MASK: int = 0x1FFFFFFF
+## Снаряжение занимает 31 бит, дальше — «сопла джетпака горят».
+const GEAR_MASK: int = 0x7FFFFFFF
 ## Вид бойца (HeroSkins) едет в старших разрядах. Прежние версии игры их
 ## не замечают, поэтому сетевые правила остались прежними.
 const LOOK_SHIFT: int = 41
@@ -162,9 +162,12 @@ var has_regen: bool = false
 ## Прокачка: навык и сколько в нём ступеней. Знают сервер и сам игрок.
 var skills: Dictionary[String, int] = {}
 ## Невидим для мобов.
-var is_hidden: bool = false:
+var is_hidden: bool:
 	get:
-		return is_hidden or is_inside
+		return is_cloaked or is_inside
+## Настоящая невидимость от способности. Отдельно от is_inside: раньше покупка снаряжения
+## на мостике включала её навсегда, и героя переставали видеть и атаковать.
+var is_cloaked: bool = false
 ## Герой на командном мостике: снаружи его нет, ранить его нельзя.
 var is_inside: bool = false
 ## Ветер стихийного бедствия: сносит героя в эту сторону, метров в секунду.
@@ -477,7 +480,7 @@ func leave_vehicle() -> void:
 	_resize_body()
 	set_collision_mask_value(2, true)
 	set_collision_mask_value(5, true)
-	_visual.visible = not (is_hidden and _is_foe())
+	_visual.visible = not is_inside and not (is_cloaked and _is_foe())
 	if is_local:
 		teleport(_find_exit(width, length))
 		_apply_view()
@@ -556,8 +559,8 @@ func _follow_network(delta: float) -> void:
 	var local_velocity: Vector3 = _visual.global_basis.inverse() * velocity
 	var on_floor: bool = _motion.net_flags & FLAG_ON_FLOOR
 	var in_combat: bool = _motion.net_flags & FLAG_COMBAT
-	if bool(_motion.net_flags & FLAG_HIDDEN) != is_hidden:
-		set_hidden(not is_hidden)
+	if bool(_motion.net_flags & FLAG_HIDDEN) != is_cloaked:
+		set_hidden(not is_cloaked)
 	set_crouching(bool(_motion.net_flags & FLAG_CROUCH))
 	set_prone(bool(_motion.net_flags & FLAG_PRONE))
 	var climbs: bool = _motion.net_flags & FLAG_CLIMB
@@ -590,7 +593,7 @@ func _publish() -> void:
 	var flags: int = FLAG_ON_FLOOR if is_on_floor() else 0
 	if vehicle == null and _is_in_combat_stance():
 		flags |= FLAG_COMBAT
-	if is_hidden:
+	if is_cloaked:
 		flags |= FLAG_HIDDEN
 	if is_crouching:
 		flags |= FLAG_CROUCH
@@ -776,7 +779,7 @@ func teleport(point: Vector3) -> void:
 
 ## Невидимка почти прозрачна: её видно только своей команде.
 func set_hidden(value: bool) -> void:
-	is_hidden = value
+	is_cloaked = value
 	if _is_foe():
 		# Враг невидимку не видит совсем.
 		_visual.visible = not value
@@ -792,7 +795,7 @@ func set_inside(value: bool) -> void:
 		return
 	is_inside = value
 	set_collision_layer_value(4, not value)
-	_visual.visible = not value and not (is_hidden and _is_foe())
+	_visual.visible = not value and not (is_cloaked and _is_foe())
 	if not is_local:
 		_name_label.visible = _visual.visible
 	if value:
@@ -1108,7 +1111,7 @@ func _apply_gear(value: int) -> void:
 			jet.attach_flames(pack)
 	_gear = value
 	_update_fire_speed()
-	if is_hidden:
+	if is_cloaked:
 		set_hidden(true)
 	if is_local:
 		# Новые детали тоже должны спрятаться, если смотрим из глаз.
@@ -1499,7 +1502,7 @@ func set_look(value: int) -> void:
 	_view_model.set_look(look, _get_team_color())
 	if is_local:
 		_apply_view()
-	if is_hidden:
+	if is_cloaked:
 		set_hidden(true)
 
 

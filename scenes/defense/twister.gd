@@ -8,8 +8,8 @@ const NOISE: Texture2D = preload("res://assets/models/canyon/foam_noise.png")
 const WIND: AudioStream = preload("res://assets/audio/wind_loop.wav")
 const HEIGHT: float = 64.0
 ## Радиус столба у земли и под тучами.
-const FOOT: float = 2.6
-const TOP: float = 17.0
+const FOOT: float = 3.4
+const TOP: float = 22.0
 
 var _layers: Array[ShaderMaterial] = []
 var _dust: GPUParticles3D
@@ -38,10 +38,10 @@ func _ready() -> void:
 		funnel.custom_aabb = AABB(Vector3(-40, 0, -40), Vector3(80, HEIGHT, 80))
 		add_child(funnel)
 		_layers.append(material)
-	_dust = _make_particles(260, 3.0, 13.0, Color(0.3, 0.27, 0.24, 0.6), null)
+	_dust = _make_particles(360, 3.0, 16.0, Color(0.3, 0.27, 0.24, 0.6), null)
 	var plate := BoxMesh.new()
 	plate.size = Vector3(0.7, 0.08, 0.45)
-	_junk = _make_particles(110, 4.2, 1.0, Color(0.1, 0.1, 0.11), plate)
+	_junk = _make_particles(200, 4.2, 1.0, Color(0.1, 0.1, 0.11), plate)
 	# Вспышки внутри столба: разряды подсвечивают его изнутри.
 	_bolt = OmniLight3D.new()
 	_bolt.light_color = Color(0.75, 0.85, 1.0)

@@ -100,6 +100,7 @@ func _ready() -> void:
 	%PathButton.pressed.connect(_upgrade.bind(1))
 	%UseButton.pressed.connect(func() -> void: _use_turret(_pad.turret))
 	%SellButton.pressed.connect(_sell)
+	%ReachButton.pressed.connect(func() -> void: waves.request_reach(_pad.id))
 	%StrikeButton.pressed.connect(_toggle_strike)
 	%CommandButtons.hide()
 	%BaseButton.hide()
@@ -233,6 +234,8 @@ func _press_slot(event: InputEvent) -> void:
 			_start_placing(i)
 		elif i <= 1:
 			_upgrade(i)
+		elif i == 2:
+			waves.request_reach(_pad.id)
 
 
 # --- Стройка ---
@@ -602,7 +605,7 @@ func _update_panel() -> void:
 	%Panel.visible = mode == Mode.COMMAND
 	var turret: Turret = _pad.turret if _pad else null
 	%PanelTitle.text = turret.get_title() if turret else "Построить башню"
-	for button: Button in [%UpgradeButton, %UseButton, %SellButton]:
+	for button: Button in [%UpgradeButton, %ReachButton, %UseButton, %SellButton]:
 		button.visible = turret != null
 	%PathButton.visible = turret != null and turret.needs_path()
 	for kind: Turret.Kind in _build_buttons:
@@ -627,6 +630,10 @@ func _update_panel() -> void:
 			%PathButton.disabled = %UpgradeButton.disabled
 		else:
 			%UpgradeButton.remove_theme_color_override("font_color")
+		var reach_price: int = turret.get_reach_price()
+		%ReachButton.visible = not turret.is_fixed
+		%ReachButton.text = "3  Дальномер +15%%: %d" % reach_price if reach_price >= 0 else "Дальномер: предел"
+		%ReachButton.disabled = reach_price < 0 or waves.credits < reach_price
 		%UseButton.disabled = turret.driver != 0
 		%SellButton.text = "X  Продать: +%d" % turret.get_refund()
 

@@ -212,7 +212,7 @@ func cancel() -> void:
 	if _rage_time > 0.0:
 		_rage_time = 0.0
 		_hero.apply_skills()
-	if _hero.is_hidden:
+	if _hero.is_cloaked:
 		_hero.set_hidden(false)
 	if _xray_time > 0.0:
 		_xray_time = 0.0

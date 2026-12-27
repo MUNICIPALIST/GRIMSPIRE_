@@ -4,16 +4,17 @@ extends Node3D
 ## На земле бак наполняется сам. Покупается в магазине, вторая ступень —
 ## бак больше и тяга сильнее. Товарищам по сети идёт только «сопла горят».
 
-const TANK: Array[float] = [0.0, 1.7, 2.9]
-const PUSH: Array[float] = [0.0, 34.0, 40.0]
-const TOP_SPEED: Array[float] = [0.0, 7.0, 8.5]
+const TANK: Array[float] = [0.0, 1.7, 2.9, 4.4, 6.5]
+const PUSH: Array[float] = [0.0, 34.0, 40.0, 46.0, 54.0]
+const TOP_SPEED: Array[float] = [0.0, 7.0, 8.5, 10.5, 13.0]
 ## В полёте герой быстрее меняет направление.
 const AIR_CONTROL: float = 26.0
-const FLY_SPEED: float = 9.5
+const FLY_SPEED: Array[float] = [0.0, 9.5, 9.5, 11.5, 14.0]
 const REFILL_GROUND: float = 1.5
 const REFILL_AIR: float = 0.25
 ## Выше этого над землёй карты тяга пропадает: улететь за край нельзя.
-const CEILING: float = 24.0
+## Выше этого сопла не тянут.
+const CEILING: Array[float] = [0.0, 24.0, 24.0, 34.0, 46.0]
 const MODEL: PackedScene = preload("res://assets/models/hero_gear/jetpack.glb")
 const LOOP: AudioStream = preload("res://assets/audio/jet_loop.wav")
 
@@ -71,11 +72,11 @@ func advance(delta: float) -> void:
 	is_burning = true
 	fuel = maxf(fuel - delta, 0.0)
 	_hero.velocity.y = maxf(_hero.velocity.y, -7.0)
-	var top: float = TOP_SPEED[level] * clampf((CEILING - _hero.global_position.y) / 4.0, 0.0, 1.0)
+	var top: float = TOP_SPEED[level] * clampf((CEILING[level] - _hero.global_position.y) / 4.0, 0.0, 1.0)
 	if _hero.velocity.y < top:
 		_hero.velocity.y = minf(_hero.velocity.y + (PUSH[level] + _hero.get_gravity_force()) * delta, top)
 	var input: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var wish: Vector3 = Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, _hero.get_view_yaw()) * FLY_SPEED
+	var wish: Vector3 = Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, _hero.get_view_yaw()) * FLY_SPEED[level]
 	var flat: Vector3 = (_hero.velocity * Vector3(1, 0, 1)).move_toward(wish, AIR_CONTROL * delta)
 	_hero.velocity = Vector3(flat.x, _hero.velocity.y, flat.z)
 

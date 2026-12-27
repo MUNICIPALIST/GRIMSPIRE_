@@ -19,9 +19,9 @@ const ZOOM_FOV: float = 32.0
 const REACH: float = 110.0
 const CANNON_INTERVAL: float = 0.13
 ## Урон одного выстрела на втором, третьем, четвёртом и пятом уровне базы.
-const CANNON_DAMAGE: Array[float] = [2.0, 2.4, 3.0, 3.6]
+const CANNON_DAMAGE: Array[float] = [6.0, 9.0, 13.0, 18.0]
 const HEAT_PER_SHOT: float = 0.024
-const VOLLEY_DAMAGE: int = 5
+const VOLLEY_DAMAGE: Array[int] = [16, 22, 30, 40]
 const VOLLEY_REACH: float = 80.0
 const LOCK_INTERVAL: float = 0.12
 ## Насколько далеко от центра экрана может быть цель, в градусах.
@@ -37,14 +37,14 @@ const POWERS: Dictionary[String, Array] = {
 	"rush": ["Форсаж башен", 3, 45.0, "4", "slot_4"],
 	"repair": ["Ремонт", 3, 50.0, "5", "slot_5"],
 	"dome": ["Купол", 4, 55.0, "6", "slot_6"],
-	"cannon": ["Главное орудие", 5, 14.0, "R", "strike"],
+	"cannon": ["Лазерный залп", 3, 20.0, "R", "strike"],
 }
 const BARRAGE_SHELLS: int = 12
 const BARRAGE_RADIUS: float = 8.0
-const BARRAGE_DAMAGE: int = 9
+const BARRAGE_DAMAGE: Array[int] = [24, 32, 42, 55]
 const FOCUS_TIME: float = 9.0
 const WAVE_RADIUS: float = 26.0
-const WAVE_DAMAGE: int = 8
+const WAVE_DAMAGE: Array[int] = [24, 34, 46, 60]
 const RUSH_TIME: float = 10.0
 const RUSH_SPEED: float = 1.7
 const DOME_TIME: float = 12.0
@@ -459,7 +459,7 @@ func _launch_volley(paths: Array[NodePath], is_real: bool) -> void:
 		var rocket := HomingRocket.new()
 		rocket.is_real = is_real
 		rocket.team = get_team()
-		rocket.damage = roundi(VOLLEY_DAMAGE * float(Turret.boosts[get_team()].get("damage", 1.0)))
+		rocket.damage = roundi(VOLLEY_DAMAGE[town.level - FIRST_LEVEL] * float(Turret.boosts[get_team()].get("damage", 1.0)))
 		rocket.target = robot
 		rocket.point = robot.global_position
 		rocket.top_speed = 42.0
@@ -552,7 +552,7 @@ func _use_power(id: String, point: Vector3, who: NodePath, luck: int) -> void:
 	var boost: float = Turret.boosts[team].get("damage", 1.0)
 	match id:
 		"barrage":
-			_start_barrage(point, luck, roundi(BARRAGE_DAMAGE * boost))
+			_start_barrage(point, luck, roundi(BARRAGE_DAMAGE[town.level - FIRST_LEVEL] * boost))
 		"focus":
 			Turret.focuses[team] = get_node_or_null(who) as Robot
 			_focus_time = FOCUS_TIME
@@ -563,7 +563,7 @@ func _use_power(id: String, point: Vector3, who: NodePath, luck: int) -> void:
 				robot.chill(0.35, 4.0)
 				if is_host:
 					robot.knock_back(town.global_position)
-					robot.take_damage(roundi(WAVE_DAMAGE * boost))
+					robot.take_damage(roundi(WAVE_DAMAGE[town.level - FIRST_LEVEL] * boost))
 		"rush":
 			Turret.rushes[team] = RUSH_SPEED
 			_rush_time = RUSH_TIME
@@ -580,7 +580,7 @@ func _use_power(id: String, point: Vector3, who: NodePath, luck: int) -> void:
 			dome.cover(DOME_RADIUS * scale.x, CoreTown.TOP[town.level - 1] * town.get_scale_factor() + 1.5)
 			dome.global_position = town.global_position + Vector3.UP * dome.position.y
 		"cannon":
-			town.shoot_cannon(point)
+			town.sweep_laser(point)
 	if is_manual:
 		_view.show_order(id)
 
@@ -612,7 +612,7 @@ func _start_barrage(point: Vector3, luck: int, damage: int) -> void:
 		shell.launch(global_position + Vector3.UP * 3.0, spot, damage)
 
 
-## Луч ремонта тянется к каждой своей башне. Базе возвращает десятую часть.
+## Луч ремонта тянется к каждой своей башне. Башни чинит целиком, базе возвращает пятую часть.
 func _repair(is_host: bool) -> void:
 	_play(preload("res://assets/audio/ability_heal.wav"), 2.0)
 	for turret: Turret in get_tree().get_nodes_in_group("turrets"):
@@ -621,10 +621,10 @@ func _repair(is_host: bool) -> void:
 		if Network.mode != Network.Mode.SERVER:
 			Lightning.strike(get_tree().current_scene, global_position + Vector3.UP * 2.8, turret.global_position + Vector3.UP, Color(0.35, 1.0, 0.5))
 		if is_host:
-			turret.health.current = mini(turret.health.current + ceili(turret.health.maximum * 0.5), turret.health.maximum)
+			turret.health.restore()
 	if is_host:
 		var health: Health = (town.get_parent() as Structure).health
-		health.current = mini(health.current + ceili(health.maximum * 0.1), health.maximum)
+		health.current = mini(health.current + ceili(health.maximum * 0.2), health.maximum)
 
 
 func reset() -> void:

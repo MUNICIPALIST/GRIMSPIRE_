@@ -37,9 +37,9 @@ const TOP: Array[float] = [9.0, 15.0, 15.0, 19.5, 22.5]
 const NEWS: Array[String] = [
 	"",
 	"Командный мостик: E — вести бой всей базой. Светлый луч у стены поднимает в рубку: оттуда можно стрелять. 4 гнезда для твоих башен на стенах. Новые башни: тесла и ракетница.",
-	"Четыре своих пулемёта на пилонах. На мостике: ударная волна, форсаж башен и ремонт. Новая башня: лазер.",
+	"Четыре своих пулемёта на пилонах. На мостике: лазерный залп (R), ударная волна, форсаж башен и ремонт. Новая башня: лазер.",
 	"Корона с лазерами и ракетами, купол на мостике. Башни — до 4 уровня.",
-	"Главное орудие бьёт до 70 м, с мостика целишься им сам. Ещё 4 гнезда. Башни — до 5 уровня.",
+	"Главное орудие само бьёт до 70 м. Ещё 4 гнезда. Башни — до 5 уровня.",
 ]
 ## Исследование: название, подсказка, цена первой ступени, прибавка за ступень.
 const RESEARCH: Dictionary[String, Array] = {
@@ -64,8 +64,15 @@ const MOUNTS: Array[Array] = [
 const CANNON_INTERVAL: float = 14.0
 const CANNON_RANGE: float = 70.0
 const CANNON_RADIUS: float = 7.0
-const CANNON_DAMAGE: int = 45
+const CANNON_DAMAGE: int = 120
 const CANNON_CHARGE: float = 1.3
+## Лазерный залп с мостика: урон за тик на 3, 4 и 5 уровне базы.
+const LASER_DAMAGE: Array[int] = [16, 24, 34]
+const LASER_TIME: float = 2.6
+const LASER_TICK: float = 0.15
+const LASER_WIDTH: float = 5.0
+const LASER_NEAR: float = 12.0
+const LASER_FAR: float = 110.0
 const CRYSTAL: Vector3 = Vector3(0, 18.4, 0)
 const RAY: PackedScene = preload("res://scenes/weapons/laser_beam.tscn")
 
@@ -363,10 +370,10 @@ func _place_guns() -> void:
 	var wished: Array = []
 	if level >= 3:
 		for point: Vector3 in GUN_POINTS:
-			wished.append([Turret.Kind.GUN, point, level - 2])
+			wished.append([Turret.Kind.GUN, point, level - 1])
 	if level >= 4:
 		for i in CROWN_POINTS.size():
-			wished.append([Turret.Kind.ROCKET if i < 2 else Turret.Kind.LASER, CROWN_POINTS[i], level - 3])
+			wished.append([Turret.Kind.ROCKET if i < 2 else Turret.Kind.LASER, CROWN_POINTS[i], level - 2])
 	while _guns.size() > wished.size():
 		var extra: Turret = _guns.pop_back()
 		extra.queue_free()
@@ -460,6 +467,106 @@ func _fire_cannon(point: Vector3) -> void:
 			robot.knock_back(point)
 			robot.take_damage(roundi(CANNON_DAMAGE * float(Turret.boosts[_core.team].get("damage", 1.0))))
 	Team.hurt_others(get_tree(), point, CANNON_RADIUS, _core.team, 3, CANNON_DAMAGE, 0)
+
+
+## Лазерный залп с мостика: луч с вершины базы бьёт в землю и идёт от базы
+## вдаль по линии прицела. Всё, что рядом с этой линией, горит и отлетает.
+## Зовут сразу у всех, урон считает сервер.
+func sweep_laser(point: Vector3) -> void:
+	var way: Vector3 = (point - global_position) * Vector3(1, 0, 1)
+	way = way.normalized() if way.length() > 1.0 else -global_basis.z
+	var from: Vector3 = global_position + Vector3.UP * TOP[level - 1] * get_scale_factor()
+	var start: Vector3 = global_position * Vector3(1, 0, 1) + way * LASER_NEAR
+	var end: Vector3 = global_position * Vector3(1, 0, 1) + way * LASER_FAR
+	var beam: Node3D = null
+	if Network.mode != Network.Mode.SERVER:
+		beam = _make_laser()
+		_play(preload("res://assets/audio/base_cannon.wav"), 4.0)
+	var damage: int = roundi(LASER_DAMAGE[clampi(level - 3, 0, 2)] * float(Turret.boosts[_core.team].get("damage", 1.0)))
+	var time: float = 0.0
+	var tick: float = 0.0
+	var burst: float = 0.0
+	while time < LASER_TIME and is_inside_tree():
+		var delta: float = get_physics_process_delta_time()
+		time += delta
+		# Туда и обратно: пятно проходит всю линию дважды.
+		var share: float = 1.0 - absf(1.0 - 2.0 * time / LASER_TIME)
+		var spot: Vector3 = start.lerp(end, share) + Vector3.UP * 0.2
+		if beam:
+			_aim_laser(beam, from, spot)
+			burst -= delta
+			if burst <= 0.0:
+				burst = 0.09
+				Blast.burst(get_tree().current_scene, spot, 2.6, Blast.Look.PLASMA)
+				CameraShake.add(get_viewport().get_camera_3d(), spot, 0.35)
+		tick -= delta
+		if tick <= 0.0 and Network.is_host():
+			tick = LASER_TICK
+			for robot: Robot in get_tree().get_nodes_in_group("enemies"):
+				if robot.team == _core.team or not robot.health.is_alive():
+					continue
+				var place: Vector3 = robot.global_position * Vector3(1, 0, 1)
+				var near: Vector3 = Geometry3D.get_closest_point_to_segment(place, start, end)
+				# Летающих луч достаёт, только когда пятно проходит под ними.
+				var reach: float = LASER_WIDTH if not robot.is_flying else 0.0
+				if place.distance_to(near) < reach or place.distance_to(spot * Vector3(1, 0, 1)) < LASER_WIDTH * 1.6:
+					robot.take_damage(damage)
+					if place.distance_to(spot * Vector3(1, 0, 1)) < LASER_WIDTH * 1.6:
+						robot.knock_back(spot - way * 2.0)
+			Team.hurt_others(get_tree(), spot, LASER_WIDTH * 1.6, _core.team, 2, damage, 0)
+		await get_tree().physics_frame
+	if is_instance_valid(beam):
+		var fade: Tween = beam.create_tween()
+		fade.tween_property(beam, "scale:x", 0.01, 0.25)
+		fade.parallel().tween_property(beam, "scale:y", 0.01, 0.25)
+		fade.tween_callback(beam.queue_free)
+
+
+func _make_laser() -> Node3D:
+	var beam := Node3D.new()
+	beam.top_level = true
+	for i in 2:
+		var mesh := MeshInstance3D.new()
+		var tube := CylinderMesh.new()
+		tube.top_radius = [0.45, 1.5][i]
+		tube.bottom_radius = [0.45, 1.5][i]
+		tube.height = 1.0
+		tube.radial_segments = 12
+		tube.rings = 1
+		mesh.mesh = tube
+		mesh.rotation.x = PI / 2.0
+		mesh.position.z = -0.5
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var look := StandardMaterial3D.new()
+		look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		look.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		look.cull_mode = BaseMaterial3D.CULL_DISABLED
+		look.albedo_color = [Color(1.0, 0.95, 0.9), Color(1.0, 0.2, 0.1, 0.35)][i]
+		look.emission_enabled = true
+		look.emission = Color(1.0, 0.3, 0.15)
+		look.emission_energy_multiplier = [6.0, 2.0][i]
+		look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		look.set_meta(Toaster.KEEP, true)
+		mesh.material_override = look
+		beam.add_child(mesh)
+	var lamp := OmniLight3D.new()
+	lamp.name = "Lamp"
+	lamp.light_color = Color(1.0, 0.35, 0.2)
+	lamp.light_energy = 9.0
+	lamp.omni_range = 22.0
+	lamp.shadow_enabled = false
+	beam.add_child(lamp)
+	add_child(beam)
+	return beam
+
+
+func _aim_laser(beam: Node3D, from: Vector3, to: Vector3) -> void:
+	beam.global_position = from
+	beam.look_at(to, Vector3.UP)
+	var pulse: float = 1.0 + sin(Time.get_ticks_msec() * 0.04) * 0.15
+	beam.scale = Vector3(pulse, pulse, from.distance_to(to))
+	var lamp: OmniLight3D = beam.get_node("Lamp")
+	lamp.global_position = to + Vector3.UP * 2.0
 
 
 func _celebrate() -> void:

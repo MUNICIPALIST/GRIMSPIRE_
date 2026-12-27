@@ -8,7 +8,7 @@ extends Node3D
 signal changed
 
 const PRICES: Dictionary[String, Array] = {
-	"shield": [150, 220, 320],
+	"shield": [150, 220, 320, 450, 620],
 	"guards": [180, 250, 350],
 	"wave": [160, 260],
 }
@@ -16,11 +16,11 @@ const TITLES: Dictionary[String, String] = {
 	"shield": "Щит реактора", "guards": "Стражи", "wave": "Импульс реактора",
 }
 const HINTS: Dictionary[String, String] = {
-	"shield": "Купол над базой держит заряды и удары: 80, 160, 280 урона. Через 6 секунд тишины заряжается сам.",
+	"shield": "Купол над базой держит заряды и удары: 80, 160, 280, 450, 700 урона. Через 6 секунд тишины заряжается сам.",
 	"guards": "Шары летают вокруг базы и сами стреляют по врагам до 22 м. Каждая ступень: ещё один страж, и все сильнее.",
 	"wave": "Когда враги подошли вплотную, база бьёт волной: ранит, отбрасывает и замедляет.",
 }
-const SHIELD_POWER: Array[int] = [0, 80, 160, 280]
+const SHIELD_POWER: Array[int] = [0, 80, 160, 280, 450, 700]
 const SHIELD_RADIUS: float = 8.0
 const SHIELD_WAIT: float = 6.0
 ## За сколько секунд пустой щит заряжается полностью.

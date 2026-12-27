@@ -22,12 +22,14 @@ const PRICES: Dictionary[String, Array] = {
 	"armor": [100, 175, 250],
 	"regen": [150],
 	"speed": [120, 200, 300],
-	"jetpack": [280, 360],
+	"jetpack": [280, 360, 480, 640],
 }
 const CORE_PRICE: int = 100
 ## Ядерный заряд: один бросок. Покупать можно сколько угодно раз.
 const NUKE_PRICE: int = 400
 const CORE_REPAIR: int = 30
+## Ремонт возвращает не меньше этой доли здоровья базы: у большой базы 30 было не заметить.
+const CORE_REPAIR_SHARE: float = 0.25
 ## Каждая ступень прибавляет столько.
 const ARMOR_STEP: int = 5
 const FIRE_SPEED_STEP: float = 0.2
@@ -94,7 +96,7 @@ static func unpack_weapon(value: int) -> int:
 
 
 static func unpack_levels(value: int) -> Dictionary[String, int]:
-	return {"armor": value >> 4 & 3, "speed": value >> 6 & 3, "regen": value >> 8 & 1, "jetpack": value >> 27 & 3}
+	return {"armor": value >> 4 & 3, "speed": value >> 6 & 3, "regen": value >> 8 & 1, "jetpack": value >> 27 & 7}
 
 
 ## Надевает детали нужных ступеней и снимает лишние.

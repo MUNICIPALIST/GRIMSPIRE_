@@ -57,7 +57,7 @@ const STRIKE: PackedScene = preload("res://scenes/defense/orbital_strike.tscn")
 const STRIKE_COST: int = 150
 const STRIKE_COOLDOWN: float = 25.0
 const MAX_TOWERS: int = 40
-const SUPPLY_REWARD: int = 90
+const SUPPLY_REWARD: int = 360
 ## Задание в здании: через сколько секунд волны и сколько за него дают.
 const MISSION_DELAY: float = 7.0
 const MISSION_REWARD: int = 110
@@ -126,17 +126,17 @@ const TIPS: Dictionary[String, String] = {
 	"spider 14, robot 8, strider 3, drone 6, bomber 4, charger 2, phantom 2, jammer 1, ravager 1, wartank 1, raider 3, squad 1, wasp 6, kite 3",
 	"dread 1, robot 8, drone 6, bomber 4, sniper 2, phantom 2, reaper 1, gunship 1, flak 1, squad 1, wasp 6, kite 3, manta 1",
 	"spider 12, robot 10, strider 3, charger 3, oracle 2, jammer 2, siege 1, wartank 2, warjet 1, flak 1, ravager 1, mender 1, reaper 1, squad 2, wasp 8, kite 4, manta 1",
-	"drone 12, robot 10, strider 4, phantom 3, sniper 3, bomber 6, jammer 2, siege 2, wartank 2, gunship 2, warjet 1, raider 4, ravager 2, mender 1, reaper 2, squad 2, carrier 1, wasp 8, kite 4, manta 1",
+	"drone 12, robot 10, strider 4, phantom 3, sniper 3, bomber 6, jammer 2, siege 2, wartank 2, gunship 2, warjet 1, raider 4, ravager 2, mender 1, reaper 2, squad 2, carrier 2, wasp 8, kite 4, manta 1",
 	"boss 1, strider 3, robot 10, spider 10, drone 8, bomber 5, sniper 2, charger 3, phantom 3, oracle 2, jammer 1, siege 1, wartank 3, gunship 2, warjet 2, flak 2, ravager 1, mender 2, reaper 1, squad 2, wasp 8, kite 5, manta 2",
 	# Вторая половина боя: боссов больше с каждой волной, в конце — по боссу на портал.
 	"spider 16, robot 12, drone 10, strider 4, bomber 6, charger 3, phantom 3, sniper 3, oracle 2, siege 2, wartank 3, gunship 2, flak 2, ravager 2, reaper 2, mender 2, squad 2, wasp 10, kite 5, manta 2",
-	"arachna 2, spider 16, robot 10, drone 8, strider 4, bomber 6, charger 4, phantom 4, jammer 2, wartank 3, warjet 2, ravager 2, reaper 2, squad 2, carrier 1, wasp 10, kite 6, manta 2",
+	"arachna 2, spider 16, robot 10, drone 8, strider 4, bomber 6, charger 4, phantom 4, jammer 2, wartank 3, warjet 2, ravager 2, reaper 2, squad 2, carrier 2, wasp 10, kite 6, manta 2",
 	"leviathan 1, drone 14, robot 14, strider 5, sniper 4, phantom 4, oracle 3, siege 3, jammer 2, wartank 4, gunship 3, warjet 2, flak 2, raider 5, ravager 3, mender 2, reaper 3, squad 3, wasp 10, kite 6, manta 2",
-	"dread 2, boss 1, robot 12, spider 12, drone 10, strider 4, bomber 6, charger 4, sniper 3, wartank 3, gunship 2, flak 2, reaper 2, squad 2, carrier 1, wasp 12, kite 6, manta 3",
+	"dread 2, boss 1, robot 12, spider 12, drone 10, strider 4, bomber 6, charger 4, sniper 3, wartank 3, gunship 2, flak 2, reaper 2, squad 2, carrier 2, wasp 12, kite 6, manta 3",
 	"colossus 1, spider 20, robot 14, drone 12, strider 6, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, jammer 3, siege 3, wartank 4, gunship 3, warjet 3, flak 3, ravager 3, mender 3, reaper 3, squad 3, wasp 12, kite 7, manta 3",
-	"broodmother 1, boss 2, arachna 2, robot 14, drone 12, strider 5, bomber 6, phantom 4, sniper 4, siege 2, wartank 4, gunship 3, warjet 2, ravager 3, reaper 3, squad 3, carrier 2, wasp 12, kite 8, manta 3",
+	"broodmother 1, boss 2, arachna 2, robot 14, drone 12, strider 5, bomber 6, phantom 4, sniper 4, siege 2, wartank 4, gunship 3, warjet 2, ravager 3, reaper 3, squad 3, carrier 3, wasp 12, kite 8, manta 3",
 	"leviathan 1, colossus 1, drone 16, robot 16, spider 16, strider 6, charger 6, phantom 5, oracle 4, jammer 3, siege 4, wartank 5, gunship 4, warjet 3, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 3, wasp 14, kite 8, manta 3",
-	"broodmother 1, colossus 1, dread 2, boss 2, arachna 2, robot 14, spider 14, drone 12, strider 6, bomber 8, sniper 4, phantom 4, wartank 4, gunship 3, flak 3, ravager 3, reaper 3, squad 3, carrier 2, wasp 14, kite 8, manta 4",
+	"broodmother 1, colossus 1, dread 2, boss 2, arachna 2, robot 14, spider 14, drone 12, strider 6, bomber 8, sniper 4, phantom 4, wartank 4, gunship 3, flak 3, ravager 3, reaper 3, squad 3, carrier 3, wasp 14, kite 8, manta 4",
 	"colossus 1, leviathan 1, broodmother 1, spider 22, robot 18, drone 16, strider 8, bomber 10, charger 6, phantom 6, sniper 5, oracle 4, jammer 3, siege 4, wartank 6, gunship 4, warjet 4, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 4, wasp 16, kite 10, manta 4",
 	"colossus 2, leviathan 2, broodmother 2, boss 4, arachna 4, dread 4, strider 8, robot 16, spider 16, drone 14, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, siege 3, wartank 5, gunship 4, warjet 3, flak 3, ravager 4, mender 3, reaper 4, squad 4, carrier 3, wasp 16, kite 10, manta 5",
 ]
@@ -805,7 +805,7 @@ func _send_supply(delay: float, number: int) -> void:
 			continue
 		if get_place_problem(point).is_empty() or _towers.size() >= MAX_TOWERS:
 			_supplies_sent += 1
-			_drop_supply.rpc(_supplies_sent, point, SUPPLY_REWARD + 15 * number)
+			_drop_supply.rpc(_supplies_sent, point, SUPPLY_REWARD + 60 * number)
 			return
 
 
@@ -1164,6 +1164,10 @@ func request_upgrade(id: int, path: int = -1) -> void:
 	_ask_upgrade.rpc_id(1, id, path)
 
 
+func request_reach(id: int) -> void:
+	_ask_reach.rpc_id(1, id)
+
+
 func request_sell(id: int) -> void:
 	_ask_sell.rpc_id(1, id)
 
@@ -1342,7 +1346,7 @@ func _ask_buy(item: String) -> void:
 	var hero: Player = _find_hero(peer)
 	match item:
 		"core":
-			home.health.current = mini(home.health.current + HeroGear.CORE_REPAIR, home.health.maximum)
+			home.health.current = mini(home.health.current + maxi(HeroGear.CORE_REPAIR, ceili(home.health.maximum * HeroGear.CORE_REPAIR_SHARE)), home.health.maximum)
 		"armor":
 			hero.health.maximum += HeroGear.ARMOR_STEP
 			if hero.health.is_alive():
@@ -1448,7 +1452,7 @@ func get_place_problem(point: Vector3, team: int = Team.BLUE) -> String:
 # --- Происходит у всех ---
 
 @rpc("authority", "call_local", "reliable")
-func _add_tower(id: int, kind: int, point: Vector3, level: int, spent: int, health: int, driver: int, team: int, path: int) -> void:
+func _add_tower(id: int, kind: int, point: Vector3, level: int, spent: int, health: int, driver: int, team: int, path: int, reach: int = 0) -> void:
 	var pad: TowerPad = PAD.instantiate()
 	pad.id = id
 	pad.name = "Tower%d" % id
@@ -1467,6 +1471,7 @@ func _add_tower(id: int, kind: int, point: Vector3, level: int, spent: int, heal
 	turret.driver = driver
 	for i in level - 1:
 		turret.upgrade(path if turret.needs_path() else -1)
+	turret.reach_rank = reach
 	turret.spent = spent
 	if health > 0:
 		turret.health.current = health
@@ -1474,6 +1479,24 @@ func _add_tower(id: int, kind: int, point: Vector3, level: int, spent: int, heal
 		turret.health.changed.connect(_send_health.bind(id))
 		turret.health.died.connect(func() -> void: _remove_tower.rpc(id, true))
 		_rebuild_paths()
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _ask_reach(id: int) -> void:
+	var peer: int = _get_asker()
+	if peer == 0 or not _is_own_tower(id, peer):
+		return
+	var turret: Turret = _towers[id].turret
+	var price: int = turret.get_reach_price()
+	if price >= 0 and pay(price, turret.team):
+		_set_reach.rpc(id, turret.reach_rank + 1)
+
+
+@rpc("authority", "call_local", "reliable")
+func _set_reach(id: int, rank: int) -> void:
+	if _towers.has(id):
+		while _towers[id].turret.reach_rank < rank:
+			_towers[id].turret.add_reach()
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1575,7 +1598,7 @@ func _describe_towers() -> Array:
 	var list: Array = []
 	for id: int in _towers:
 		var turret: Turret = _towers[id].turret
-		list.append([id, turret.kind, _towers[id].global_position, turret.level, turret.spent, turret.health.current, turret.driver, turret.team, turret.path])
+		list.append([id, turret.kind, _towers[id].global_position, turret.level, turret.spent, turret.health.current, turret.driver, turret.team, turret.path, turret.reach_rank])
 	return list
 
 
