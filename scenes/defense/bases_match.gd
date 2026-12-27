@@ -60,8 +60,9 @@ const CORE_BOUNTY: int = 250
 @export var unit_growth: float = 0.1
 ## Компьютер играет без героя, поэтому зарабатывает быстрее.
 @export var bot_income_factor: float = 1.25
-## Через столько секунд базы начинают разрушаться сами: бой не тянется вечно.
-@export var time_limit: float = 600.0
+## Через столько секунд базы начинают разрушаться сами. 0 — никогда:
+## пользователь убрал это правило, бой идёт, пока базу не снесут.
+@export var time_limit: float = 0.0
 @export var core_drain: int = 2
 
 # Эти числа сервер рассылает игрокам, список в scenes/net/net_bases.tres.
@@ -167,7 +168,7 @@ func _physics_process(delta: float) -> void:
 		_order_time = ORDER_STEP
 		for team in orders.size():
 			_place_army(team)
-	if fight_time > time_limit:
+	if time_limit > 0.0 and fight_time > time_limit:
 		_drain_time -= delta
 		if _drain_time <= 0.0:
 			_drain_time = 1.0
@@ -373,7 +374,7 @@ func _lose_core(team: int) -> void:
 
 ## Предупреждает, что время боя выходит: дальше базы рушатся сами.
 func _warn_about_time() -> void:
-	if outcome != Outcome.NONE or fight_time < 1.0:
+	if time_limit <= 0.0 or outcome != Outcome.NONE or fight_time < 1.0:
 		_warned = 0
 		return
 	var left: float = time_limit - fight_time
@@ -662,6 +663,11 @@ func get_turret(id: int) -> Turret:
 
 
 # --- Для экрана ---
+
+## Сколько длится бой, секунд.
+func get_fight_time() -> int:
+	return int(fight_time)
+
 
 func get_time_left() -> int:
 	return maxi(ceili(time_limit - fight_time), 0)

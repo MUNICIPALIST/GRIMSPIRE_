@@ -3270,7 +3270,6 @@ script = ExtResource("waves")
 red_core = NodePath("../Pads/RedCore")
 posts = [NodePath("../Pads/Outpost1"), NodePath("../Pads/Outpost2"), NodePath("../Pads/Outpost3")]
 gate = Vector2(18, 111)
-time_limit = 780.0
 core = NodePath("../Pads/Core")
 towers = NodePath("../Pads")
 area = Rect2(-177, -177, 354, 354)

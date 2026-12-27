@@ -163,7 +163,7 @@ def build(count):
             if count == 4:
                 b += 'more_cores = [NodePath("../Pads/GreenCore"), NodePath("../Pads/YellowCore")]\n'
             b += 'posts = [%s]\n' % ', '.join('NodePath("../Pads/Outpost%d")' % (k + 1) for k in range(posts))
-            b += 'gate = Vector2(18, %s)\ntime_limit = %s\ncore = NodePath("../Pads/Core")\ntowers = NodePath("../Pads")\narea = Rect2(-177, -177, 354, 354)\nrestart_delay = 15.0\nwave_delay = 30.0\nenemies = NodePath("../Enemies")' % (f(BASE + 3), '900.0' if count == 4 else '780.0')
+            b += 'gate = Vector2(18, %s)\ntime_limit = %s\ncore = NodePath("../Pads/Core")\ntowers = NodePath("../Pads")\narea = Rect2(-177, -177, 354, 354)\nrestart_delay = 15.0\nwave_delay = 30.0\nenemies = NodePath("../Enemies")' % (f(BASE + 3), '0.0')
         if n == 'HUD':
             result.append('[node name="Player" parent="." instance=ExtResource("player")]\n' + at(-2, BASE - 8, 0))
         if n == 'Commander':

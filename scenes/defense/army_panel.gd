@@ -135,8 +135,8 @@ func _process(_delta: float) -> void:
 	if _hero == null:
 		return
 	_update_foes()
-	var left: int = waves.get_time_left()
-	%Clock.text = "%d:%02d" % [left / 60, left % 60] if left > 0 else "Базы рушатся!"
+	var time: int = waves.get_fight_time()
+	%Clock.text = "%d:%02d" % [time / 60, time % 60]
 	var size: int = waves.get_army_size(_hero.team)
 	%Army.text = "Армия: %d из %d" % [size, BasesMatch.get_army_limit()]
 	%Free.text = "Свой отряд через %d с" % waves.get_seconds_to_wave()
