@@ -170,6 +170,11 @@ func can_switch() -> bool:
 			and _hero.is_controlled() and _hero.health.is_alive() and _hero.vehicle == null and not %Shop.visible
 
 
+func hold_fire() -> void:
+	if _hero != null and is_instance_valid(_hero):
+		_hero.hold_fire()
+
+
 ## Картинка оружия: та же, что на карточке магазина.
 func get_weapon_icon(weapon: int) -> Texture2D:
 	var item: String = HeroGear.WEAPON_IDS[weapon]

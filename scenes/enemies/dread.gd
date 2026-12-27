@@ -48,6 +48,8 @@ func _crush() -> void:
 func _show_broken(bits: int) -> void:
 	super(bits)
 	hover_height = LOW if broken & 3 == 3 else (LOW + HIGH) * 0.5 if broken & 3 else HIGH
+	# Гигант летит выше: иначе он цепляет здания.
+	hover_height *= 1.0 + (giant - 1.0) * 0.5
 
 
 func _animate(is_warning: bool) -> void:

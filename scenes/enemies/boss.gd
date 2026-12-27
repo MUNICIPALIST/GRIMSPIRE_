@@ -64,6 +64,7 @@ func _ready() -> void:
 	for i in parts.size():
 		_add_part(i)
 	super()
+	health.changed.connect(_check_phase.unbind(2))
 	if giant != 1.0:
 		_grow()
 
@@ -71,18 +72,15 @@ func _ready() -> void:
 ## Гигант — тот же босс, но в разы больше: вид, зоны попаданий и дуло растут вместе.
 ## Ходовое тело остаётся прежним, иначе он застрянет в проходах.
 func _grow() -> void:
+	# Точка головы и границы зон заданы в месте модели: они растут вместе с ней сами.
 	_visual.scale *= giant
-	head_point *= giant
 	head_radius *= giant
 	aim_height *= giant
-	limb_height *= giant
-	body_half_width *= giant
 	blast_size *= sqrt(giant)
 	if is_flying:
 		hover_height *= 1.0 + (giant - 1.0) * 0.5
 	if giant_name != "":
 		boss_name = giant_name
-	health.changed.connect(_check_phase.unbind(2))
 
 
 func _physics_process(delta: float) -> void:
