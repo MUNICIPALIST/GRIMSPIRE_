@@ -11,6 +11,8 @@
 import argparse, base64, gzip, hashlib, io, json, os, pathlib, re, shutil, subprocess, sys, tarfile, tempfile, time, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+## Сколько секунд ждать, пока сервер опустеет, прежде чем отказаться от перезапуска.
+WAIT_FOR_EMPTY = 2400
 SSH_DIR = pathlib.Path.home() / ".ssh"
 SIGN_KEY = SSH_DIR / "aizen_update_private.pem"
 HOST = "ubuntu@56.228.131.45"
@@ -25,6 +27,16 @@ def run(*command, **options):
 
 def ssh(script):
     run("ssh", *SSH_OPTIONS, HOST, "set -e\n" + script)
+
+
+## Сколько игроков сейчас на сервере: последняя строка журнала о входе, выходе или запуске.
+def count_players():
+    lines = run("ssh", *SSH_OPTIONS, HOST,
+                "sudo journalctl -u aizen-server --since '-12 hours' --no-pager -o cat | "
+                "grep -E 'Сервер запущен|Всего: [0-9]+|Осталось: [0-9]+' | tail -1",
+                capture_output=True, text=True, encoding="utf-8").stdout.strip()
+    found = re.search(r"(?:Всего|Осталось): (\d+)", lines)
+    return int(found.group(1)) if found else 0
 
 
 def upload(folder, *files):
@@ -127,8 +139,20 @@ def main():
             ssh("mkdir -p /tmp/aizen-upload; rm -f /tmp/aizen-upload/*")
             upload("/tmp/aizen-upload", work / "server.gz")
             ssh("gunzip -c /tmp/aizen-upload/server.gz | sudo tee /opt/aizen/new >/dev/null; rm -r /tmp/aizen-upload\n"
-                "sudo chmod 755 /opt/aizen/new; sudo mv /opt/aizen/new /opt/aizen/aizen-server.x86_64\n"
-                "sudo systemctl restart aizen-server; sleep 3; systemctl is-active aizen-server")
+                "sudo chmod 755 /opt/aizen/new; sudo mv /opt/aizen/new /opt/aizen/aizen-server.x86_64")
+            # Сборка идёт долго: за это время на сервер могли зайти. Перезапуск выкинет
+            # игроков, поэтому ждём, пока сервер опустеет, и только тогда перезапускаем.
+            waited = 0
+            while count_players() > 0 and waited < WAIT_FOR_EMPTY:
+                if waited == 0:
+                    print("На сервере играют: жду, пока он опустеет", flush=True)
+                time.sleep(30)
+                waited += 30
+            if count_players() > 0:
+                print("СЕРВЕР НЕ ПЕРЕЗАПУЩЕН: на нём всё ещё играют. Новый файл уже лежит, "
+                      "перезапусти позже: sudo systemctl restart aizen-server", flush=True)
+            else:
+                ssh("sudo systemctl restart aizen-server; sleep 3; systemctl is-active aizen-server")
         print("Версия", version, "выложена, обновляю сайт", flush=True)
         run(sys.executable, ROOT / "deploy" / "site.py")
 
