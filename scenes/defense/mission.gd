@@ -5,7 +5,12 @@ extends Node3D
 ## и внутри появляются враги. Они охотятся на героев, а волна их не ждёт.
 ## Решает всё сервер, остальные только показывают (см. _sync).
 
-enum Kind { LAUNCH, CLEAR, CARGO }
+enum Kind {
+	LAUNCH, CLEAR, CARGO,
+	HUNT, ## Командир врага идёт к базе: убей его раньше.
+	DEFUSE, ## Заряд у базы: обезвредь, пока не рванул.
+	HOLD, ## Зона высадки: удержи её под атакой.
+}
 enum State {
 	WAIT, ## Внутри ещё никого не было.
 	FIGHT, ## Засада сработала.
@@ -22,7 +27,21 @@ const SITES: Dictionary[String, Dictionary] = {
 	"Warehouse": {"kind": Kind.CLEAR, "text": "Отбей склад оружия", "bonus": "ammo", "gift": "урон героев на 50% больше"},
 	"Hangar": {"kind": Kind.CARGO, "text": "Вынеси груз из ангара", "bonus": "credits", "gift": "двойная награда"},
 	"Lab": {"kind": Kind.CARGO, "text": "Спаси данные из лаборатории", "bonus": "skill", "gift": "очко прокачки"},
+	# Задания под открытым небом: здания у них нет, место выбирает DefenseWaves.
+	"Hunt": {"kind": Kind.HUNT, "text": "Убей командира врага", "bonus": "skill", "gift": "очко прокачки"},
+	"Bomb": {"kind": Kind.DEFUSE, "text": "Обезвредь заряд у базы", "bonus": "repair", "gift": "база и башни починены"},
+	"Zone": {"kind": Kind.HOLD, "text": "Удержи зону высадки", "bonus": "credits", "gift": "двойная награда"},
 }
+## Откуда до базы ставить задание под открытым небом: ближе и дальше, метров.
+const FIELD_RANGES: Dictionary[Kind, Vector2] = {Kind.HUNT: Vector2(70, 100), Kind.DEFUSE: Vector2(20, 30), Kind.HOLD: Vector2(42, 65)}
+## Сколько секунд стоять у цели и на каком расстоянии.
+const WORK_TIMES: Dictionary[Kind, float] = {Kind.LAUNCH: 12.0, Kind.DEFUSE: 9.0, Kind.HOLD: 28.0}
+const WORK_RADII: Dictionary[Kind, float] = {Kind.LAUNCH: 3.0, Kind.DEFUSE: 2.6, Kind.HOLD: 7.0}
+## С какого расстояния задание под открытым небом замечает героя.
+const FIELD_TRIGGER: float = 12.0
+## Какую долю здоровья базы снимает заряд, если его не обезвредить.
+const BOMB_HARM: float = 0.12
+const BOMB_TIME: float = 75.0
 const MODEL: PackedScene = preload("res://assets/models/shared/mission_kit.glb")
 const RING: Shader = preload("res://scenes/defense/mission_ring.gdshader")
 const ALARM: AudioStream = preload("res://assets/audio/alarm.wav")
@@ -34,8 +53,6 @@ const GOOD := Color(0.4, 1.0, 0.55)
 ## Сколько секунд ждёт задание и сколько даётся после начала засады.
 const WAIT_TIME: float = 100.0
 const FIGHT_TIME: float = 90.0
-const LAUNCH_TIME: float = 12.0
-const RADIUS: float = 3.0
 const PICK_RADIUS: float = 1.8
 ## На каком расстоянии от базы груз считается доставленным.
 const HOME_RADIUS: float = 10.0
@@ -43,6 +60,8 @@ const HOME_RADIUS: float = 10.0
 const LOAD_FACTOR: float = 0.8
 const ENEMY_GAP: float = 0.35
 
+## Название из SITES и здание, если задание в здании.
+var site: String
 var building: Building
 var kind: Kind
 var state: State = State.WAIT
@@ -73,9 +92,12 @@ static func launch(waves: DefenseWaves, id: int, site: String, point: Vector3, v
 	var mission := Mission.new()
 	# По имени игроки понимают, о каком задании говорит сервер.
 	mission.name = "Mission%d" % id
-	mission.building = waves.get_parent().get_node("Buildings/" + site)
+	mission.site = site
+	mission.building = waves.get_parent().get_node_or_null("Buildings/" + site)
 	mission.kind = SITES[site].kind
 	mission.reward = value
+	if mission.kind == Kind.DEFUSE:
+		mission.time_left = BOMB_TIME
 	mission._waves = waves
 	mission.position = point
 	waves.add_child(mission)
@@ -91,9 +113,12 @@ func _ready() -> void:
 	_glow.albedo_color = Color.BLACK
 	_glow.emission_enabled = true
 	_glow.emission_energy_multiplier = 1.1
-	if kind != Kind.CLEAR:
-		_add_model("Console" if kind == Kind.LAUNCH else "Cargo")
+	if kind not in [Kind.CLEAR, Kind.HUNT]:
+		if kind != Kind.HOLD:
+			_add_model("Console" if kind == Kind.LAUNCH else "Cargo")
 		_add_ring()
+	if kind == Kind.HOLD:
+		_add_beam()
 	_siren = AudioStreamPlayer3D.new()
 	_siren.stream = ALARM
 	_siren.bus = &"SFX"
@@ -111,12 +136,12 @@ func _exit_tree() -> void:
 
 
 func get_site() -> Dictionary:
-	return SITES[building.name]
+	return SITES[site]
 
 
 ## Всё, что нужно вошедшему посреди задания: см. launch.
 func describe() -> Array:
-	return [name.trim_prefix("Mission").to_int(), String(building.name), global_position, reward]
+	return [name.trim_prefix("Mission").to_int(), site, global_position, reward]
 
 
 func is_active() -> bool:
@@ -145,6 +170,12 @@ func get_task() -> String:
 					return "Перебей засаду: %d%%" % roundi(progress * 100.0)
 				Kind.CARGO:
 					return "Забери груз"
+				Kind.HUNT:
+					return "Убей командира: %d%%" % roundi(progress * 100.0)
+				Kind.DEFUSE:
+					return "Стой у заряда: %d%%" % roundi(progress * 100.0)
+				Kind.HOLD:
+					return "Держи зону: %d%%" % roundi(progress * 100.0)
 	return ""
 
 
@@ -182,7 +213,7 @@ func _physics_process(delta: float) -> void:
 			rotation.y = atan2(back.x, back.z)
 	if _ring:
 		_ring.visible = state != State.CARRY
-		_ring.scale = Vector3.ONE * (RADIUS if kind == Kind.LAUNCH else PICK_RADIUS) * (1.0 - 0.5 * progress)
+		_ring.scale = Vector3.ONE * WORK_RADII.get(kind, PICK_RADIUS) * (1.0 - (0.0 if kind == Kind.HOLD else 0.5) * progress)
 
 
 # --- Решает сервер ---
@@ -194,16 +225,24 @@ func _decide(delta: float) -> void:
 	_pick_wait = maxf(_pick_wait - delta, 0.0)
 	match state:
 		State.WAIT:
-			if _get_heroes_inside().size() > 0:
-				time_left = FIGHT_TIME
+			if kind == Kind.HUNT or _get_heroes_inside().size() > 0:
+				# Заряд тикает с самого начала: время не продлеваем.
+				if kind != Kind.DEFUSE:
+					time_left = FIGHT_TIME * (1.6 if kind == Kind.HUNT else 1.0)
 				_set_state(State.FIGHT)
 				_send_squad()
 		State.FIGHT:
 			match kind:
-				Kind.LAUNCH:
+				Kind.LAUNCH, Kind.DEFUSE, Kind.HOLD:
 					_run_console(delta)
 				Kind.CLEAR:
 					_count_guards()
+				Kind.HUNT:
+					_count_guards()
+					# Метка идёт за командиром.
+					if _guards.size() > 0 and _is_alive(_guards[0]):
+						global_position = _guards[0].global_position
+						progress = 1.0 - float(_guards[0].health.current) / _guards[0].health.maximum
 				Kind.CARGO:
 					_wait_for_pick()
 		State.CARRY:
@@ -223,7 +262,9 @@ func _decide(delta: float) -> void:
 func _get_heroes_inside() -> Array[Player]:
 	var result: Array[Player] = []
 	for hero: Player in get_tree().get_nodes_in_group("player"):
-		if hero.health.is_alive() and building.has_inside(hero.global_position):
+		if not hero.health.is_alive():
+			continue
+		if building.has_inside(hero.global_position) if building else hero.global_position.distance_to(global_position) < FIELD_TRIGGER:
 			result.append(hero)
 	return result
 
@@ -236,9 +277,14 @@ func _find_near(radius: float) -> Player:
 
 
 func _run_console(delta: float) -> void:
-	if _find_near(RADIUS):
-		progress = minf(progress + delta / LAUNCH_TIME, 1.0)
-	if progress >= 0.5 and _squads < 2:
+	if _find_near(WORK_RADII[kind]):
+		progress = minf(progress + delta / WORK_TIMES[kind], 1.0)
+	elif kind == Kind.HOLD:
+		# Зону бросили: она понемногу уходит обратно.
+		progress = maxf(progress - delta / WORK_TIMES[kind] * 0.5, 0.0)
+	# У заряда отряд один: он выходит у самой базы.
+	var squads: int = 3 if kind == Kind.HOLD else 1 if kind == Kind.DEFUSE else 2
+	if progress >= float(_squads) / squads and _squads < squads:
 		_send_squad()
 	if progress >= 1.0:
 		_end(State.DONE)
@@ -247,6 +293,10 @@ func _run_console(delta: float) -> void:
 func _count_guards() -> void:
 	var alive: int = _guards.filter(_is_alive).size() + _coming
 	# Второй отряд выходит, когда от первого почти никого не осталось.
+	if kind == Kind.HUNT:
+		if not (_guards.size() > 0 and _is_alive(_guards[0])) and _coming == 0:
+			_end(State.DONE)
+		return
 	if _squads < 2 and alive <= 1:
 		_send_squad()
 		return
@@ -289,6 +339,9 @@ func _is_alive(robot: Variant) -> bool:
 func _send_squad() -> void:
 	_squads += 1
 	var kinds: Array[String] = _waves.pick_ambush(_squads)
+	if kind == Kind.HUNT:
+		# Первым выходит сам командир, за ним охрана.
+		kinds.push_front(_waves.pick_leader())
 	_sent += kinds.size()
 	_coming += kinds.size()
 	var tween: Tween = create_tween()
@@ -302,7 +355,14 @@ func _send_guard(each: String) -> void:
 	if not is_active():
 		return
 	var point: Vector3 = _pick_guard_point()
-	_guards.append(_waves.send_ambusher(each, point))
+	var robot: Robot = _waves.send_ambusher(each, point)
+	if kind == Kind.HUNT:
+		if _guards.is_empty():
+			robot.make_elite(Robot.Elite.ARMORED)
+			robot.health.restore()
+		# Командир с охраной не ждёт героев, а идёт ломать базу.
+		robot.goal = _waves.core
+	_guards.append(robot)
 	_flash.rpc(point)
 
 
@@ -310,7 +370,7 @@ func _pick_guard_point() -> Vector3:
 	var best: Vector3 = global_position
 	var best_gap: float = -1.0
 	for i in 12:
-		var point: Vector3 = find_floor(building, 9.0)
+		var point: Vector3 = find_floor(building, 9.0) if building else _find_ground()
 		var gap: float = INF
 		for hero: Player in get_tree().get_nodes_in_group("player"):
 			gap = minf(gap, hero.global_position.distance_to(point))
@@ -320,6 +380,12 @@ func _pick_guard_point() -> Vector3:
 		if best_gap > 7.0:
 			break
 	return best
+
+
+## Место рядом с заданием под открытым небом.
+func _find_ground() -> Vector3:
+	var way: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(9.0, 16.0)
+	return NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, global_position + way)
 
 
 ## Случайное место на полу здания, куда можно дойти с улицы. INF — не нашли.
@@ -357,6 +423,11 @@ func _end(result: State) -> void:
 			robot.goal = _waves.core
 	if result == State.DONE:
 		_waves.take_mission(get_site().bonus, reward)
+	elif kind == Kind.DEFUSE and _waves.outcome == WaveManager.Outcome.NONE:
+		# Не успели: заряд бьёт по базе и по всем, кто рядом.
+		_waves.core.take_robot_damage(ceili(_waves.core.health.maximum * BOMB_HARM))
+		Team.hurt_by_mob(get_tree(), global_position, 9.0, Team.RED, 6, "Заряд")
+		_boom.rpc(global_position)
 	_finish.rpc(result)
 
 
@@ -383,17 +454,30 @@ func _show_state() -> void:
 	if Network.mode == Network.Mode.SERVER:
 		return
 	if was == State.WAIT:
-		building.set_alarm(true)
+		if building:
+			building.set_alarm(true)
 		_siren.play()
 		_paint(DANGER)
-		get_tree().call_group("hud", "show_big", "ЗАСАДА!")
-		get_tree().call_group("battle_sound", "say", "Засада!", true)
+		if kind != Kind.HUNT:
+			get_tree().call_group("hud", "show_big", "ЗАСАДА!")
+			get_tree().call_group("battle_sound", "say", "Засада!", true)
 	elif state == State.CARRY:
 		_paint(COLOR)
 		get_tree().call_group("hud", "show_news", "Груз взят: неси на базу", COLOR)
 	elif state == State.FIGHT:
 		_paint(DANGER)
 		get_tree().call_group("hud", "show_news", "Груз потерян: подбери его", DANGER)
+
+
+@rpc("authority", "call_local", "reliable")
+func _boom(point: Vector3) -> void:
+	if Network.mode == Network.Mode.SERVER:
+		return
+	Blast.burst(get_parent(), point + Vector3.UP, 3.2)
+	CameraShake.add(get_viewport().get_camera_3d(), point, 1.6)
+	GroundMarks.add_crater(get_parent(), point, 5.0)
+	if _model:
+		_model.hide()
 
 
 @rpc("authority", "call_local", "unreliable")
@@ -405,7 +489,8 @@ func _flash(point: Vector3) -> void:
 @rpc("authority", "call_local", "reliable")
 func _finish(result: State) -> void:
 	state = result
-	building.set_alarm(false)
+	if building:
+		building.set_alarm(false)
 	if _ring:
 		_ring.hide()
 	if Network.mode != Network.Mode.SERVER and _waves.outcome == WaveManager.Outcome.NONE:
@@ -438,6 +523,30 @@ func _add_model(id: String) -> void:
 	# Пульт стоит лицом ко входу.
 	if kind == Kind.LAUNCH:
 		rotation.y = building.global_rotation.y
+
+
+## Столб света над зоной: её видно издалека.
+func _add_beam() -> void:
+	var beam := MeshInstance3D.new()
+	var tube := CylinderMesh.new()
+	tube.top_radius = 0.5
+	tube.bottom_radius = 0.9
+	tube.height = 60.0
+	tube.radial_segments = 12
+	tube.cap_top = false
+	tube.cap_bottom = false
+	var look := StandardMaterial3D.new()
+	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	look.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	look.albedo_color = Color(COLOR, 0.09)
+	look.set_meta(Toaster.KEEP, true)
+	tube.material = look
+	beam.mesh = tube
+	beam.position.y = 30.0
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(beam)
 
 
 func _add_ring() -> void:

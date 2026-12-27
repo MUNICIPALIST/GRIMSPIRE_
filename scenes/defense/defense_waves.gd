@@ -768,9 +768,19 @@ func _send_mission(number: int) -> void:
 	if not is_inside_tree() or outcome != Outcome.NONE or wave != number or get_mission():
 		return
 	if _sites.is_empty():
-		_sites.assign(Mission.SITES.keys())
+		# На «Плотине» зданий нет: там остаются задания под открытым небом.
+		_sites.assign(Mission.SITES.keys().filter(func(each: String) -> bool: return Mission.FIELD_RANGES.has(Mission.SITES[each].kind) or has_node("../Buildings/" + each)))
+		if _sites.is_empty():
+			return
 		_sites.shuffle()
 	var site: String = _sites.pop_back()
+	var kind: Mission.Kind = Mission.SITES[site].kind
+	if Mission.FIELD_RANGES.has(kind):
+		var place: Vector3 = _find_field_place(Mission.FIELD_RANGES[kind])
+		if place.is_finite():
+			_missions_sent += 1
+			_start_mission.rpc(_missions_sent, site, place, MISSION_REWARD + 20 * number)
+		return
 	var house: Building = get_node_or_null("../Buildings/" + site)
 	if house == null:
 		return
@@ -785,6 +795,28 @@ func _send_mission(number: int) -> void:
 			return
 	_missions_sent += 1
 	_start_mission.rpc(_missions_sent, site, point, MISSION_REWARD + 20 * number)
+
+
+## Свободное место под открытым небом: от базы не ближе range.x и не дальше range.y.
+func _find_field_place(reach: Vector2) -> Vector3:
+	var map: RID = get_world_3d().navigation_map
+	var houses: Array = get_node("../Buildings").get_children() if has_node("../Buildings") else []
+	for i in 30:
+		var way: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(reach.x, reach.y)
+		var point: Vector3 = NavigationServer3D.map_get_closest_point(map, core.global_position + way)
+		if absf(point.y - core.global_position.y) > 1.5 or point.distance_to(core.global_position + way) > 3.0:
+			continue
+		if houses.any(func(house: Node) -> bool: return house is Building and house.has_inside(point, 2.0)):
+			continue
+		var path: PackedVector3Array = NavigationServer3D.map_get_path(map, point, core.global_position, true)
+		if path.size() > 1:
+			return point
+	return Vector3.INF
+
+
+## Кто командует засадой в задании «Убей командира».
+func pick_leader() -> String:
+	return "reaper" if wave >= 6 else "ravager" if wave >= 4 else "charger"
 
 
 ## Задание, которое сейчас идёт, или null.

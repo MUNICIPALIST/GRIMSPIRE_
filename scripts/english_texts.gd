@@ -1014,6 +1014,13 @@ const TEXTS: Dictionary[String, String] = {
 	"В 10 раз больше": "Ten times more",
 	"Текущий бой закончится, все игроки перейдут в новый": "The current battle ends, all players move to the new one",
 	"Создать бой": "Create battle",
+	"Убей командира врага": "Kill the enemy commander",
+	"Обезвредь заряд у базы": "Defuse the charge near the base",
+	"Удержи зону высадки": "Hold the landing zone",
+	"Убей командира: %d%%": "Kill the commander: %d%%",
+	"Стой у заряда: %d%%": "Stay by the charge: %d%%",
+	"Держи зону: %d%%": "Hold the zone: %d%%",
+	"Заряд": "Charge",
 	# техника 0.30.0
 	"E — выйти     ЛКМ — огонь     ПКМ — прицел     1–3 или колесо — оружие     Shift — форсаж     Пробел — занос": "E: get out     LMB: fire     RMB: sight     1–3 or wheel: weapon     Shift: boost     Space: drift",
 	"E — выйти     ЛКМ — огонь     ПКМ — прицел     1–3 или колесо — оружие     Shift — форсаж": "E: get out     LMB: fire     RMB: sight     1–3 or wheel: weapon     Shift: boost",
