@@ -33,7 +33,9 @@ void fragment() {
 	float b = noise(p * 1.6 + vec3(jump * 0.7, 4.0, 0.0)) + noise(p * 3.1 + vec3(0.0, 0.0, jump * 2.1)) * 0.5;
 	float bolts = smoothstep(0.035, 0.0, abs(a - 0.75)) + smoothstep(0.03, 0.0, abs(b - 0.75)) * 0.8;
 	float rim = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.5);
-	float hum = 0.06 + rim * 0.45;
+	// Дальняя стенка шара даёт только разряды: иначе внутри стояла бы сплошная заливка.
+	float hum = FRONT_FACING ? 0.03 + rim * 0.4 : 0.0;
+	bolts *= FRONT_FACING ? 1.0 : 0.45;
 	ALBEDO = tint.rgb * (bolts * 5.0 + hum) * power + vec3(1.0) * bolts * 1.5 * power;
 	ALPHA = clamp(bolts + hum, 0.0, 1.0) * power;
 }

@@ -528,7 +528,7 @@ func _add_pods() -> void:
 	var body: AABB = _measure_body()
 	if body.size == Vector3.ZERO:
 		return
-	var size: float = maxf(body.size.x, body.size.z) * 0.11
+	var size: float = minf(minf(body.size.x, body.size.z), body.size.y) * 0.085
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = Color(0.11, 0.12, 0.13)
 	metal.metallic = 0.7
@@ -542,7 +542,7 @@ func _add_pods() -> void:
 	glow.emission_energy_multiplier = 2.5
 	for side: float in [-1.0, 1.0]:
 		var pod := Node3D.new()
-		pod.position = Vector3(body.get_center().x + side * body.size.x * 0.24, body.end.y - size * 0.15, body.get_center().z)
+		pod.position = Vector3(body.get_center().x + side * maxf(body.size.x * 0.16, size * 1.3), body.get_center().y + body.size.y * 0.3, body.get_center().z)
 		# Ракетница задрана вверх и чуть развёрнута наружу.
 		pod.rotation = Vector3(deg_to_rad(38.0), deg_to_rad(-12.0 * side), 0.0)
 		_visual.add_child(pod)
@@ -550,11 +550,11 @@ func _add_pods() -> void:
 		var post := CylinderMesh.new()
 		post.top_radius = size * 0.28
 		post.bottom_radius = size * 0.4
-		post.height = size * 1.2
+		post.height = size * 2.4
 		post.material = metal
 		stand.mesh = post
 		stand.rotation.x = -pod.rotation.x
-		stand.position = Vector3(0.0, -size * 0.6, 0.0)
+		stand.position = Vector3(0.0, -size * 1.2, 0.0)
 		pod.add_child(stand)
 		var case := MeshInstance3D.new()
 		var box := BoxMesh.new()
