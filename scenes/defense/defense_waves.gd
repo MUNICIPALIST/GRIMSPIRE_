@@ -122,6 +122,8 @@ const TIPS: Dictionary[String, String] = {
 @export var spawn_interval: float = 0.8
 ## На какую долю мобы крепче с каждой новой волной.
 @export var health_growth: float = 0.15
+## На сколько растёт урон моба с каждой волной.
+@export var damage_growth: float = 0.05
 ## Сколько порталов открыто в каждой волне. Сначала шесть на дорогах, потом шесть за зданиями. Последнее число — для всех дальше.
 @export var portals_per_wave: Array[int] = [1, 2, 3, 4, 5, 6, 8, 10, 12]
 ## На какую долю больше мобов за каждого товарища и сколько кредитов он приносит.
@@ -664,9 +666,10 @@ func _send_robot(kind: String, point: Vector3) -> Robot:
 	robot.goal = core
 	robot.health.maximum = maxi(roundi(robot.health.maximum * (1.0 + health_growth * (wave - 1)) * WaveTwist.get_value(twist, "health", 1.0)), 1)
 	robot.walk_speed *= WaveTwist.get_value(twist, "speed", 1.0)
+	robot.damage = maxi(roundi(robot.damage * (1.0 + damage_growth * (wave - 1))), 1)
 	Difficulty.apply(robot)
 	# Элитные появляются со второй волны, и чем дальше, тем чаще.
-	var chance: float = minf(0.025 * (wave - 1) * Difficulty.get_value("elite"), 0.4) + WaveTwist.get_value(twist, "elite", 0.0)
+	var chance: float = minf(0.03 * (wave - 1) * Difficulty.get_value("elite"), 0.5) + WaveTwist.get_value(twist, "elite", 0.0)
 	if kind not in BOSSES and kind != "bomber" and randf() < chance:
 		robot.make_elite(randi_range(1, 3) as Robot.Elite)
 	robot.health.restore()

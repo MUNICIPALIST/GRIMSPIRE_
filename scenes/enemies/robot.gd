@@ -27,6 +27,11 @@ const HURRY_FROM: float = 50.0
 const RUSH: float = 3.0
 const RUSH_FROM: float = 98.0
 
+## Ярость: ниже этой доли здоровья моб ускоряется и бьёт чаще.
+const FURY_HEALTH: float = 0.35
+const FURY_SPEED: float = 1.3
+const FURY_RATE: float = 1.4
+
 @export_group("Движение")
 @export var walk_speed: float = 3.2
 @export var acceleration: float = 20.0
@@ -188,6 +193,7 @@ var _rival: Robot
 var _next_search: int = 0
 var is_crippled: bool = false
 var is_cloaked: bool = false
+var _is_enraged: bool = false
 var is_warded: bool = false
 var _ward_time: float = 0.0
 var _ward_rest: float = 0.0
@@ -402,6 +408,11 @@ func take_damage(amount: int) -> void:
 		amount = floori(_ward_rest + 0.001)
 		_ward_rest = maxf(_ward_rest - amount, 0.0)
 	health.take_damage(amount)
+	# Раненый враг звереет: быстрее идёт и чаще бьёт. Великаны держатся ровно.
+	if not _is_enraged and is_head_deadly and goal and health.is_alive() and health.current < health.maximum * FURY_HEALTH and Difficulty.get_value("smart"):
+		_is_enraged = true
+		walk_speed *= FURY_SPEED
+		attack_interval /= FURY_RATE
 	# Если в робота попали, он знает, что герой рядом.
 	if state == State.IDLE:
 		state = State.CHASE

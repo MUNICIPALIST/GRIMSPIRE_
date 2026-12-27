@@ -131,6 +131,8 @@ const FLAG_JET: int = 1 << 40
 
 ## Чем ранили: от выстрелов и от ударов вблизи защищают разные навыки.
 enum Source { OTHER, SHOT, MELEE }
+## Во сколько раз сильнее враги бьют по машине, чем по герою: брони у неё много.
+const VEHICLE_HURT: int = 2
 
 ## Наш выстрел попал во врага.
 signal hit_confirmed(is_kill: bool, is_head: bool)
@@ -637,7 +639,7 @@ func _hurt(amount: int, source: int, by: String = "") -> void:
 		return
 	if vehicle:
 		# Пока машина цела, весь урон достаётся ей.
-		vehicle.hurt(amount)
+		vehicle.hurt(amount * (VEHICLE_HURT if source != Source.OTHER else 1))
 		return
 	var defense: float = 0.0
 	if source == Source.SHOT:

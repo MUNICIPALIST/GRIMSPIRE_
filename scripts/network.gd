@@ -90,7 +90,7 @@ static func is_round() -> bool:
 
 ## От середины карты до края, в метрах.
 static func get_map_radius() -> float:
-	return 125.0 if is_dam else 180.0
+	return 125.0 if is_dam else 180.0 if is_bases else 250.0
 
 
 ## Сколько команд воюет.

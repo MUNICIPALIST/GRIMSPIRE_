@@ -997,6 +997,8 @@ const TEXTS: Dictionary[String, String] = {
 	"Бомбы": "Bombs",
 	# scenes/vehicles/jet_bomb.tres
 	"Авиабомба": "Air bomb",
+	"Целятся на опережение, стреляют очередями, звереют перед гибелью": "They lead their shots, fire bursts and go berserk before dying",
+	"Крепкие, меткие и быстрые. Элитных много": "Tough, accurate and fast. Many elites",
 	# техника 0.30.0
 	"E — выйти     ЛКМ — огонь     ПКМ — прицел     1–3 или колесо — оружие     Shift — форсаж     Пробел — занос": "E: get out     LMB: fire     RMB: sight     1–3 or wheel: weapon     Shift: boost     Space: drift",
 	"E — выйти     ЛКМ — огонь     ПКМ — прицел     1–3 или колесо — оружие     Shift — форсаж": "E: get out     LMB: fire     RMB: sight     1–3 or wheel: weapon     Shift: boost",

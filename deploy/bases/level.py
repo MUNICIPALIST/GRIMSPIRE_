@@ -80,7 +80,7 @@ def polar(r, degrees, y=0.0):
 
 
 def build(count):
-    source = open(P + 'defense_level.tscn', encoding='utf8').read().replace('\r\n', '\n')
+    source = open('deploy/bases/source_level.txt', encoding='utf8').read().replace('\r\n', '\n')
     i = source.index('[node ')
     head = source[:i]
     blocks = [b.strip('\n') for b in re.split(r'\n(?=\[(?:node|editable|connection))', source[i:])]
