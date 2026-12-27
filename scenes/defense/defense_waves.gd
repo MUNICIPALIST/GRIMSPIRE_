@@ -36,6 +36,9 @@ const SCENES: Dictionary[String, PackedScene] = {
 	"jammer": preload("res://scenes/enemies/jammer.tscn"),
 	"arachna": preload("res://scenes/enemies/arachna.tscn"),
 	"dread": preload("res://scenes/enemies/dread.tscn"),
+	"colossus": preload("res://scenes/enemies/colossus.tscn"),
+	"broodmother": preload("res://scenes/enemies/broodmother.tscn"),
+	"leviathan": preload("res://scenes/enemies/leviathan.tscn"),
 	"ravager": preload("res://scenes/enemies/ravager.tscn"),
 	"mender": preload("res://scenes/enemies/mender.tscn"),
 	"reaper": preload("res://scenes/enemies/reaper.tscn"),
@@ -73,12 +76,14 @@ const NAMES: Dictionary[String, String] = {
 	"robot": "Робот", "spider": "Паук", "drone": "Дрон", "strider": "Шагатель", "boss": "БОСС", "bomber": "Подрывник",
 	"sniper": "Снайпер", "charger": "Таран", "phantom": "Фантом", "oracle": "Оракул",
 	"squad": "Отряд", "trooper": "Солдат", "grenadier": "Гранатомётчик", "shielder": "Щитоносец", "heavy": "Пулемётчик",
-	"siege": "Осадная пушка", "jammer": "Глушилка", "arachna": "БОСС АРАХНА", "dread": "БОСС ДРЕДНОУТ",
+	"colossus": "КОЛОСС", "broodmother": "МАТКА", "leviathan": "ЛЕВИАФАН", "siege": "Осадная пушка", "jammer": "Глушилка", "arachna": "БОСС АРАХНА", "dread": "БОСС ДРЕДНОУТ",
 	"ravager": "Берсерк", "mender": "Ремонтник", "reaper": "Жнец",
 	"wartank": "Вражеский танк", "carrier": "Носитель", "gunship": "Боевой вертолёт", "wasp": "Оса", "kite": "Коршун", "manta": "Скат", "flak": "Зенитка", "raider": "Налётчик", "warjet": "Бомбардировщик",
 }
 ## Боссы всегда поодиночке и выходят первыми.
-const BOSSES: Array[String] = ["boss", "arachna", "dread"]
+const BOSSES: Array[String] = ["boss", "arachna", "dread", "colossus", "broodmother", "leviathan"]
+## Гиганты: в разы больше обычных боссов, выходят на поздних волнах.
+const GIANTS: Array[String] = ["colossus", "broodmother", "leviathan"]
 ## Отряд солдат: кто за кем вступает. Чем дальше волна, тем отряд больше.
 const SQUAD: Array[String] = ["trooper", "shielder", "trooper", "grenadier", "heavy", "trooper", "shielder"]
 ## Что подсказать, когда такой враг вышел впервые за бой.
@@ -126,14 +131,14 @@ const TIPS: Dictionary[String, String] = {
 	# Вторая половина боя: боссов больше с каждой волной, в конце — по боссу на портал.
 	"spider 16, robot 12, drone 10, strider 4, bomber 6, charger 3, phantom 3, sniper 3, oracle 2, siege 2, wartank 3, gunship 2, flak 2, ravager 2, reaper 2, mender 2, squad 2, wasp 10, kite 5, manta 2",
 	"arachna 2, spider 16, robot 10, drone 8, strider 4, bomber 6, charger 4, phantom 4, jammer 2, wartank 3, warjet 2, ravager 2, reaper 2, squad 2, carrier 1, wasp 10, kite 6, manta 2",
-	"drone 14, robot 14, strider 5, sniper 4, phantom 4, oracle 3, siege 3, jammer 2, wartank 4, gunship 3, warjet 2, flak 2, raider 5, ravager 3, mender 2, reaper 3, squad 3, wasp 10, kite 6, manta 2",
+	"leviathan 1, drone 14, robot 14, strider 5, sniper 4, phantom 4, oracle 3, siege 3, jammer 2, wartank 4, gunship 3, warjet 2, flak 2, raider 5, ravager 3, mender 2, reaper 3, squad 3, wasp 10, kite 6, manta 2",
 	"dread 2, boss 1, robot 12, spider 12, drone 10, strider 4, bomber 6, charger 4, sniper 3, wartank 3, gunship 2, flak 2, reaper 2, squad 2, carrier 1, wasp 12, kite 6, manta 3",
-	"spider 20, robot 14, drone 12, strider 6, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, jammer 3, siege 3, wartank 4, gunship 3, warjet 3, flak 3, ravager 3, mender 3, reaper 3, squad 3, wasp 12, kite 7, manta 3",
-	"boss 2, arachna 2, robot 14, drone 12, strider 5, bomber 6, phantom 4, sniper 4, siege 2, wartank 4, gunship 3, warjet 2, ravager 3, reaper 3, squad 3, carrier 2, wasp 12, kite 8, manta 3",
-	"drone 16, robot 16, spider 16, strider 6, charger 6, phantom 5, oracle 4, jammer 3, siege 4, wartank 5, gunship 4, warjet 3, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 3, wasp 14, kite 8, manta 3",
-	"dread 2, boss 2, arachna 2, robot 14, spider 14, drone 12, strider 6, bomber 8, sniper 4, phantom 4, wartank 4, gunship 3, flak 3, ravager 3, reaper 3, squad 3, carrier 2, wasp 14, kite 8, manta 4",
-	"spider 22, robot 18, drone 16, strider 8, bomber 10, charger 6, phantom 6, sniper 5, oracle 4, jammer 3, siege 4, wartank 6, gunship 4, warjet 4, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 4, wasp 16, kite 10, manta 4",
-	"boss 4, arachna 4, dread 4, strider 8, robot 16, spider 16, drone 14, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, siege 3, wartank 5, gunship 4, warjet 3, flak 3, ravager 4, mender 3, reaper 4, squad 4, carrier 3, wasp 16, kite 10, manta 5",
+	"colossus 1, spider 20, robot 14, drone 12, strider 6, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, jammer 3, siege 3, wartank 4, gunship 3, warjet 3, flak 3, ravager 3, mender 3, reaper 3, squad 3, wasp 12, kite 7, manta 3",
+	"broodmother 1, boss 2, arachna 2, robot 14, drone 12, strider 5, bomber 6, phantom 4, sniper 4, siege 2, wartank 4, gunship 3, warjet 2, ravager 3, reaper 3, squad 3, carrier 2, wasp 12, kite 8, manta 3",
+	"leviathan 1, colossus 1, drone 16, robot 16, spider 16, strider 6, charger 6, phantom 5, oracle 4, jammer 3, siege 4, wartank 5, gunship 4, warjet 3, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 3, wasp 14, kite 8, manta 3",
+	"broodmother 1, colossus 1, dread 2, boss 2, arachna 2, robot 14, spider 14, drone 12, strider 6, bomber 8, sniper 4, phantom 4, wartank 4, gunship 3, flak 3, ravager 3, reaper 3, squad 3, carrier 2, wasp 14, kite 8, manta 4",
+	"colossus 1, leviathan 1, broodmother 1, spider 22, robot 18, drone 16, strider 8, bomber 10, charger 6, phantom 6, sniper 5, oracle 4, jammer 3, siege 4, wartank 6, gunship 4, warjet 4, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 4, wasp 16, kite 10, manta 4",
+	"colossus 2, leviathan 2, broodmother 2, boss 4, arachna 4, dread 4, strider 8, robot 16, spider 16, drone 14, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, siege 3, wartank 5, gunship 4, warjet 3, flak 3, ravager 4, mender 3, reaper 4, squad 4, carrier 3, wasp 16, kite 10, manta 5",
 ]
 ## Сколько врагов может быть на карте сразу. Остальные ждут в порталах:
 ## без этого на поздних волнах сервер не успевал считать бой.
@@ -603,6 +608,11 @@ func _start_next_wave() -> void:
 		if group[0][0] in BOSSES:
 			gate = gates[boss_gate % gates.size()]
 			boss_gate += 1
+		# Гиганты выходят только из больших дальних ворот.
+		if group[0][0] in GIANTS:
+			var far: Array = gates.filter(func(each: Marker3D) -> bool: return (each.global_position * Vector3(1, 0, 1)).length() > EnemyPortal.GRAND_RANGE)
+			if not far.is_empty():
+				gate = far[boss_gate % far.size()]
 		_timer.tween_callback(_waiting.append.bind([group, gate.global_position]))
 		_timer.tween_interval(spawn_interval)
 

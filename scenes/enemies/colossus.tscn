@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/enemies/boss.tscn" id="1"]
+
+[node name="Colossus" instance=ExtResource("1")]
+giant = 2.4
+giant_name = "КОЛОСС"
+walk_speed = 1.7
+damage = 6
+barrage = 10
+barrage_range = 70.0
+attack_range = 30.0
+sight_range = 45.0
+bounty = 900
+bolt_spacing = 3.6
+
+[node name="Health" parent="." index="1"]
+maximum = 1200

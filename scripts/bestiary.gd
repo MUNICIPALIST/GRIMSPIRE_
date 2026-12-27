@@ -190,11 +190,29 @@ const LIST: Dictionary[String, Dictionary] = {
 		"weak": "Два двигателя на крыльях, затем кабина.",
 		"tip": "Ракетница, «Молот» и лазерные башни. От бомб спасает купол.",
 		"clips": [["Полёт", "Idle"], ["Залп", "Attack"], ["Манёвр", "Look"], ["Падение", "TurnOff"]]},
+	"colossus": {"title": "Колосс", "group": 5,
+		"about": "Титан в два с половиной раза больше обычного. Выходит из больших дальних ворот на поздних волнах.",
+		"attack": "Залп с неба на 70 метров и четыре пушки. Бьёт вдвое сильнее Титана.",
+		"weak": "Генераторы на плечах, затем голова. Здоровья вчетверо больше.",
+		"tip": "Встречай его далеко от базы: техника, ядерный заряд, удар с орбиты.",
+		"clips": [["Покой", "Idle"], ["Ход", "Walk"], ["Атака", "Attack"]]},
+	"broodmother": {"title": "Матка", "group": 5,
+		"about": "Арахна-гигант. Идёт от дальних ворот и по дороге плодит выводок.",
+		"attack": "Прыжок с ударом о землю, волна и пауки.",
+		"weak": "Коконы на брюхе: теперь они большие, попасть легче.",
+		"tip": "Бей коконы издалека. Взрывное оружие косит её выводок.",
+		"clips": [["Покой", "Idle"], ["Ход", "Walk"], ["Атака", "Attack"]]},
+	"leviathan": {"title": "Левиафан", "group": 5,
+		"about": "Дредноут-гигант. Летит выше обычного и закрывает полнеба.",
+		"attack": "Бомбы, луч с брюха и десант.",
+		"weak": "Двигатели на крыльях, затем кабина.",
+		"tip": "Лазерные и ракетные башни, штурмовик. Под ним не стой.",
+		"clips": [["Полёт", "Idle"], ["Залп", "Attack"]]},
 }
 ## Опаснее — ближе к пяти. Показывается точками.
 const DANGER: Dictionary[String, int] = {
 	"robot": 1, "spider": 1, "bomber": 2, "drone": 1, "strider": 3, "trooper": 2, "grenadier": 2, "shielder": 2, "heavy": 3,
-	"sniper": 3, "charger": 3, "phantom": 3, "oracle": 3, "siege": 3, "jammer": 2, "ravager": 4, "reaper": 4, "mender": 3, "raider": 2, "wartank": 4, "carrier": 5, "flak": 3, "gunship": 4, "wasp": 2, "kite": 3, "manta": 4, "warjet": 4, "boss": 5, "arachna": 5, "dread": 5,
+	"sniper": 3, "charger": 3, "phantom": 3, "oracle": 3, "siege": 3, "jammer": 2, "ravager": 4, "reaper": 4, "mender": 3, "raider": 2, "wartank": 4, "carrier": 5, "flak": 3, "gunship": 4, "wasp": 2, "kite": 3, "manta": 4, "warjet": 4, "boss": 5, "arachna": 5, "dread": 5, "colossus": 5, "broodmother": 5, "leviathan": 5,
 }
 
 

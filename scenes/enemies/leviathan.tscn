@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/enemies/dread.tscn" id="1"]
+
+[node name="Leviathan" instance=ExtResource("1")]
+giant = 2.2
+giant_name = "ЛЕВИАФАН"
+damage = 5
+bounty = 800
+
+[node name="Health" parent="." index="1"]
+maximum = 900

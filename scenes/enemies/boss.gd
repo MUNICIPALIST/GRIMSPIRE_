@@ -45,6 +45,10 @@ var _intro_time: float = INTRO_TIME
 ## Как босс приходит на поле: падает с орбиты, роется из-под земли или спускается из туч.
 enum Arrival { DROP, BURROW, DESCEND }
 var arrival: Arrival = Arrival.DROP
+## Во сколько раз больше обычного. Гиганты выходят на поздних волнах.
+@export var giant: float = 1.0
+## Имя гиганта на экране. Пусто — прежнее имя босса.
+@export var giant_name: String = ""
 var _base_scale := Vector3.ONE
 var _has_shown_intro: bool = false
 var _phase: int = 1
@@ -60,6 +64,24 @@ func _ready() -> void:
 	for i in parts.size():
 		_add_part(i)
 	super()
+	if giant != 1.0:
+		_grow()
+
+
+## Гигант — тот же босс, но в разы больше: вид, зоны попаданий и дуло растут вместе.
+## Ходовое тело остаётся прежним, иначе он застрянет в проходах.
+func _grow() -> void:
+	_visual.scale *= giant
+	head_point *= giant
+	head_radius *= giant
+	aim_height *= giant
+	limb_height *= giant
+	body_half_width *= giant
+	blast_size *= sqrt(giant)
+	if is_flying:
+		hover_height *= 1.0 + (giant - 1.0) * 0.5
+	if giant_name != "":
+		boss_name = giant_name
 	health.changed.connect(_check_phase.unbind(2))
 
 
@@ -176,7 +198,7 @@ func _launch_laser(point: Vector3, side: float, power: int) -> void:
 
 func get_part(point: Vector3) -> int:
 	for i in parts.size():
-		if not broken >> i & 1 and point.distance_to(_visual.global_transform * parts[i]) < part_radius + 0.25:
+		if not broken >> i & 1 and point.distance_to(_visual.global_transform * parts[i]) < part_radius * giant + 0.25:
 			return Part.BOSS_PARTS + i
 	return super(point)
 

@@ -43,8 +43,8 @@ func _ready() -> void:
 	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var way: Vector3 = (_hero.global_position - _boss.global_position) * Vector3(1, 0, 1)
 	way = way.normalized() if way.length() > 1.0 else Vector3.BACK
-	_from = _find_free(way.rotated(Vector3.UP, 0.5) * 21.0 + Vector3.UP * 9.0)
-	_to = _find_free(way.rotated(Vector3.UP, -0.1) * 13.0 + Vector3.UP * 7.5)
+	_from = _find_free((way.rotated(Vector3.UP, 0.5) * 21.0 + Vector3.UP * 9.0) * _boss.giant)
+	_to = _find_free((way.rotated(Vector3.UP, -0.1) * 13.0 + Vector3.UP * 7.5) * _boss.giant)
 	_hero.set_controlled(false)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_camera.global_position = _from
@@ -100,7 +100,7 @@ func _process(delta: float) -> void:
 		return
 	_camera.global_position = _from.lerp(_to, smoothstep(0.0, 1.0, _time / TIME))
 	# Пока титан падает, смотрим в небо.
-	var eye: Vector3 = _boss.global_position + Vector3.UP * minf(4.0 + _boss._visual.position.y, 16.0)
+	var eye: Vector3 = _boss.global_position + Vector3.UP * minf(4.0 * _boss.giant + _boss._visual.position.y, 16.0 * _boss.giant)
 	var shake := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.25 * clampf(1.0 - absf(_time - 2.0), 0.0, 1.0)
 	_camera.look_at(eye + shake)
 
