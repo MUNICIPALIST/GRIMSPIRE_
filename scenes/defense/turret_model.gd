@@ -75,8 +75,10 @@ func setup(kind: Turret.Kind) -> void:
 	_recoil_start = _recoil.position.z
 	for i in 5:
 		var coil := model.find_child("Coil%d" % (i + 1)) as MeshInstance3D
-		if coil:
-			_coils.append(_own_glow(coil))
+		# На сервере материалов нет: там катушкам светиться нечем.
+		var glow: StandardMaterial3D = _own_glow(coil) if coil else null
+		if glow:
+			_coils.append(glow)
 	if kind == Turret.Kind.LASER and Network.mode != Network.Mode.SERVER:
 		_beam = MeshInstance3D.new()
 		var ray := CylinderMesh.new()

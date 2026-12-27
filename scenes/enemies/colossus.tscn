@@ -11,7 +11,7 @@ barrage = 10
 barrage_range = 70.0
 attack_range = 30.0
 sight_range = 45.0
-bounty = 900
+bounty = 3200
 bolt_spacing = 3.6
 
 [node name="Health" parent="." index="1"]

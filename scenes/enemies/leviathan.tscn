@@ -6,7 +6,7 @@
 giant = 2.2
 giant_name = "ЛЕВИАФАН"
 damage = 5
-bounty = 800
+bounty = 2900
 
 [node name="Health" parent="." index="1"]
 maximum = 900

@@ -60,7 +60,7 @@ const MAX_TOWERS: int = 40
 const SUPPLY_REWARD: int = 360
 ## Задание в здании: через сколько секунд волны и сколько за него дают.
 const MISSION_DELAY: float = 7.0
-const MISSION_REWARD: int = 110
+const MISSION_REWARD: int = 500
 ## Насколько сильнее и на сколько секунд помогают электростанция и склад.
 const POWER_FACTOR: float = 1.5
 const HELP_TIME: float = 60.0
@@ -837,7 +837,7 @@ func _send_mission(number: int) -> void:
 		var place: Vector3 = _find_field_place(Mission.FIELD_RANGES[kind])
 		if place.is_finite():
 			_missions_sent += 1
-			_start_mission.rpc(_missions_sent, site, place, MISSION_REWARD + 20 * number)
+			_start_mission.rpc(_missions_sent, site, place, MISSION_REWARD + 90 * number)
 		return
 	var house: Building = get_node_or_null("../Buildings/" + site)
 	if house == null:
@@ -852,7 +852,7 @@ func _send_mission(number: int) -> void:
 		if not point.is_finite():
 			return
 	_missions_sent += 1
-	_start_mission.rpc(_missions_sent, site, point, MISSION_REWARD + 20 * number)
+	_start_mission.rpc(_missions_sent, site, point, MISSION_REWARD + 90 * number)
 
 
 ## Свободное место под открытым небом: от базы не ближе range.x и не дальше range.y.
