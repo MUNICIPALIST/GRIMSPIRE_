@@ -55,6 +55,8 @@ var levels: Dictionary[String, int] = {"speed": 0, "armor": 0, "regen": 0, "jetp
 ## Номера купленного оружия по порядку. Нулевое есть сразу.
 var _owned: Array[int] = [0]
 var _index: int = 0
+## Какую гранату бросает G: номер из MortarShell.Kind.
+var grenade_kind: int = 0
 var _grenade_time: float = 0.0
 var _nukes: int = 0
 var _nuke_time: float = 0.0
@@ -139,7 +141,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("slot_%d" % (i + 1)):
 			select(_owned.find(i))
 	if event.is_action_pressed("grenade"):
-		_throw_grenade()
+		# Alt+G меняет вид гранаты, просто G бросает.
+		if event is InputEventKey and event.alt_pressed:
+			grenade_kind = (grenade_kind + 1) % MortarShell.KIND_NAMES.size()
+			%BuySound.play()
+			_update_bar()
+		else:
+			_throw_grenade()
 	elif event.is_action_pressed("nuke") and _nukes > 0:
 		if _nuke_time > 0.0:
 			%DenySound.play()
@@ -239,10 +247,10 @@ func _throw_grenade() -> void:
 	if _grenade_time > 0.0:
 		return
 	_grenade_time = HeroSkills.BASE_GRENADE_COOLDOWN - HeroSkills.get_bonus(_hero.skills, "grenade_cooldown")
-	_throw(GRENADE_RANGE)
+	_throw(GRENADE_RANGE, false, grenade_kind)
 
 
-func _throw(reach: float, is_nuke: bool = false) -> void:
+func _throw(reach: float, is_nuke: bool = false, kind: int = 0) -> void:
 	var from: Vector3 = _hero.get_aim_point() + Vector3.UP * 0.4
 	var target: Vector3 = _hero.get_look_point()
 	if from.distance_to(target) > reach:
@@ -252,7 +260,7 @@ func _throw(reach: float, is_nuke: bool = false) -> void:
 	var ground: Dictionary = _hero.get_world_3d().direct_space_state.intersect_ray(query)
 	if ground:
 		target = ground.position
-	_hero.throw_grenade(from, target, is_nuke)
+	_hero.throw_grenade(from, target, is_nuke, kind)
 	$ThrowSound.play()
 
 
@@ -280,13 +288,14 @@ func get_save() -> Dictionary:
 	var parts: Dictionary = {}
 	for weapon: int in _owned:
 		parts[weapon] = _hero.get_fitting(weapon)
-	return {"owned": _owned, "index": _index, "levels": levels, "nukes": _nukes, "parts": parts}
+	return {"owned": _owned, "index": _index, "levels": levels, "nukes": _nukes, "parts": parts, "grenade": grenade_kind}
 
 
 func load_save(state: Dictionary) -> void:
 	_owned.assign(state.owned)
 	_index = clampi(state.index, 0, _owned.size() - 1)
 	_nukes = state.nukes
+	grenade_kind = clampi(int(state.get("grenade", 0)), 0, MortarShell.KIND_NAMES.size() - 1)
 	for item: String in levels:
 		levels[item] = state.levels.get(item, 0)
 	for weapon: int in state.parts:
@@ -627,7 +636,9 @@ func _update_bar() -> void:
 	for i in _owned:
 		var text: String = "%d %s" % [(i + 1) % 10, HeroGear.WEAPONS[i].title] if _owned.size() < 5 or i == _owned[_index] else str((i + 1) % 10)
 		parts.append("[b][color=#ffffff]%s[/color][/b]" % text if i == _owned[_index] else "[color=#9a9a9e]%s[/color]" % text)
-	var grenade: String = "[color=#ffffff]G Граната[/color]" if _grenade_time <= 0.0 else "[color=#77777b]G Граната %d[/color]" % ceili(_grenade_time)
+	var kind_name: String = MortarShell.KIND_NAMES[grenade_kind]
+	var grenade: String = "[color=#ffffff]G Граната: %s[/color]" % kind_name if _grenade_time <= 0.0 else "[color=#77777b]G Граната: %s %d[/color]" % [kind_name, ceili(_grenade_time)]
+	grenade += "  [color=#77777b]Alt+G — вид[/color]"
 	if _nukes > 0:
 		grenade += "     [color=#ffffff]N Ядерный заряд: %d[/color]" % _nukes if _nuke_time <= 0.0 else "     [color=#77777b]N Ядерный заряд %d[/color]" % ceili(_nuke_time)
 	var is_ready: bool = _hero.abilities.cooldown <= 0.0
@@ -649,7 +660,7 @@ func _show_short_bar() -> void:
 	var ability: String = _hero.abilities.get_status()
 	var points: int = waves.get_free_points(_hero)
 	var lines: PackedStringArray = ["[color=%s]%s[/color]" % [READY if _hero.abilities.cooldown <= 0.0 else WAITS, ability]]
-	lines.append("[color=%s]Граната%s[/color]" % ([READY, ""] if _grenade_time <= 0.0 else [WAITS, " %d" % ceili(_grenade_time)]))
+	lines.append("[color=%s]Граната: %s%s[/color]" % ([READY, MortarShell.KIND_NAMES[grenade_kind], ""] if _grenade_time <= 0.0 else [WAITS, MortarShell.KIND_NAMES[grenade_kind], " %d" % ceili(_grenade_time)]))
 	if _nukes > 0:
 		lines.append("[color=#ffffff]N Ядерный заряд: %d[/color]" % _nukes)
 	if points > 0:

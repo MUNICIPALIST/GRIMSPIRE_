@@ -50,7 +50,7 @@ const BASE_CRIT_POWER: float = 2.0
 const BASE_COOLDOWN: float = 30.0
 ## Столько кредитов должна заработать команда, чтобы каждый получил очко.
 const POINT_PRICE: int = 90
-const BASE_GRENADE_COOLDOWN: float = 8.0
+const BASE_GRENADE_COOLDOWN: float = 6.0
 ## Столько секунд герой ждёт возвращения без прокачки.
 const BASE_REVIVE: float = 12.0
 

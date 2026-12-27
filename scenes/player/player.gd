@@ -88,7 +88,9 @@ const BASE_HEALTH: int = 10
 ## Саморемонт: сколько секунд без урона ждать и как часто лечить.
 const REGEN_DELAY: float = 5.0
 const REGEN_INTERVAL: float = 1.0
-const GRENADE_DAMAGE: int = 10
+const GRENADE_DAMAGE: int = 28
+## Круг взрыва гранаты до навыков.
+const GRENADE_RADIUS: float = 5.0
 ## Урон гранаты стенам и вещам.
 const GRENADE_RUIN: int = 60
 ## Какую долю урона снимает бруствер площадки на башне.
@@ -1123,31 +1125,42 @@ func _regenerate(delta: float) -> void:
 
 
 ## Бросает гранату. Урон считает тот, кто бросил, остальные видят полёт.
-func throw_grenade(from: Vector3, to: Vector3, is_nuke: bool = false) -> void:
-	_launch_grenade(from, to, true, is_nuke)
+func throw_grenade(from: Vector3, to: Vector3, is_nuke: bool = false, kind: int = 0) -> void:
+	_launch_grenade(from, to, true, is_nuke, kind)
 	if Network.is_online():
-		_show_grenade.rpc(from, to, is_nuke)
+		_show_grenade.rpc(from, to, is_nuke, kind)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _show_grenade(from: Vector3, to: Vector3, is_nuke: bool) -> void:
+func _show_grenade(from: Vector3, to: Vector3, is_nuke: bool, kind: int) -> void:
 	if multiplayer.get_remote_sender_id() == peer_id and Network.mode != Network.Mode.SERVER:
-		_launch_grenade(from, to, false, is_nuke)
+		_launch_grenade(from, to, false, is_nuke, kind)
 
 
-func _launch_grenade(from: Vector3, to: Vector3, is_real: bool, is_nuke: bool) -> void:
+func _launch_grenade(from: Vector3, to: Vector3, is_real: bool, is_nuke: bool, kind: int) -> void:
 	var grenade: MortarShell = MortarShell.create()
 	grenade.is_real = is_real
 	# Радиус у всех одинаковый на вид, а ранит тот, кто бросил.
 	var bonus: float = 1.0 + HeroSkills.get_bonus(skills, "grenade_power")
-	grenade.radius = MortarShell.RADIUS * sqrt(bonus)
+	grenade.radius = GRENADE_RADIUS * sqrt(bonus)
 	grenade.team = team
 	grenade.has_push = true
-	grenade.flight_time = 0.75
-	grenade.arc_height = 2.2
+	# Бросок резкий: чем ближе цель, тем быстрее долетает.
+	var reach: float = from.distance_to(to)
+	grenade.flight_time = 0.16 + reach / 70.0
+	grenade.arc_height = 0.8 + reach * 0.05
 	grenade.scale = Vector3.ONE * 0.7
 	grenade.ruin_damage = roundi(GRENADE_RUIN * bonus)
+	grenade.kind = clampi(kind, 0, MortarShell.Kind.size() - 1) as MortarShell.Kind
+	var damage: float = GRENADE_DAMAGE * bonus
+	if grenade.kind in [MortarShell.Kind.CRYO, MortarShell.Kind.FIRE]:
+		# Эти берут не взрывом, а морозом и пламенем, и накрывают шире.
+		damage *= MortarShell.SOFT_SHARE
+		grenade.radius *= 1.25
+	elif grenade.kind == MortarShell.Kind.CLUSTER:
+		damage *= 0.6
 	if is_nuke:
+		grenade.kind = MortarShell.Kind.FRAG
 		grenade.is_nuke = true
 		grenade.radius = NUKE_RADIUS
 		grenade.ruin_damage = NUKE_RUIN
@@ -1156,7 +1169,7 @@ func _launch_grenade(from: Vector3, to: Vector3, is_real: bool, is_nuke: bool) -
 		grenade.scale = Vector3.ONE * 1.7
 		DangerZone.show_at(get_parent(), to, NUKE_RADIUS, 1.7)
 	get_parent().add_child(grenade)
-	grenade.launch(from, to, NUKE_DAMAGE if is_nuke else roundi(GRENADE_DAMAGE * bonus))
+	grenade.launch(from, to, NUKE_DAMAGE if is_nuke else maxi(roundi(damage), 1))
 
 
 func get_weapon() -> WeaponData:

@@ -607,6 +607,21 @@ func chill(factor: float, time: float) -> void:
 	_flash_material.albedo_color = Color(0.45, 0.8, 1.0, 0.45)
 
 
+## Крио-граната героя. Замедление считает сервер, игрок его только просит.
+func chill_by_hero(factor: float, time: float) -> void:
+	if not Network.is_host():
+		_request_chill.rpc_id(1, factor, time)
+		return
+	# Великанов мороз берёт вдвое слабее.
+	chill(factor if is_head_deadly else lerpf(factor, 1.0, 0.5), time)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_chill(factor: float, time: float) -> void:
+	if Network.is_host() and HitGuard.find_shooter(self, team):
+		chill_by_hero(clampf(factor, 0.25, 1.0), clampf(time, 0.0, 6.0))
+
+
 ## Чёрная дыра тянет к себе. Зовут каждый кадр, пока тянет.
 func pull(point: Vector3) -> void:
 	_pull_point = point
