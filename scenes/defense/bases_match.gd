@@ -86,6 +86,7 @@ var winner: int = -1
 
 var _money: Array[float] = []
 var _drain_time: float = 0.0
+var _warned: int = 0
 ## Кто ещё не вышел из ворот: по очереди на команду, в каждой [кто, путь].
 var _queues: Array[Array] = []
 var _queue_time: float = 0.0
@@ -146,6 +147,7 @@ func _physics_process(delta: float) -> void:
 	super(delta)
 	if Network.mode != Network.Mode.SERVER:
 		_show_own_numbers()
+		_warn_about_time()
 	if not Network.is_host() or not _is_running or outcome != Outcome.NONE:
 		return
 	for team in _money.size():
@@ -367,6 +369,18 @@ func _lose_core(team: int) -> void:
 		if robot.team != team and robot.goal == get_core(team):
 			robot.goal = get_core(get_foe(robot.team, 0))
 			robot.route = [] as Array[Vector3]
+
+
+## Предупреждает, что время боя выходит: дальше базы рушатся сами.
+func _warn_about_time() -> void:
+	if outcome != Outcome.NONE or fight_time < 1.0:
+		_warned = 0
+		return
+	var left: float = time_limit - fight_time
+	var stage: int = 2 if left <= 0.0 else 1 if left <= 60.0 else 0
+	if stage > _warned:
+		_warned = stage
+		get_tree().call_group("player_ui", "show_big", "ВРЕМЯ ВЫШЛО: БАЗЫ РУШАТСЯ" if stage == 2 else "ЧЕРЕЗ МИНУТУ БАЗЫ НАЧНУТ РУШИТЬСЯ")
 
 
 ## У всех: сообщение о разрушенной базе.
