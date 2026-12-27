@@ -2,7 +2,7 @@
 export type Lang = 'en' | 'ru';
 
 /** Версия и размер на случай, если latest.json не ответит. Свежие числа страница берёт сама. */
-export const RELEASE = { version: '0.29.0', size: 680 };
+export const RELEASE = { version: '0.30.0', size: 690 };
 export const DOWNLOAD = '/GrimSpire.zip';
 export const REPO = 'https://github.com/MUNICIPALIST/AIzen';
 
@@ -78,6 +78,7 @@ const en = {
     get: 'Download {v}',
     older: 'Earlier versions',
     list: [
+      ['0.30.0', '27 Dec 2026', 'Heavy armour', ['Vehicles the proper way: pick a weapon with 1–3, fire with the left button, zoom with the right; guided missiles lock on to a target', 'A self-propelled howitzer: shells across the whole map, with a top view of the target', 'Vehicles smoke, burn and lose speed; a wreck stays on the field, a tank loses its turret, aircraft fall from the sky', 'The defence map is nearly twice as large', 'Stronger enemies: they lead their shots, hit harder every wave and go berserk when wounded', 'A voice names the game on the opening screen']],
       ['0.29.0', '27 Dec 2026', 'Disasters', ['Natural disasters in defence: a tornado, a meteor shower and a lightning storm hit you, the enemies and the base alike', 'A new, far larger Two Bases map with a spire in the centre, and a bigger Four Bases', 'The Arena rebuilt: ten waves of different enemies, a new weapon every wave, cover, barrels and jump pads', 'A tower falls when the ground under it is destroyed']],
       ['0.28.0', '27 Dec 2026', 'The Dam', ['A new map: a canyon under a dam, with gorges, bridges and rock ledges for towers', 'The floodgate: open it from the crest and a wave sweeps the enemies off the canyon floor', 'All 16 enemy models rebuilt in dark worn metal', 'Fighters reworked in more detail, with the game mark on their shoulders', 'Real ground for every world, new rock', 'A new slide, and flags over the base', 'Landmarks on the round map: a crashed cruiser, a spire and a giant', 'New weapon and explosion sounds', 'The base shield now covers the whole base']],
       ['0.27.0', '26 Dec 2026', 'New look', ['New logo, icon and an opening film shot in the game', 'Menus and the battle screen redrawn in strict black and white', 'The loading screen stays until the world is fully built', 'Explosion smoke no longer blocks the view', 'Sound and music volume change in 1% steps', 'Updates arrive over a secure connection']],
@@ -185,6 +186,7 @@ const ru: typeof en = {
     get: 'Скачать {v}',
     older: 'Прошлые версии',
     list: [
+      ['0.30.0', '27 декабря 2026', 'Тяжёлая техника', ['Техника по-настоящему: оружие выбирается клавишами 1–3, левая кнопка стреляет, правая приближает; ракеты с наведением захватывают цель', 'Самоходная гаубица: бьёт через всю карту, цель видно сверху', 'Машины дымят, горят и теряют ход; остов остаётся на поле, у танка срывает башню, подбитые в небе падают', 'Карта обороны почти вдвое больше', 'Враги сильнее: стреляют на опережение, с каждой волной бьют больнее, раненые звереют', 'Голос называет игру на заставке']],
       ['0.29.0', '27 декабря 2026', 'Стихия', ['Стихийные бедствия в обороне: смерч, метеоритный дождь и грозовой шторм бьют по тебе, врагам и базе', 'Новая, намного большая карта «Двух баз» со шпилем в центре и увеличенные «Четыре базы»', 'Арена переделана: десять волн разных врагов, новое оружие за каждую волну, укрытия, бочки и прыжковые площадки', 'Башня падает, когда опора под ней разрушена']],
       ['0.28.0', '27 декабря 2026', 'Плотина', ['Новая карта: каньон под плотиной, с ущельями, мостами и уступами для башен', 'Шлюз: открой его с гребня, и волна смоет врагов со дна каньона', 'Все 16 моделей врагов сделаны заново из тёмного потёртого металла', 'Бойцы проработаны подробнее, на плече — знак игры', 'Настоящая земля у каждого мира, новые скалы', 'Новый подкат и флаги над базой', 'Ориентиры на круглой карте: разбитый крейсер, вышка и гигант', 'Новые звуки оружия и взрывов', 'Щит базы закрывает её целиком']],
       ['0.27.0', '26 декабря 2026', 'Новый облик', ['Новый логотип, иконка и заставка, снятая в самой игре', 'Меню и экран боя в строгом чёрно-белом стиле', 'Экран загрузки держится, пока мир не собран целиком', 'Дым после взрывов больше не закрывает обзор', 'Громкость звука и музыки меняется с шагом 1%', 'Обновления приходят по защищённому соединению']],

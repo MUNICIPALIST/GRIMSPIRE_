@@ -87,7 +87,7 @@ def build(count):
     half = 180.0 / count
     turns = [k * 2 * math.pi / count for k in range(count)]
     # Что расчищаем в секторе: расстояние, угол, радиус. Угол — от оси базы.
-    rooms = [(BASE, 0, 17.0), (0, 0, 21.0), (BASE - 4, 13, 7.0), (BASE + 9, -14, 8.0), (BASE + 12, 15, 9.0), (BASE - 6, -9, 5.0), (BASE - 15, 5.5, 4.5), (37, -14, 5.0), (40, 0, 5.0), (17, 30, 4.0)]
+    rooms = [(BASE, 0, 17.0), (0, 0, 21.0), (BASE - 4, 13, 7.0), (BASE + 9, -14, 8.0), (BASE + 12, 15, 9.0), (BASE - 6, -9, 5.0), (BASE - 15, 5.5, 4.5), (37, -14, 5.0), (40, 0, 5.0), (17, 30, 4.0), (138.2, -14.2, 8.0)]
     if count == 2:
         rooms += [(POST, 90, 9.0), (POST, -90, 9.0), (120, 90, 30.0), (120, -90, 30.0)]
     else:
@@ -155,7 +155,7 @@ def build(count):
         n, p = name_of(b)
         if n is None or (p and p.split('/')[0] in CONTAINERS):
             continue
-        if (p in ('WaveManager', 'Session', 'Pads') and n != 'WaveSync') or n in ('BoonMenu', 'Player') or re.match(r'(Helicopter|Jet|Tank|Hoverbike|Rover)\d', n):
+        if (p in ('WaveManager', 'Session', 'Pads') and n != 'WaveSync') or n in ('BoonMenu', 'Player') or re.match(r'(Helicopter|Jet|Tank|Hoverbike|Rover|Artillery)\d', n):
             continue
         if n == 'WaveManager':
             paths = '"red_core", ' + ('"more_cores", ' if count == 4 else '') + '"posts", "core", "towers", "enemies"'
@@ -177,7 +177,7 @@ def build(count):
             # Техника у каждой базы. Нос смотрит к середине карты.
             for t in range(count):
                 face = f((turns[t] + math.pi) % (2 * math.pi))
-                for kind, scene, x, z in (('Rover', 'rover', 13, BASE - 4), ('Hoverbike', 'v_hoverbike', -11, BASE - 6), ('Tank', 'v_tank', -26, BASE + 9), ('Helicopter', 'v_helicopter', 28, BASE + 12)):
+                for kind, scene, x, z in (('Rover', 'rover', 13, BASE - 4), ('Hoverbike', 'v_hoverbike', -11, BASE - 6), ('Tank', 'v_tank', -26, BASE + 9), ('Helicopter', 'v_helicopter', 28, BASE + 12), ('Artillery', 'v_artillery', -34, BASE + 26)):
                     result.append('[node name="%s%d" parent="." instance=ExtResource("%s")]\n%s\nrotation = Vector3(0, %s, 0)' % (kind, t + 1, scene, at(x, z, turns[t], 0.0 if kind in ('Rover', 'Hoverbike') else 0.06), face))
             if count == 4:
                 for k, where in enumerate((225, 315)):
@@ -189,7 +189,7 @@ def build(count):
         if n == 'Field':
             for t in range(count):
                 face = f((turns[t] + math.pi) % (2 * math.pi))
-                for kind, x, z in (('Tank', -26, BASE + 9), ('Helicopter', 28, BASE + 12)):
+                for kind, x, z in (('Tank', -26, BASE + 9), ('Helicopter', 28, BASE + 12), ('Artillery', -34, BASE + 26)):
                     result.append('[node name="%s%dPad" parent="Field" instance=ExtResource("f_pad")]\n%s\nrotation = Vector3(0, %s, 0)' % (kind, t + 1, at(x, z, turns[t]), face))
             result.append('[node name="Spire" parent="Field" groups=["navigation_source"] instance=ExtResource("f_spire")]')
             wreck, giant = (90, -90) if count == 2 else (45, 135)
@@ -227,7 +227,7 @@ def build(count):
     head = head.replace('snow_ground_center.tres', ground)
     head = re.sub(r'\[ext_resource[^\n]*id="waves"\]', '[ext_resource type="Script" path="res://scenes/defense/bases_match.gd" id="waves"]', head)
     head = re.sub(r'\[ext_resource[^\n]*id="sync"\]', '[ext_resource type="SceneReplicationConfig" path="res://scenes/net/net_bases.tres" id="sync"]', head)
-    extra = '[ext_resource type="PackedScene" path="res://scenes/defense/outpost.tscn" id="outpost"]\n[ext_resource type="PackedScene" path="res://scenes/defense/army_panel.tscn" id="army"]\n'
+    extra = '[ext_resource type="PackedScene" path="res://scenes/vehicles/artillery.tscn" id="v_artillery"]\n[ext_resource type="PackedScene" path="res://scenes/defense/outpost.tscn" id="outpost"]\n[ext_resource type="PackedScene" path="res://scenes/defense/army_panel.tscn" id="army"]\n'
     head = head.replace('[ext_resource', extra + '[ext_resource', 1)
     for line in re.findall(r'\[ext_resource[^\n]*\n', head):
         if 'ExtResource("%s")' % re.search(r' id="([^"]*)"', line)[1] not in body + head:
@@ -235,7 +235,7 @@ def build(count):
     head = re.sub(r'^\[gd_scene[^\]]*\]', '[gd_scene format=3]', head)
     target = 'four_bases_level.tscn' if count == 4 else 'two_bases_level.tscn'
     open(P + target, 'w', encoding='utf8', newline='\n').write(head + body)
-    material = open(P + 'snow_ground_center.tres', encoding='utf8').read()
+    material = open('deploy/bases/source_ground.txt', encoding='utf8').read()
     material = material.replace('lanes_center.png', 'lanes_%s.png' % ('four' if count == 4 else 'bases'))
     material = re.sub(r'ring = [\d.]+', 'ring = 0.0', material)
     material = re.sub(r' uid="[^"]*"', '', material)

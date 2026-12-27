@@ -999,6 +999,13 @@ const TEXTS: Dictionary[String, String] = {
 	"Авиабомба": "Air bomb",
 	"Целятся на опережение, стреляют очередями, звереют перед гибелью": "They lead their shots, fire bursts and go berserk before dying",
 	"Крепкие, меткие и быстрые. Элитных много": "Tough, accurate and fast. Many elites",
+	"Гаубица": "Howitzer",
+	"Фугас": "Shell",
+	"Фугасный снаряд": "High-explosive shell",
+	"Снаряд залпа": "Barrage shell",
+	"%d м   %.1f с": "%d m   %.1f s",
+	"МАШИНА ГОРИТ": "VEHICLE ON FIRE",
+	"E — выйти     ЛКМ — огонь     ПКМ — вид сверху на цель     Мышь — направление и дальность     1–2 — оружие": "E: get out     LMB: fire     RMB: top view of the target     Mouse: bearing and range     1–2: weapon",
 	# техника 0.30.0
 	"E — выйти     ЛКМ — огонь     ПКМ — прицел     1–3 или колесо — оружие     Shift — форсаж     Пробел — занос": "E: get out     LMB: fire     RMB: sight     1–3 or wheel: weapon     Shift: boost     Space: drift",
 	"E — выйти     ЛКМ — огонь     ПКМ — прицел     1–3 или колесо — оружие     Shift — форсаж": "E: get out     LMB: fire     RMB: sight     1–3 or wheel: weapon     Shift: boost",

@@ -89,7 +89,7 @@ func drive(hero: Player, delta: float) -> void:
 	yaw += clampf(off * 4.0, -turn_rate, turn_rate) * delta
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	var side := Vector3(cos(yaw), 0.0, -sin(yaw))
-	var top: float = boost_speed if is_boosting else max_speed
+	var top: float = (boost_speed if is_boosting else max_speed) * get_power()
 	var wish: Vector3
 	var agility: float = 2.2
 	if is_jet:

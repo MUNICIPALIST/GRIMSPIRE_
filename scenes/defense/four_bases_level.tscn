@@ -1,4 +1,5 @@
 [gd_scene format=3]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/artillery.tscn" id="v_artillery"]
 [ext_resource type="PackedScene" path="res://scenes/defense/outpost.tscn" id="outpost"]
 [ext_resource type="PackedScene" path="res://scenes/defense/army_panel.tscn" id="army"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/tank.tscn" id="v_tank"]
@@ -1410,34 +1411,6 @@ rotation = Vector3(0, -0.9873, 0)
 use_collision = true
 size = Vector3(13.4501, 6.2125, 11.6055)
 
-[node name="RidgeOut245Body_1" type="CSGBox3D" parent="Geometry"]
-visible = false
-position = Vector3(-29.6508, 2.7135, 133.3628)
-rotation = Vector3(0, 0.6536, 0)
-use_collision = true
-size = Vector3(12.3881, 5.427, 10.4239)
-
-[node name="RidgeOut245Body_2" type="CSGBox3D" parent="Geometry"]
-visible = false
-position = Vector3(133.3628, 2.7135, 29.6508)
-rotation = Vector3(0, 2.2244, 0)
-use_collision = true
-size = Vector3(12.3881, 5.427, 10.4239)
-
-[node name="RidgeOut245Body_3" type="CSGBox3D" parent="Geometry"]
-visible = false
-position = Vector3(29.6508, 2.7135, -133.3628)
-rotation = Vector3(0, -2.488, 0)
-use_collision = true
-size = Vector3(12.3881, 5.427, 10.4239)
-
-[node name="RidgeOut245Body_4" type="CSGBox3D" parent="Geometry"]
-visible = false
-position = Vector3(-133.3628, 2.7135, -29.6508)
-rotation = Vector3(0, -0.9172, 0)
-use_collision = true
-size = Vector3(12.3881, 5.427, 10.4239)
-
 [node name="RidgeOut246Body_1" type="CSGBox3D" parent="Geometry"]
 visible = false
 position = Vector3(-13.7212, 2.0848, 132.7999)
@@ -2378,18 +2351,6 @@ transform = Transform3D(-0.4211, 0, 5.0001, 0, 5.0178, 0, -5.0001, 0, -0.4211, 8
 [node name="RidgeOut244_4" parent="Decor" instance=ExtResource("rk_b")]
 transform = Transform3D(-5.0001, 0, -0.4211, 0, 5.0178, 0, 0.4211, 0, -5.0001, -122.3997, -0.4779, -88.3148)
 
-[node name="RidgeOut245_1" parent="Decor" instance=ExtResource("rk_c")]
-transform = Transform3D(-1.1637, 0, 4.226, 0, 4.3833, 0, -4.226, 0, -1.1637, -29.6887, -0.4175, 133.2)
-
-[node name="RidgeOut245_2" parent="Decor" instance=ExtResource("rk_c")]
-transform = Transform3D(-4.226, 0, -1.1637, 0, 4.3833, 0, 1.1637, 0, -4.226, 133.2, -0.4175, 29.6887)
-
-[node name="RidgeOut245_3" parent="Decor" instance=ExtResource("rk_c")]
-transform = Transform3D(1.1637, 0, -4.226, 0, 4.3833, 0, 4.226, 0, 1.1637, 29.6887, -0.4175, -133.2)
-
-[node name="RidgeOut245_4" parent="Decor" instance=ExtResource("rk_c")]
-transform = Transform3D(4.226, 0, 1.1637, 0, 4.3833, 0, -1.1637, 0, 4.226, -133.2, -0.4175, -29.6887)
-
 [node name="RidgeOut246_1" parent="Decor" instance=ExtResource("rk_b")]
 transform = Transform3D(3.3669, 0, 0.0752, 0, 3.3678, 0, -0.0752, 0, 3.3669, -13.5742, -0.3207, 132.7918)
 
@@ -2525,6 +2486,10 @@ rotation = Vector3(0, 3.1416, 0)
 position = Vector3(28, 0.06, 120)
 rotation = Vector3(0, 3.1416, 0)
 
+[node name="Artillery1" parent="." instance=ExtResource("v_artillery")]
+position = Vector3(-34, 0.06, 134)
+rotation = Vector3(0, 3.1416, 0)
+
 [node name="Rover2" parent="." instance=ExtResource("rover")]
 position = Vector3(104, 0, -13)
 rotation = Vector3(0, 4.7124, 0)
@@ -2539,6 +2504,10 @@ rotation = Vector3(0, 4.7124, 0)
 
 [node name="Helicopter2" parent="." instance=ExtResource("v_helicopter")]
 position = Vector3(120, 0.06, -28)
+rotation = Vector3(0, 4.7124, 0)
+
+[node name="Artillery2" parent="." instance=ExtResource("v_artillery")]
+position = Vector3(134, 0.06, 34)
 rotation = Vector3(0, 4.7124, 0)
 
 [node name="Rover3" parent="." instance=ExtResource("rover")]
@@ -2557,6 +2526,10 @@ rotation = Vector3(0, 0, 0)
 position = Vector3(-28, 0.06, -120)
 rotation = Vector3(0, 0, 0)
 
+[node name="Artillery3" parent="." instance=ExtResource("v_artillery")]
+position = Vector3(34, 0.06, -134)
+rotation = Vector3(0, 0, 0)
+
 [node name="Rover4" parent="." instance=ExtResource("rover")]
 position = Vector3(-104, 0, 13)
 rotation = Vector3(0, 1.5708, 0)
@@ -2571,6 +2544,10 @@ rotation = Vector3(0, 1.5708, 0)
 
 [node name="Helicopter4" parent="." instance=ExtResource("v_helicopter")]
 position = Vector3(-120, 0.06, 28)
+rotation = Vector3(0, 1.5708, 0)
+
+[node name="Artillery4" parent="." instance=ExtResource("v_artillery")]
+position = Vector3(-134, 0.06, -34)
 rotation = Vector3(0, 1.5708, 0)
 
 [node name="Jet1" parent="." instance=ExtResource("v_jet")]
@@ -3086,22 +3063,6 @@ rotation = Vector3(0, -1.1136, 0)
 position = Vector3(-156.5858, 0, -51.4485)
 rotation = Vector3(0, 0.4572, 0)
 
-[node name="Far181High_1" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_high")]
-position = Vector3(-38.6643, 0, 133.7761)
-rotation = Vector3(0, 2.0979, 0)
-
-[node name="Far181High_2" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_high")]
-position = Vector3(133.7761, 0, 38.6643)
-rotation = Vector3(0, -2.6145, 0)
-
-[node name="Far181High_3" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_high")]
-position = Vector3(38.6643, 0, -133.7761)
-rotation = Vector3(0, -1.0437, 0)
-
-[node name="Far181High_4" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_high")]
-position = Vector3(-133.7761, 0, -38.6643)
-rotation = Vector3(0, 0.5271, 0)
-
 [node name="Far184Crates_1" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_crates")]
 position = Vector3(8.5, 0, 150)
 rotation = Vector3(0, -2.8416, 0)
@@ -3394,12 +3355,20 @@ rotation = Vector3(0, 3.1416, 0)
 position = Vector3(28, 0, 120)
 rotation = Vector3(0, 3.1416, 0)
 
+[node name="Artillery1Pad" parent="Field" instance=ExtResource("f_pad")]
+position = Vector3(-34, 0, 134)
+rotation = Vector3(0, 3.1416, 0)
+
 [node name="Tank2Pad" parent="Field" instance=ExtResource("f_pad")]
 position = Vector3(117, 0, 26)
 rotation = Vector3(0, 4.7124, 0)
 
 [node name="Helicopter2Pad" parent="Field" instance=ExtResource("f_pad")]
 position = Vector3(120, 0, -28)
+rotation = Vector3(0, 4.7124, 0)
+
+[node name="Artillery2Pad" parent="Field" instance=ExtResource("f_pad")]
+position = Vector3(134, 0, 34)
 rotation = Vector3(0, 4.7124, 0)
 
 [node name="Tank3Pad" parent="Field" instance=ExtResource("f_pad")]
@@ -3410,12 +3379,20 @@ rotation = Vector3(0, 0, 0)
 position = Vector3(-28, 0, -120)
 rotation = Vector3(0, 0, 0)
 
+[node name="Artillery3Pad" parent="Field" instance=ExtResource("f_pad")]
+position = Vector3(34, 0, -134)
+rotation = Vector3(0, 0, 0)
+
 [node name="Tank4Pad" parent="Field" instance=ExtResource("f_pad")]
 position = Vector3(-117, 0, -26)
 rotation = Vector3(0, 1.5708, 0)
 
 [node name="Helicopter4Pad" parent="Field" instance=ExtResource("f_pad")]
 position = Vector3(-120, 0, 28)
+rotation = Vector3(0, 1.5708, 0)
+
+[node name="Artillery4Pad" parent="Field" instance=ExtResource("f_pad")]
+position = Vector3(-134, 0, -34)
 rotation = Vector3(0, 1.5708, 0)
 
 [node name="Spire" parent="Field" groups=["navigation_source"] instance=ExtResource("f_spire")]

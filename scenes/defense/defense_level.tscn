@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/vehicles/tank.tscn" id="v_tank"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/artillery.tscn" id="v_artillery"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/helicopter.tscn" id="v_helicopter"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/jet.tscn" id="v_jet"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/hoverbike.tscn" id="v_hoverbike"]
@@ -4560,6 +4561,14 @@ rotation = Vector3(0, -0.7330, 0)
 position = Vector3(40.87, 0.06, 36.80)
 rotation = Vector3(0, -3.8746, 0)
 
+[node name="Artillery1" parent="." instance=ExtResource("v_artillery")]
+position = Vector3(-46, 0.06, 10)
+rotation = Vector3(0, 4.9264, 0)
+
+[node name="Artillery2" parent="." instance=ExtResource("v_artillery")]
+position = Vector3(30, 0.06, 48)
+rotation = Vector3(0, 0.5586, 0)
+
 [node name="Hoverbike1" parent="." instance=ExtResource("v_hoverbike")]
 position = Vector3(-26.41, 0, -5.61)
 rotation = Vector3(0, 0.0, 0)
@@ -5847,6 +5856,14 @@ rotation = Vector3(0, -1.2566, 0)
 [node name="Jet2Pad" parent="Field" instance=ExtResource("f_pad")]
 position = Vector3(-41.62, 0, 37.47)
 rotation = Vector3(0, -3.9794, 0)
+
+[node name="Artillery1Pad" parent="Field" instance=ExtResource("f_pad")]
+position = Vector3(-46, 0, 10)
+rotation = Vector3(0, 4.9264, 0)
+
+[node name="Artillery2Pad" parent="Field" instance=ExtResource("f_pad")]
+position = Vector3(30, 0, 48)
+rotation = Vector3(0, 0.5586, 0)
 
 [node name="Tank1Pad" parent="Field" instance=ExtResource("f_pad")]
 position = Vector3(-39.39, 0, -35.46)

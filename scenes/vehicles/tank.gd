@@ -11,6 +11,7 @@ const MAX_PITCH: float = 0.7
 var _tracks: TankTracks
 var _last_yaw: float = 0.0
 var _kick: float = 0.0
+var _barrel_home: float = -1.3
 
 
 func _find_parts() -> void:
@@ -18,6 +19,7 @@ func _find_parts() -> void:
 	_barrels = _gun.get_node("Pitch")
 	_muzzle = _barrels.get_node("Muzzle")
 	_tracks = TankTracks.build($Model)
+	_barrel_home = _barrels.position.z
 
 
 ## Танк крутится и на месте.
@@ -61,4 +63,4 @@ func _animate(delta: float, moving: float) -> void:
 	_kick = move_toward(_kick, 0.0, delta * 1.8)
 	_gun.rotation.y = lerp_angle(_gun.rotation.y, (_aim.x - _yaw) if driver != 0 else 0.0, 1.0 - exp(-22.0 * delta))
 	_barrels.rotation.x = lerp_angle(_barrels.rotation.x, _aim.y if driver != 0 else 0.0, 1.0 - exp(-22.0 * delta))
-	_barrels.position.z = -1.3 + _kick * _kick * 0.5
+	_barrels.position.z = _barrel_home + _kick * _kick * 0.5

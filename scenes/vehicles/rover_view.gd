@@ -86,3 +86,6 @@ func _draw_mark() -> void:
 	var place: Vector2 = get_global_transform().affine_inverse() * camera.unproject_position(point)
 	QuickDraw.ring(self, place, 13.0, Color(1.0, 0.75, 0.3, 0.9))
 	QuickDraw.dot(self, place, 2.0, Color(1.0, 0.75, 0.3, 0.9))
+	var text: String = _rover.get_mark_text()
+	if text:
+		draw_string(_font, place + Vector2(-70, 34), text, HORIZONTAL_ALIGNMENT_CENTER, 140, 14, Color(1.0, 0.75, 0.3))

@@ -35,6 +35,12 @@ const RAM_PAUSE: float = 0.6
 const BEAM: PackedScene = preload("res://scenes/weapons/laser_beam.tscn")
 const TRACER: Material = preload("res://scenes/defense/tracer.tres")
 const WHEEL_RADIUS: float = 0.5
+## Повреждения: ниже этих долей брони машина дымит, горит и теряет ход.
+const SMOKE_PART: float = 0.6
+const BURN_PART: float = 0.25
+const BURN_POWER: float = 0.7
+## Удар, после которого от брони отлетают куски: доля всей брони.
+const CHUNK_PART: float = 0.06
 const SALVO: AudioStream = preload("res://assets/audio/rocket_salvo.wav")
 const CLICK: AudioStream = preload("res://assets/audio/ui_click.wav")
 ## Захват цели ракетами: угол от середины прицела, дальность и время.
@@ -163,6 +169,12 @@ var _wheels: Array[Node3D] = []
 var _dust: GPUParticles3D
 var _solids: Array[StaticBody3D] = []
 var _smoke: GPUParticles3D
+var _fire: GPUParticles3D
+var _burn: GPUParticles3D
+var _wreck: Tween
+var _gun_home: Transform3D
+var _soot: StandardMaterial3D
+static var _flame: Material
 
 @onready var _engine: AudioStreamPlayer3D = $Engine
 
@@ -187,6 +199,8 @@ func _ready() -> void:
 	if Network.mode != Network.Mode.SERVER:
 		_find_parts()
 		_make_effects()
+		if _gun:
+			_gun_home = _gun.transform
 		for mesh: MeshInstance3D in $Model.find_children("*", "MeshInstance3D"):
 			_solids.append(ExactShapes.add_solid(mesh, 0))
 	_home = global_transform
@@ -403,9 +417,35 @@ func hurt(amount: int) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _set_armor(value: int) -> void:
-	if value < armor and Network.mode != Network.Mode.SERVER and _hero and _hero.is_local:
-		CameraShake.add(_hero.get_camera(), global_position, 0.3)
+	var lost: int = armor - value
+	var was_burning: bool = is_burning()
 	armor = value
+	if lost <= 0 or Network.mode == Network.Mode.SERVER:
+		return
+	if _hero and _hero.is_local:
+		CameraShake.add(_hero.get_camera(), global_position, 0.3)
+		if is_burning() and not was_burning:
+			_beep(0.6)
+			get_tree().call_group("player_ui", "show_big", tr("МАШИНА ГОРИТ"))
+	_show_hit(lost)
+
+
+## Машина подбита: горит и едет медленнее.
+func is_burning() -> bool:
+	return not is_broken and armor < max_armor * BURN_PART
+
+
+## Сколько тяги осталось у двигателя.
+func get_power() -> float:
+	return BURN_POWER if is_burning() else 1.0
+
+
+## Искры и куски брони там, куда пришёлся удар.
+func _show_hit(lost: int) -> void:
+	var at: Vector3 = global_position + global_basis * Vector3(randf_range(-body_radius, body_radius), randf_range(0.6, body_height + 0.8), randf_range(-0.5, 0.5) * body_length)
+	Impact.burst(get_tree(), at, (at - global_position).normalized(), 1.6)
+	if lost >= max_armor * CHUNK_PART:
+		Debris.throw_plates(get_parent(), at, 2 + mini(lost * 20 / max_armor, 5), 0.6, Color(0.2, 0.24, 0.2), Vector3.UP * 4.0)
 
 
 func _explode() -> void:
@@ -428,6 +468,7 @@ func _show_explosion(place: Vector3) -> void:
 	if Network.mode == Network.Mode.SERVER:
 		return
 	var size: float = clampf(body_length / 3.5, 0.7, 1.8)
+	_make_wreck(place, size)
 	Blast.burst(get_parent(), place + Vector3.UP * 0.8, 2.0 * size)
 	Debris.throw_plates(get_parent(), place + Vector3.UP, int(12 * size), 1.5 * size, Color(0.2, 0.24, 0.2), Vector3.UP * 6.0)
 	CameraShake.add(get_viewport().get_camera_3d(), place, 1.4)
@@ -435,8 +476,81 @@ func _show_explosion(place: Vector3) -> void:
 
 func _set_broken(value: bool) -> void:
 	is_broken = value
-	visible = not value
+	if not value:
+		_clear_wreck()
+		visible = true
 	_set_parked(driver == 0 and not value)
+
+
+## Остов: обгорелый корпус остаётся на месте и горит, пока машина не вернётся.
+## Подбитая в воздухе падает, у танка срывает башню.
+func _make_wreck(place: Vector3, size: float) -> void:
+	_clear_wreck()
+	if _soot == null:
+		_soot = StandardMaterial3D.new()
+		_soot.albedo_color = Color(0.015, 0.014, 0.013, 0.9)
+		_soot.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_soot.roughness = 1.0
+		_soot.set_meta(Toaster.KEEP, true)
+	for mesh: MeshInstance3D in $Model.find_children("*", "MeshInstance3D", true, false):
+		mesh.material_overlay = _soot
+	_wreck = create_tween().set_parallel()
+	var ground: Dictionary = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(place + Vector3.UP, place + Vector3.DOWN * 200.0, Player.WORLD_LAYER))
+	var drop: float = place.y - ground.position.y if ground else 0.0
+	global_transform = Transform3D(Basis(Vector3.UP, _yaw), place)
+	var lean := Vector3(randf_range(-0.12, 0.12), rotation.y + randf_range(-0.4, 0.4), randf_range(-0.18, 0.18))
+	if drop > 1.5:
+		var time: float = sqrt(2.0 * drop / 14.0)
+		_wreck.tween_property(self, "global_position", ground.position, time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_wreck.tween_property(self, "rotation", Vector3(randf_range(-0.5, 0.5), rotation.y + randf_range(2.0, 5.0), randf_range(-0.7, 0.7)), time)
+		_wreck.chain().tween_callback(_land_wreck.bind(ground.position, size))
+		_wreck.tween_property(self, "rotation", lean, 0.25)
+	else:
+		_wreck.tween_property(self, "rotation", lean, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if _gun and _gun.name == &"Yaw" and is_heavy:
+		# Башню срывает взрывом боекомплекта.
+		var side: Vector3 = Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)).normalized() * 3.2
+		var top: Tween = create_tween()
+		top.tween_property(_gun, "position", _gun.position + side * 0.5 + Vector3.UP * 4.5, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		top.parallel().tween_property(_gun, "rotation", Vector3(2.4, 1.0, 0.8), 0.9)
+		top.tween_property(_gun, "position", _gun.position + side + Vector3.DOWN * 0.75, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_fire = _make_puffs(Color(1.0, 0.45, 0.1), 1.0, 22, 0.7, 1.6 * size, Vector3(0, body_height, 0), 2.6)
+	_fire.draw_pass_1.material = _get_flame()
+	_fire.emitting = true
+	_smoke.emitting = true
+	_dust.emitting = false
+	if _burn:
+		_burn.emitting = false
+	_engine.stop()
+
+
+func _land_wreck(point: Vector3, size: float) -> void:
+	Blast.burst(get_parent(), point + Vector3.UP * 0.6, 1.4 * size)
+	Debris.throw_plates(get_parent(), point + Vector3.UP, int(8 * size), 1.2 * size, Color(0.2, 0.24, 0.2), Vector3.UP * 5.0)
+	CameraShake.add(get_viewport().get_camera_3d(), point, 1.0)
+	GroundMarks.add_crater(get_parent(), point, 2.0 * size)
+
+
+func _clear_wreck() -> void:
+	if _wreck:
+		_wreck.kill()
+		_wreck = null
+	if _fire:
+		_fire.queue_free()
+		_fire = null
+		for mesh: MeshInstance3D in $Model.find_children("*", "MeshInstance3D", true, false):
+			mesh.material_overlay = null
+		if _gun and _gun_home != Transform3D():
+			_gun.transform = _gun_home
+		if not _engine.playing:
+			_engine.play()
+
+
+static func _get_flame() -> Material:
+	if _flame == null:
+		_flame = MobSmoke.create_material(Color(0.16, 0.1, 0.07), 0.85, 1.0, 0.6)
+		_flame.set_meta(Toaster.KEEP, true)
+	return _flame
 
 
 ## Пустая машина — препятствие для героев. Враги её не замечают.
@@ -512,7 +626,7 @@ func drive(hero: Player, delta: float) -> void:
 		if _was_in_air and hero.get_last_fall() > 7.0:
 			CameraShake.add(hero.get_camera(), hero.global_position, 0.5)
 		_was_in_air = false
-		var wish: float = -input.y * (boost_speed if is_boosting else max_speed if input.y < 0.0 else back_speed)
+		var wish: float = -input.y * (boost_speed if is_boosting else max_speed if input.y < 0.0 else back_speed) * get_power()
 		var push: float = acceleration * (1.7 if is_boosting else 1.0)
 		if is_zero_approx(input.y):
 			push = 7.0
@@ -689,6 +803,11 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Точка, куда на самом деле попадёт оружие: её рисуют приборы.
 func get_mark() -> Vector3:
 	return Vector3.INF
+
+
+## Подпись у метки: у гаубицы — дальность и время полёта.
+func get_mark_text() -> String:
+	return ""
 
 
 ## Скорость, на которой камера отъезжает дальше всего.
@@ -951,7 +1070,13 @@ func _process(delta: float) -> void:
 	if _has_hero():
 		moving = _follow_hero(delta)
 	_shown_speed = lerpf(_shown_speed, moving, 1.0 - exp(-8.0 * delta))
-	_smoke.emitting = armor < max_armor * 0.4
+	_smoke.emitting = armor < max_armor * SMOKE_PART
+	_smoke.amount_ratio = 1.0 if armor < max_armor * 0.4 else 0.35
+	if is_burning() != (_burn != null and _burn.emitting):
+		if _burn == null:
+			_burn = _make_puffs(Color(1.0, 0.45, 0.1), 1.0, 12, 0.5, 0.9, _smoke.position, 1.8)
+			_burn.draw_pass_1.material = _get_flame()
+		_burn.emitting = is_burning()
 	_engine.pitch_scale = 0.75 + absf(_shown_speed) / boost_speed * 1.35 + (0.2 if is_boosting else 0.0)
 	_recoil = move_toward(_recoil, 0.0, delta * 9.0)
 	_animate(delta, moving)
