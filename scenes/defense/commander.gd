@@ -56,6 +56,16 @@ var _place_problem: String = ""
 ## Сколько осталось до возвращения героя.
 var _return_time: float = 0.0
 
+## Поворот камеры командира правой кнопкой: радиан на точку экрана.
+const TURN_SPEED: float = 0.0045
+const LEAN_SPEED: float = 0.004
+## Наклон: 0.62 — как раньше, меньше — почти сверху, больше — ближе к горизонту.
+const MIN_LEAN: float = 0.12
+const MAX_LEAN: float = 1.9
+const START_LEAN: float = 0.62
+
+var _lean: float = START_LEAN
+
 @onready var _camera: Camera3D = $Camera
 var _build_buttons: Dictionary[Turret.Kind, Button] = {}
 ## В сетевой игре герой появляется не сразу.
@@ -145,7 +155,9 @@ func _process(delta: float) -> void:
 		position += basis * Vector3(input.x, 0.0, input.y) * move_speed * (_height / 38.0) * delta
 		position.x = clampf(position.x, limits.position.x, limits.end.x)
 		position.z = clampf(position.z, limits.position.y, limits.end.y)
-	_camera.position = _camera.position.lerp(Vector3(0.0, _height, _height * 0.62), 1.0 - exp(-10.0 * delta))
+	_camera.position = _camera.position.lerp(Vector3(0.0, _height, _height * _lean), 1.0 - exp(-10.0 * delta))
+	# Камера всегда смотрит в точку под собой, как бы её ни наклонили.
+	_camera.look_at(global_position)
 	if _is_striking:
 		$StrikeRing.global_position = _get_ground_point(get_viewport().get_mouse_position())
 	if _placing >= 0:
@@ -168,8 +180,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_strike()
 	elif event.is_action_pressed("sell") and _pad:
 		_sell()
-	elif event is InputEventMouseMotion and event.button_mask & (MOUSE_BUTTON_MASK_MIDDLE | MOUSE_BUTTON_MASK_RIGHT):
-		# Карту можно тащить мышью.
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		# Правая кнопка крутит камеру вокруг точки на земле и меняет наклон.
+		rotation.y -= event.relative.x * TURN_SPEED
+		_lean = clampf(_lean + event.relative.y * LEAN_SPEED, MIN_LEAN, MAX_LEAN)
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+		# Средняя кнопка тащит карту.
 		position -= basis * Vector3(event.relative.x, 0.0, event.relative.y) * _height * 0.0011
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
@@ -633,6 +649,8 @@ func _update_labels() -> void:
 			elif _find_near_turret():
 				var near: Turret = _find_near_turret()
 				text = ("E — на площадку башни     " if near.lift > 0.0 and not near.is_on_deck(_hero.global_position) else "E — сесть за башню     ") + text
+			elif _core.town and _core.town.bridge.can_leave(_hero):
+				text = "Пробел — спуститься из рубки     " + ("E — на командный мостик     " if _is_near_bridge() else "") + text
 			elif _is_near_bridge():
 				text = "E — на командный мостик     " + text
 			elif _find_flood():

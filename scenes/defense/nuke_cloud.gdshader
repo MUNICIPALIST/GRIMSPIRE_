@@ -58,8 +58,9 @@ void fragment() {
 	// Огонь изнутри подсвечивает дым вокруг складок.
 	vec3 lit = smoke * 0.6 + vec3(0.5, 0.16, 0.03) * heat * (1.0 - body) * 0.8;
 	ALBEDO = mix(lit, fire * (1.5 + heat * 7.0), hot);
-	float edge = smoothstep(0.0, 0.3, abs(dot(normalize(NORMAL), normalize(VIEW))));
+	// Край почти не тает: гриб плотный, сквозь него не видно (просьба «поднять альфу»).
+	float edge = mix(0.75, 1.0, smoothstep(0.0, 0.14, abs(dot(normalize(NORMAL), normalize(VIEW)))));
 	// Пока гриб не тает, он плотный. Тает он клочьями: сначала пропадают тонкие места.
-	float thin = smoothstep(1.0 - fade * 1.3, 1.0 - fade * 1.3 + 0.4, body + 0.25);
+	float thin = smoothstep(1.0 - fade * 1.3, 1.0 - fade * 1.3 + 0.25, body + 0.4);
 	ALPHA = clamp(mix(thin * edge, 1.0, smoothstep(0.9, 1.0, fade)), 0.0, 1.0);
 }

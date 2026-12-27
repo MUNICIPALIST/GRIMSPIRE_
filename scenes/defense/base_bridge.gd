@@ -160,6 +160,33 @@ func is_in_cabin(point: Vector3) -> bool:
 	return own.y > -0.3 and own.y < 2.4 and Vector2(own.x, own.z).length() < 4.3
 
 
+## Может ли герой спуститься из рубки по лучу прямо сейчас.
+func can_leave(hero: Player) -> bool:
+	return hero != null and not _lifts.is_empty() and hero.health.is_alive() and not hero.is_inside \
+			and not hero.is_riding() and is_in_cabin(hero.global_position)
+
+
+## Пробел в рубке: ближний луч выносит героя в окно и ставит на землю.
+## Раньше приходилось выпрыгивать в окно самому, и это было неудобно.
+func _check_exit() -> void:
+	if Network.mode == Network.Mode.SERVER or not Input.is_action_just_pressed("jump"):
+		return
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	leave_cabin(Player.find_local(get_tree()))
+
+
+## Ближний луч выносит героя из рубки на землю.
+func leave_cabin(hero: Player) -> void:
+	if not can_leave(hero):
+		return
+	var near: CabinLift = _lifts[0]
+	for lift: CabinLift in _lifts:
+		if lift.global_position.distance_squared_to(hero.global_position) < near.global_position.distance_squared_to(hero.global_position):
+			near = lift
+	hero.ride(near.get_way_down(hero.global_position), true)
+
+
 ## Рубка появляется со второго уровня и поднимается вместе с базой.
 func fit() -> void:
 	var place: Transform3D = get_place()
@@ -187,6 +214,7 @@ func is_power_open(id: String) -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	_check_exit()
 	for id: String in waits:
 		waits[id] = maxf(waits[id] - delta, 0.0)
 	if _rush_time > 0.0:

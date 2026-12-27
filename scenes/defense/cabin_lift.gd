@@ -2,7 +2,7 @@ class_name CabinLift
 extends Node3D
 ## Луч у стены базы: поднимает героя в рубку через окно. Кнопок не нужно,
 ## достаточно встать на площадку. Каждый двигает своего героя сам, поэтому
-## сети здесь нет. Спуститься можно, выпрыгнув в любое окно.
+## сети здесь нет. Спуститься: пробел в рубке (`BaseBridge._check_exit`) или выпрыгнуть в окно.
 
 const MODEL: PackedScene = preload("res://assets/models/gadgets/jump_pad.glb")
 const RADIUS: float = 1.0
@@ -70,7 +70,7 @@ func _physics_process(_delta: float) -> void:
 	if not visible:
 		return
 	var hero: Player = Player.find_local(get_tree())
-	if hero == null or hero.team != team or not hero.health.is_alive() or hero.vehicle or hero.is_inside:
+	if hero == null or hero.team != team or not hero.health.is_alive() or hero.vehicle or hero.is_inside or hero.is_riding():
 		return
 	var offset: Vector3 = hero.global_position - global_position
 	if Vector2(offset.x, offset.z).length() > RADIUS or absf(offset.y) > 0.6:
@@ -91,4 +91,16 @@ func _get_path(from: Vector3) -> Curve3D:
 	path.add_point(over, Vector3.DOWN * 2.0, Vector3.UP * 0.2 - way * 0.5)
 	path.add_point(cabin.origin + way * 3.7 * size + Vector3.UP * 0.84 * size, way * 0.5, -way * 0.4)
 	path.add_point(cabin.origin + way * 2.4 * size + Vector3.UP * 0.12, (way + Vector3.UP) * 0.4)
+	return path
+
+
+## Обратная дорога: из рубки в окно и вниз на площадку.
+func get_way_down(from: Vector3) -> Curve3D:
+	var up: Curve3D = _get_path(global_position + Vector3.UP * 0.1)
+	var path := Curve3D.new()
+	path.add_point(from, Vector3.ZERO, Vector3.UP * 0.3)
+	for i in range(up.point_count - 2, -1, -1):
+		path.add_point(up.get_point_position(i), up.get_point_out(i), up.get_point_in(i))
+	# Приехал на площадку: вверх она повезёт только после того, как с неё сойдут.
+	_has_left = false
 	return path

@@ -94,7 +94,7 @@ const GRENADE_RUIN: int = 60
 ## Какую долю урона снимает бруствер площадки на башне.
 const DECK_COVER: float = 0.4
 ## Ядерный заряд из магазина.
-const NUKE_DAMAGE: int = 260
+const NUKE_DAMAGE: int = 600
 const NUKE_RUIN: int = 400
 const NUKE_RADIUS: float = 18.0
 ## Сколько секунд после выстрела герой ещё смотрит туда, куда целился.
@@ -226,6 +226,7 @@ var _was_in_eyes: bool = false
 var is_gun_down: bool = false
 var _lift_path: Curve3D
 var _lift_way: float = 0.0
+var _lift_down: bool = false
 ## Сколько выстрелов осталось в очереди.
 var _burst_left: int = 0
 
@@ -817,13 +818,19 @@ func is_on_deck() -> bool:
 
 
 ## Едет по кривой: луч базы поднимает героя в рубку.
-func ride(path: Curve3D) -> void:
+func ride(path: Curve3D, is_down: bool = false) -> void:
+	_lift_down = is_down
 	set_prone(false)
 	climb.stop()
 	moves.stop()
 	jet.stop()
 	_lift_path = path
 	_lift_way = 0.0
+
+
+## Едет ли герой сейчас по лучу.
+func is_riding() -> bool:
+	return _lift_path != null
 
 
 func _advance_ride(delta: float) -> bool:
@@ -834,7 +841,7 @@ func _advance_ride(delta: float) -> bool:
 	velocity = Vector3.ZERO
 	global_position = _lift_path.sample_baked(_lift_way)
 	# В окно влезает только пригнувшись.
-	set_crouching(_lift_way > length - 4.5)
+	set_crouching(_lift_way < 4.5 if _lift_down else _lift_way > length - 4.5)
 	if _lift_way >= length:
 		_lift_path = null
 	return true
