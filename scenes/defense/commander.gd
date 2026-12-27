@@ -61,10 +61,13 @@ const TURN_SPEED: float = 0.0045
 const LEAN_SPEED: float = 0.004
 ## Наклон: 0.62 — как раньше, меньше — почти сверху, больше — ближе к горизонту.
 const MIN_LEAN: float = 0.12
-const MAX_LEAN: float = 1.9
+const MAX_LEAN: float = 1.3
+## Мышь сдвинулась меньше — это щелчок правой кнопкой (отмена), а не поворот.
+const CLICK_SLACK: float = 8.0
 const START_LEAN: float = 0.62
 
 var _lean: float = START_LEAN
+var _turned: float = 0.0
 
 @onready var _camera: Camera3D = $Camera
 var _build_buttons: Dictionary[Turret.Kind, Button] = {}
@@ -183,10 +186,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 		# Правая кнопка крутит камеру вокруг точки на земле и меняет наклон.
 		rotation.y -= event.relative.x * TURN_SPEED
+		_turned += event.relative.length()
 		_lean = clampf(_lean + event.relative.y * LEAN_SPEED, MIN_LEAN, MAX_LEAN)
 	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
 		# Средняя кнопка тащит карту.
 		position -= basis * Vector3(event.relative.x, 0.0, event.relative.y) * _height * 0.0011
+	elif event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		if _turned < CLICK_SLACK:
+			_set_striking(false)
+			_stop_placing()
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
@@ -197,8 +205,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					_select(_find_pad(event.position))
 			MOUSE_BUTTON_RIGHT:
-				_set_striking(false)
-				_stop_placing()
+				# Отмену решаем по отпусканию: если мышь при этом двигали, камеру крутили, а не отменяли.
+				_turned = 0.0
 			MOUSE_BUTTON_WHEEL_UP:
 				_height = maxf(_height * 0.88, min_height)
 			MOUSE_BUTTON_WHEEL_DOWN:
@@ -285,7 +293,7 @@ func _stop_placing() -> void:
 func _update_ghost() -> void:
 	var mouse: Vector2 = get_viewport().get_mouse_position()
 	var from: Vector3 = _camera.project_ray_origin(mouse)
-	var query := PhysicsRayQueryParameters3D.create(from, from + _camera.project_ray_normal(mouse) * 300.0, 1)
+	var query := PhysicsRayQueryParameters3D.create(from, from + _camera.project_ray_normal(mouse) * maxf(300.0, _height * 4.0), 1)
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
 	_ghost_point = hit.position if hit else NOWHERE
 	# Гнёзда на стенах базы ловим по экрану: башня сама встаёт в ближнее.

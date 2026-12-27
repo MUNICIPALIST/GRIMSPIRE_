@@ -90,6 +90,8 @@ const ENERGY_PAUSE: float = 13.0
 const SHOCK_REACH: float = 2.5
 const SHOCK_INTERVAL: float = 1.0
 const SHOCK_DAMAGE: int = 1
+## С какого расстояния герой видит предупреждение о щите.
+const SHOUT_RANGE: float = 45.0
 const ENERGY_SHADER: Shader = preload("res://scenes/enemies/electric_shield.gdshader")
 
 ## Цвет разрядов щита.
@@ -449,6 +451,10 @@ func _show_death() -> void:
 
 # --- Энергощит и ракетницы ---
 
+func _has_ward_film() -> bool:
+	return false
+
+
 func _process(delta: float) -> void:
 	super(delta)
 	if Network.mode != Network.Mode.SERVER:
@@ -483,6 +489,8 @@ func _show_energy(delta: float) -> void:
 		if not is_on:
 			return
 		var body: AABB = _measure_body()
+		if body.size == Vector3.ZERO:
+			return
 		_energy_look = ShaderMaterial.new()
 		_energy_look.shader = ENERGY_SHADER
 		_energy_look.set_shader_parameter("tint", energy_color)
@@ -505,7 +513,10 @@ func _show_energy(delta: float) -> void:
 		_energy_lamp.position = body.get_center()
 		_visual.add_child(_energy_lamp)
 	if is_on and _energy_power <= 0.0:
-		_announce("ЩИТ ПОД ТОКОМ: НЕ ПОДХОДИ!")
+		# Предупреждаем только того, кому щит опасен и кто рядом: иначе с дюжиной боссов надпись не гасла бы.
+		var near: Player = Player.find_local(get_tree())
+		if near and near.team != team and near.global_position.distance_to(global_position) < SHOUT_RANGE:
+			_announce("ЩИТ ПОД ТОКОМ: НЕ ПОДХОДИ!")
 	_energy_power = move_toward(_energy_power, 1.0 if is_on else 0.0, delta * 3.0)
 	_energy_ball.visible = _energy_power > 0.0
 	_energy_look.set_shader_parameter("power", _energy_power)

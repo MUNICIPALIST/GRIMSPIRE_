@@ -163,7 +163,7 @@ func is_in_cabin(point: Vector3) -> bool:
 ## Может ли герой спуститься из рубки по лучу прямо сейчас.
 func can_leave(hero: Player) -> bool:
 	return hero != null and not _lifts.is_empty() and hero.health.is_alive() and not hero.is_inside \
-			and not hero.is_riding() and is_in_cabin(hero.global_position)
+			and hero.is_controlled() and not hero.is_prone and not hero.vehicle and not hero.is_riding() and is_in_cabin(hero.global_position)
 
 
 ## Пробел в рубке: ближний луч выносит героя в окно и ставит на землю.

@@ -29,6 +29,8 @@ const HIT_LAYERS: int = 1 | 4
 ## Остывание в секунду. На единице пулемёт замолкает до COOLED.
 const COOLING: float = 0.42
 const COOLED: float = 0.35
+## Скольких врагов рядом задевает один разрывной снаряд.
+const SPLASH_LIMIT: int = 3
 
 const RAM_PAUSE: float = 0.6
 
@@ -1119,13 +1121,20 @@ func _shoot(is_real: bool) -> void:
 ## Разрывной снаряд: осколки достают врагов рядом с местом попадания.
 func _splash(point: Vector3, struck: Robot) -> void:
 	var is_hit: bool = false
+	# Не больше SPLASH_LIMIT врагов за выстрел: по сети каждый — отдельный запрос,
+	# и в толпе сервер перестал бы засчитывать урон (HitGuard).
+	var left: int = SPLASH_LIMIT
 	for node: Node in get_tree().get_nodes_in_group("enemies"):
 		var robot := node as Robot
 		if robot == null or robot == struck or robot.team == _hero.team or not robot.health.is_alive():
 			continue
-		if robot.get_aim_point().distance_to(point) < shot_blast + robot.aim_height * 0.5:
+		if robot.get_aim_point().distance_to(point) < shot_blast + robot.aim_height * 0.5 \
+				and not EnergyDome.is_covered(get_tree(), point, robot.get_aim_point(), _hero.team):
 			robot.take_damage(shot_damage)
 			is_hit = true
+			left -= 1
+			if left <= 0:
+				break
 	if is_hit and struck == null:
 		_hero.hit_confirmed.emit(false, false)
 

@@ -7,7 +7,7 @@ const RADIUS: float = 4.0
 
 ## Гранаты героя. Номера идут по сети и в сохранения: не переставляй.
 enum Kind { FRAG, CRYO, FIRE, CLUSTER }
-const KIND_NAMES: Array[String] = ["Фугас", "Крио", "Огонь", "Кассета"]
+const KIND_NAMES: Array[String] = ["Осколочная", "Крио", "Огонь", "Кассета"]
 ## Крио: какая доля скорости остаётся у врага и на сколько секунд.
 const CRYO_SPEED: float = 0.3
 const CRYO_TIME: float = 5.0

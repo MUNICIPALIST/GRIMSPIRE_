@@ -203,6 +203,7 @@ var is_cloaked: bool = false
 var _is_enraged: bool = false
 var is_warded: bool = false
 var _ward_time: float = 0.0
+var _color_before_ward := Color(0, 0, 0, 0)
 var _ward_rest: float = 0.0
 ## Биты: какие щиты или детали уже сбиты.
 var broken: int = 0
@@ -686,7 +687,7 @@ func make_elite(kind: Elite) -> void:
 
 ## Оракул прикрывает щитом. Зовёт его каждые доли секунды, пока рядом.
 func ward(time: float) -> void:
-	_ward_time = time
+	_ward_time = maxf(_ward_time, time)
 
 
 func _update_ward(delta: float) -> void:
@@ -696,10 +697,19 @@ func _update_ward(delta: float) -> void:
 		return
 	is_warded = now
 	_ward_rest = 0.0
-	# Голубая плёнка: видно, что стрелять в него почти бесполезно.
-	_rest_color = Color(0.2, 0.7, 1.0, 0.2) if now else Color(ELITE_COLORS[elite], 0.14 if elite != Elite.NONE else 0.0)
+	if not _has_ward_film():
+		return
+	# Голубая плёнка: видно, что стрелять в него почти бесполезно. Прежний цвет помним и возвращаем.
+	if now:
+		_color_before_ward = _rest_color
+	_rest_color = Color(0.2, 0.7, 1.0, 0.2) if now else _color_before_ward
 	if _chill_time <= 0.0 and _blind_time <= 0.0:
 		_flash_material.albedo_color = _rest_color
+
+
+## У боссов щит показывает шар с разрядами, плёнка им не нужна.
+func _has_ward_film() -> bool:
+	return true
 
 
 ## Ослепляет на время: моб не ходит и не стреляет.
