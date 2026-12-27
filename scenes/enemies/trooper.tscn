@@ -51,6 +51,7 @@ stream_0/stream = ExtResource("snd_robot_hit")
 collision_layer = 2
 collision_mask = 11
 script = ExtResource("1_robot")
+tint = Color(0.8, 0.8, 0.78, 1)
 walk_speed = 4.0
 turn_speed = 11.0
 sight_range = 45.0

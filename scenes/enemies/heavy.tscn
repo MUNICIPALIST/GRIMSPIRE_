@@ -51,6 +51,7 @@ stream_0/stream = ExtResource("snd_robot_hit")
 collision_layer = 2
 collision_mask = 11
 script = ExtResource("1_robot")
+tint = Color(0.72, 0.46, 0.4, 1)
 walk_speed = 2.9
 turn_speed = 11.0
 sight_range = 45.0
@@ -87,7 +88,7 @@ target_desired_distance = 1.5
 [node name="Visual" type="Node3D" parent="."]
 
 [node name="Model" parent="Visual" instance=ExtResource("3_model")]
-transform = Transform3D(3.35, 0, 0, 0, 3.35, 0, 0, 0, 3.35, 0, 0, 0)
+transform = Transform3D(3.85, 0, 0, 0, 3.85, 0, 0, 0, 3.85, 0, 0, 0)
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="Visual/Model"]
 libraries/ = ExtResource("moves")
