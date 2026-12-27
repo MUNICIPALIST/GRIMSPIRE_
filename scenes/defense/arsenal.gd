@@ -20,6 +20,14 @@ const SKELETON: NodePath = ^"Robot_Skeleton/Skeleton3D"
 const ITEMS: Array[String] = ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "nuke", "jetpack", "armor", "speed", "regen", "shield", "guards", "wave", "core"] + VEHICLES
 ## Техника: названия сцен из scenes/vehicles. Стоит в гараже, пока не купят.
 const VEHICLES: Array[String] = ["rover", "hoverbike", "tank", "artillery", "helicopter", "jet"]
+## Разделы магазина: название и что в нём лежит. Пустой список — всё подряд.
+const TABS: Array[Array] = [
+	["Всё", []],
+	["Оружие", ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "nuke"]],
+	["Снаряжение", ["jetpack", "armor", "speed", "regen"]],
+	["База", ["shield", "guards", "wave", "core"]],
+	["Техника", VEHICLES],
+]
 const VEHICLE_HINTS: Dictionary[String, String] = {
 	"rover": "Быстрый багги с пулемётом и ракетами. Появится у базы.",
 	"hoverbike": "Летит над землёй, перепрыгивает преграды. Появится у базы.",
@@ -52,6 +60,7 @@ var _nukes: int = 0
 var _nuke_time: float = 0.0
 var _selected: String = "shotgun"
 var _cards: Dictionary[String, Button] = {}
+var _tab: int = 0
 var _item_stage: ModelStage
 var _hero_stage: ModelStage
 var _doll: Skeleton3D
@@ -77,6 +86,7 @@ func _ready() -> void:
 	for core: Structure in get_tree().get_nodes_in_group("core"):
 		core.health.changed.connect(func(_current: int, _maximum: int) -> void: _update_shop())
 		core.guard.changed.connect(_update_shop)
+	_add_tabs()
 	for item: String in ITEMS:
 		if item not in VEHICLES:
 			_add_card(item)
@@ -274,16 +284,46 @@ func _add_vehicle_cards() -> void:
 			_add_card(item)
 
 
+## Разделы сверху: слова с чертой, как в главном меню. Группу кнопок задаёт код.
+func _add_tabs() -> void:
+	var group := ButtonGroup.new()
+	for i in TABS.size():
+		var tab := Button.new()
+		tab.text = TABS[i][0]
+		tab.toggle_mode = true
+		tab.button_group = group
+		tab.button_pressed = i == _tab
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.theme_type_variation = &"Choice"
+		tab.pressed.connect(_show_tab.bind(i))
+		%Tabs.add_child(tab)
+
+
+## Показывает карточки одного раздела и выбирает в нём первый товар.
+func _show_tab(index: int) -> void:
+	_tab = index
+	var items: Array = TABS[index][1]
+	var first: String = ""
+	for item: String in _cards:
+		_cards[item].visible = items.is_empty() or item in items
+		if _cards[item].visible and first == "":
+			first = item
+	if first != "" and not _cards[_selected].visible:
+		show_item(first)
+
+
 func _add_card(item: String) -> void:
 	var card := Button.new()
-	# Товаров 26: в три столбца по девять они помещаются на экран без прокрутки.
-	card.custom_minimum_size = Vector2(152, 44)
+	# Карточки в два столбца, список прокручивается.
+	card.custom_minimum_size = Vector2(190, 50)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.visible = TABS[_tab][1].is_empty() or item in TABS[_tab][1]
 	card.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	card.focus_mode = Control.FOCUS_NONE
 	card.toggle_mode = true
 	card.theme_type_variation = &"Slot"
-	card.add_theme_constant_override("icon_max_width", 30)
-	card.add_theme_font_size_override("font_size", 12)
+	card.add_theme_constant_override("icon_max_width", 38)
+	card.add_theme_font_size_override("font_size", 13)
 	card.add_theme_constant_override("h_separation", 8)
 	card.pressed.connect(show_item.bind(item))
 	card.gui_input.connect(_on_card_input.bind(item))

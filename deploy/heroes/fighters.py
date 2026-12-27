@@ -427,7 +427,27 @@ def ranger():  # Рейнджер: тактический, четыре линз
     for z0 in(1,):
         f=h.form; st=lambda X,Y,Z:np.maximum(np.maximum(np.maximum(f.ev(X,Y,Z)-.016,np.abs(X-.088)-.022),1.30-Y),-(f.ev(X,Y,Z)+.004)); h.part(st,(.04,1.28,-.16),(.14,1.48,.14),{'chest':.8,'shoulder.L':.2},SUIT,vox=.003,name='strapsh')
     return h
-ALL=dict(warden=warden,hammer=hammer,shade=shade,spark=spark,blade=blade,ranger=ranger)
+def vector():  # Вектор: штурмовик, острое V-забрало и гребень
+    h=Hero(b=1.08,arm=1.06,leg=1.05,chest=1.06,waist=1.02); hands(h); boots(h,1.08); legs(h,.016,1,0,1); belt(h,0,True); arms(h,.015,1,0); pauldron(h,0,1.06); torso(h,1,.018,core=2); pack(h,1); neckguard(h); second(h,1); hoses(h,1)
+    S=skull(.098,.130,.120,.060,.078); S.box((0,1.806,-.025),(.006,.013,.080),.004,.010); S.box((0,1.742,.100),(.070,.012,.024),.008,.008,(14,0,0)); S.box((.062,1.618,.062),(.014,.030,.034),.010,.012,(0,24,0)); S.box((-.062,1.618,.062),(.014,.030,.034),.010,.012,(0,-24,0))
+    V=[(0,1.668),(.024,1.690),(.088,1.712),(.093,1.733),(.024,1.713),(0,1.700)]
+    jaw=lambda X,Y,Z:Y-(1.640+.45*np.abs(X)); vent=lambda X,Y,Z,d:np.maximum(np.maximum(np.abs((Y-.5*np.abs(X))%.011-.0055)-.002,np.maximum(np.abs(np.abs(X)-.034)-.016,np.abs(Y-1.600)-.020)),np.maximum(-(d+.010),-Z+.06))
+    head(h,S,V,[(lambda X,Y,Z:np.maximum(np.abs(X)-.012,1.772-Y),TRIM),(lambda X,Y,Z:np.maximum(jaw(X,Y,Z),.03-Z),METAL)],[groove(jaw,.004,.005),vent,groove(lambda X,Y,Z:Y-1.752+.2*np.abs(X),.0035,.004)])
+    side_disc(h,1.668,.0,.099,.026,.11); return h
+def mirage():  # Мираж: гладкий шлем без лица, светится крест
+    h=Hero(b=.96,arm=.94,leg=.98,waist=.93,chest=.97); hands(h,False,.95); boots(h,.96); legs(h,.011,0,2,2); belt(h,2,False); arms(h,.011,0,2,bigf=.96); pauldron(h,0,.9); torso(h,2,.012,core=1); pack(h,0); neckguard(h); second(h,0,trap=False); fins(h)
+    S=sh(.03); S.ell((0,1.698,.004),(.095,.128,.119)); S.ell((0,1.618,.050),(.054,.052,.056)); S.box((0,1.80,-.06),(.030,.012,.050),.010,.010,(-18,0,0))
+    V=[(0,1.628),(.009,1.632),(.010,1.704),(.072,1.713),(.075,1.729),(.010,1.724),(.009,1.764),(0,1.768)]
+    head(h,S,V,[(lambda X,Y,Z:np.maximum(np.abs(np.abs(X)-.050)-.006,np.maximum(1.76-Y,Z-.06)),TRIM),(lambda X,Y,Z:np.maximum(Y-1.612,.02-Z),METAL)],[groove(lambda X,Y,Z:np.abs(X)-.040-.25*np.maximum(Y-1.73,0),.003,.004),groove(lambda X,Y,Z:Z+.020+.25*(Y-1.7),.003,.004)],vd=.004)
+    side_disc(h,1.675,-.005,.097,.020); return h
+def condor():  # Кондор: пилот, большое стекло и дыхательная маска
+    h=Hero(b=1.02,arm=1.0,leg=1.02,waist=1.0,chest=1.03); hands(h); boots(h,1.02); legs(h,.013,0,1,0); belt(h,0,True); arms(h,.013,0,1); pauldron(h,2,.95); torso(h,3,.014,core=3); pack(h,1); neckguard(h); second(h,1); hoses(h,1); stacks(h)
+    S=sh(.028); S.ell((0,1.700,.002),(.100,.126,.122)); S.box((0,1.618,.052),(.060,.046,.058),.024); S.box((0,1.792,.060),(.060,.012,.050),.010,.010,(20,0,0))
+    V=[(0,1.664),(.058,1.668),(.093,1.698),(.096,1.742),(.062,1.768),(0,1.772)]
+    head(h,S,V,[(lambda X,Y,Z:np.maximum(np.abs(X)-.020,1.778-Y),TRIM),(lambda X,Y,Z:np.maximum(Y-1.655,.03-Z),METAL)],[groove(lambda X,Y,Z:np.abs(X)-.030,.003,.004),groove(lambda X,Y,Z:Z+.030+.2*(Y-1.7),.0035,.004)],vd=.004,glow_line=lambda X,Y,Z:np.maximum(np.abs(Y-1.690-.06*np.abs(X))-.004,np.abs(X)-.080))
+    b=lambda X,Y,Z:np.minimum(cyl(X,Y,Z,(0,1.612,.112),(0,-.25,1),.030,.020,.006),cyl(np.abs(X),Y,Z,(.050,1.596,.088),(.9,-.2,.8),.021,.024,.004)); h.part(b,(-.11,1.55,.04),(.11,1.66,.17),HD,METAL,[(lambda X,Y,Z:np.maximum(np.abs(X)-.014,.128-Z),TRIM)],mid=True,vox=.0018,name='respirator')
+    side_disc(h,1.690,-.010,.101,.030); return h
+ALL=dict(warden=warden,hammer=hammer,shade=shade,spark=spark,blade=blade,ranger=ranger,vector=vector,mirage=mirage,condor=condor)
 if __name__=='__main__':
     import pickle
     n=sys.argv[1]; k=float(sys.argv[2]) if len(sys.argv)>2 else 1.
