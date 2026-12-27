@@ -49,7 +49,12 @@ func _physics_process(delta: float) -> void:
 ## Выпускает звено. Счёт волны оно не меняет: это подмога сверх волны.
 func _launch() -> void:
 	var waves: DefenseWaves = get_tree().get_first_node_in_group("wave_manager") as DefenseWaves
-	_brood = _brood.filter(func(robot: Robot) -> bool: return is_instance_valid(robot) and robot.health.is_alive())
+	# Удалённый враг — уже не Robot: с точным типом фильтр падал с ошибкой.
+	var alive: Array[Robot] = []
+	for item: Variant in _brood:
+		if is_instance_valid(item) and item.health.is_alive():
+			alive.append(item)
+	_brood = alive
 	var room: int = mini(BROOD_LIMIT - _brood.size(), LAUNCH_TOTAL - _launched)
 	if waves == null or room <= 0 or get_tree().get_nodes_in_group("enemies").size() >= DefenseWaves.LIVE_LIMIT - 10:
 		return
