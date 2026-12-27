@@ -2,7 +2,7 @@
 export type Lang = 'en' | 'ru';
 
 /** Версия и размер на случай, если latest.json не ответит. Свежие числа страница берёт сама. */
-export const RELEASE = { version: '0.30.2', size: 690 };
+export const RELEASE = { version: '0.30.3', size: 690 };
 export const DOWNLOAD = '/GrimSpire.zip';
 export const REPO = 'https://github.com/MUNICIPALIST/AIzen';
 
@@ -78,6 +78,7 @@ const en = {
     get: 'Download {v}',
     older: 'Earlier versions',
     list: [
+      ['0.30.3', '27 Dec 2026', 'A new voice', ['The opening screen has a new, more natural voice']],
       ['0.30.2', '27 Dec 2026', 'Your own battle', ['Create a battle on the server yourself: the pause menu now has a window with the map, difficulty and starting credits; everyone on the server moves to the new battle together', 'The server no longer runs out of memory with several players on the big map']],
       ['0.30.1', '27 Dec 2026', 'Explosions that count', ['In the bases modes explosions now damage enemy towers, the base, vehicles and heroes', 'Bases no longer fall apart on a timer: the fight lasts until a base is destroyed']],
       ['0.30.0', '27 Dec 2026', 'Heavy armour', ['Vehicles the proper way: pick a weapon with 1–3, fire with the left button, zoom with the right; guided missiles lock on to a target', 'A self-propelled howitzer: shells across the whole map, with a top view of the target', 'Vehicles smoke, burn and lose speed; a wreck stays on the field, a tank loses its turret, aircraft fall from the sky', 'The defence map is nearly twice as large', 'Stronger enemies: they lead their shots, hit harder every wave and go berserk when wounded', 'A voice names the game on the opening screen']],
@@ -188,6 +189,7 @@ const ru: typeof en = {
     get: 'Скачать {v}',
     older: 'Прошлые версии',
     list: [
+      ['0.30.3', '27 декабря 2026', 'Новый голос', ['На заставке новый, более живой голос']],
       ['0.30.2', '27 декабря 2026', 'Свой бой', ['Бой на сервере можно создать самому: в меню паузы появилось окно с картой, сложностью и стартовыми кредитами, все игроки переходят в новый бой вместе', 'Серверу больше не тесно в памяти с несколькими игроками на большой карте']],
       ['0.30.1', '27 декабря 2026', 'Взрывы в полную силу', ['В «Базах» взрывы бьют по башням, базе, технике и героям врага', 'Базы больше не рушатся по времени: бой идёт, пока базу не снесут']],
       ['0.30.0', '27 декабря 2026', 'Тяжёлая техника', ['Техника по-настоящему: оружие выбирается клавишами 1–3, левая кнопка стреляет, правая приближает; ракеты с наведением захватывают цель', 'Самоходная гаубица: бьёт через всю карту, цель видно сверху', 'Машины дымят, горят и теряют ход; остов остаётся на поле, у танка срывает башню, подбитые в небе падают', 'Карта обороны почти вдвое больше', 'Враги сильнее: стреляют на опережение, с каждой волной бьют больнее, раненые звереют', 'Голос называет игру на заставке']],
