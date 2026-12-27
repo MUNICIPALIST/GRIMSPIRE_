@@ -997,6 +997,17 @@ const TEXTS: Dictionary[String, String] = {
 	"Бомбы": "Bombs",
 	# scenes/vehicles/jet_bomb.tres
 	"Авиабомба": "Air bomb",
+	# техника 0.30.0
+	"E — выйти     ЛКМ — огонь     ПКМ — прицел     1–3 или колесо — оружие     Shift — форсаж     Пробел — занос": "E: get out     LMB: fire     RMB: sight     1–3 or wheel: weapon     Shift: boost     Space: drift",
+	"E — выйти     ЛКМ — огонь     ПКМ — прицел     1–3 или колесо — оружие     Shift — форсаж": "E: get out     LMB: fire     RMB: sight     1–3 or wheel: weapon     Shift: boost",
+	"E — выйти     ЛКМ — огонь     ПКМ — прицел     1–3 или колесо — оружие     Пробел и Ctrl — выше и ниже     Shift — форсаж": "E: get out     LMB: fire     RMB: sight     1–3 or wheel: weapon     Space / Ctrl: up / down     Shift: boost",
+	"E — выйти     ЛКМ — огонь     ПКМ — прицел     1–3 или колесо — оружие     W и S — газ и тормоз     Пробел и Ctrl — выше и ниже     Shift — форсаж": "E: get out     LMB: fire     RMB: sight     1–3 or wheel: weapon     W / S: throttle / brake     Space / Ctrl: up / down     Shift: boost",
+	"Пушки": "Guns",
+	"ПТУР": "Missile",
+	"ЗАХВАТ": "LOCK",
+	"Ракета с наведением": "Guided missile",
+	"Управляемая ракета": "Anti-tank missile",
+	"Лёгкая ракета": "Light rocket",
 	# scenes/vehicles/rover.gd
 	"Багги": "Buggy",
 	"E — выйти     Shift — форсаж     Пробел — занос": "E: get out     Shift: boost     Space: drift",

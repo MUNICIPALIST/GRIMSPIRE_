@@ -1,5 +1,6 @@
 [gd_scene format=3]
 
+[ext_resource type="Resource" path="res://scenes/vehicles/tank_missile.tres" id="w1"]
 [ext_resource type="Script" path="res://scenes/vehicles/tank.gd" id="1"]
 [ext_resource type="PackedScene" path="res://assets/models/vehicles/tank.glb" id="2"]
 [ext_resource type="AudioStream" path="res://assets/audio/tank_engine.wav" id="3"]
@@ -12,8 +13,16 @@ size = Vector3(3.8, 2.6, 6.2)
 
 [node name="Tank" type="Node3D"]
 script = ExtResource("1")
+help = "E — выйти     ЛКМ — огонь     ПКМ — прицел     1–3 или колесо — оружие     Shift — форсаж"
+is_heavy_first = true
+missile = ExtResource("w1")
+missile_title = "ПТУР"
+missile_count = 1
+missile_reload = 12.0
+missile_size = 1.5
+missile_place = Vector3(1.3, 2.3, -0.2)
+zoom_fov = 22.0
 title = "Танк"
-help = "E — выйти     ЛКМ — пушка     ПКМ — пулемёт     Shift — форсаж"
 price = 350
 max_armor = 170
 reach = 5.6
@@ -26,14 +35,12 @@ back_speed = 6.5
 acceleration = 9.0
 turn = 1.35
 can_drift = false
-gun_action = &"aim"
 shot_damage = 3
 shot_interval = 0.11
 shot_range = 160.0
 gun_place = Vector3(0, 1.8, -0.15)
 barrel_gap = 0.22
 heavy_title = "Пушка"
-heavy_action = &"shoot"
 heavy_reload = 1.5
 heavy_size = 1.7
 body_length = 5.8

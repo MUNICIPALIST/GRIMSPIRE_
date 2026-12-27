@@ -1296,9 +1296,9 @@ func _update_camera_zoom(delta: float) -> void:
 		_view_model.hide()
 		_camera.attributes = null
 		var part: float = vehicle.get_speed() / vehicle.get_top_speed()
-		_spring_arm.spring_length = lerpf(_spring_arm.spring_length, vehicle.camera_distance + part * 1.6, weight * 0.4)
+		_spring_arm.spring_length = lerpf(_spring_arm.spring_length, (vehicle.camera_distance + part * 1.6) * (1.0 - vehicle.zoom * 0.35), weight * 0.4)
 		_spring_arm.position.x = lerpf(_spring_arm.position.x, 0.0, weight)
-		_camera.fov = lerpf(_camera.fov, camera_fov + part * 16.0, weight * 0.5)
+		_camera.fov = lerpf(_camera.fov, lerpf(camera_fov + part * 16.0, vehicle.zoom_fov, vehicle.zoom), weight * 0.5)
 		return
 	var is_scoped: bool = _blaster.weapon.zoom > 0.0
 	# В окуляр ×4 и ×8 пушка не видна: вместо неё рисуется сам прицел.

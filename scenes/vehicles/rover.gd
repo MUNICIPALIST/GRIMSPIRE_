@@ -35,9 +35,17 @@ const RAM_PAUSE: float = 0.6
 const BEAM: PackedScene = preload("res://scenes/weapons/laser_beam.tscn")
 const TRACER: Material = preload("res://scenes/defense/tracer.tres")
 const WHEEL_RADIUS: float = 0.5
+const SALVO: AudioStream = preload("res://assets/audio/rocket_salvo.wav")
+const CLICK: AudioStream = preload("res://assets/audio/ui_click.wav")
+## Захват цели ракетами: угол от середины прицела, дальность и время.
+const LOCK_CONE: float = 0.14
+const LOCK_RANGE: float = 240.0
+const LOCK_TIME: float = 0.8
+
+enum Slot { GUN, HEAVY, MISSILE }
 
 @export var title: String = "Багги"
-@export var help: String = "E — выйти     Shift — форсаж     Пробел — занос"
+@export var help: String = "E — выйти     ЛКМ — огонь     ПКМ — прицел     1–3 или колесо — оружие     Shift — форсаж     Пробел — занос"
 ## Сколько кредитов стоит. Платят один раз, взорванную потом привозят даром.
 @export var price: int = 0
 @export var max_armor: int = 45
@@ -55,7 +63,7 @@ const WHEEL_RADIUS: float = 0.5
 @export var turn: float = 1.9
 @export var can_drift: bool = true
 @export_group("Пулемёт")
-@export var gun_action: StringName = &"shoot"
+@export var gun_title: String = "Пулемёт"
 @export var shot_interval: float = 0.13
 @export var shot_damage: int = 2
 @export var shot_range: float = 110.0
@@ -67,14 +75,27 @@ const WHEEL_RADIUS: float = 0.5
 ## Пушка, ракеты или бомбы. Пусто — такого оружия нет.
 @export var heavy: WeaponData
 @export var heavy_title: String = ""
-@export var heavy_action: StringName = &"aim"
+## Тяжёлое оружие выбрано первым, как пушка у танка.
+@export var is_heavy_first: bool = false
 ## Сколько снарядов в залпе, пауза между ними и перезарядка.
 @export var heavy_count: int = 1
 @export var heavy_gap: float = 0.1
 @export var heavy_reload: float = 2.0
 ## Во сколько раз снаряд крупнее обычного.
 @export var heavy_size: float = 1.0
+@export_group("Ракеты с наведением")
+## Летят за целью, которую захватил прицел. Без захвата — прямо.
+@export var missile: WeaponData
+@export var missile_title: String = "Ракеты"
+@export var missile_count: int = 2
+@export var missile_gap: float = 0.22
+@export var missile_reload: float = 9.0
+@export var missile_size: float = 1.0
+## Откуда вылетают, от середины машины. Вторая ракета — с другого борта.
+@export var missile_place := Vector3(1.0, 1.2, -0.5)
 @export_group("Тело и камера")
+## Угол обзора с прицелом (ПКМ).
+@export var zoom_fov: float = 34.0
 ## Героя за рулём заменяет лежачая капсула: длина, радиус и высота середины.
 @export var body_length: float = 3.5
 @export var body_radius: float = 0.95
@@ -113,6 +134,18 @@ var _heavy_left: int = 0
 var _heavy_wait: float = 0.0
 
 var _aim: Vector2 = Vector2.ZERO
+## Выбранное оружие: место в списке get_weapons.
+var slot: int = 0
+## Прицел (ПКМ): от нуля до единицы.
+var zoom: float = 0.0
+var missile_ready: float = 1.0
+var _missile_left: int = 0
+var _missile_wait: float = 0.0
+## Кого захватывает прицел ракет и насколько захват готов.
+var lock: Robot
+var lock_part: float = 0.0
+var _slots: Array[Slot] = []
+var _click: AudioStreamPlayer
 var _fires: bool = false
 var _barrel: int = 0
 var _recoil: float = 0.0
@@ -140,6 +173,17 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	armor = max_armor
 	is_owned = price == 0
+	_find_slots()
+	if not has_node("Heavy"):
+		var launch := AudioStreamPlayer3D.new()
+		launch.name = "Heavy"
+		launch.stream = SALVO
+		launch.volume_db = -7.0
+		launch.unit_size = 14.0
+		launch.max_distance = 190.0
+		launch.max_polyphony = 4
+		launch.bus = &"SFX"
+		add_child(launch)
 	if Network.mode != Network.Mode.SERVER:
 		_find_parts()
 		_make_effects()
@@ -253,6 +297,10 @@ func _set_driver(peer: int, place: Vector3, yaw: float) -> void:
 
 ## Сажает водителя. У вошедшего посреди боя его фигура может появиться чуть позже.
 func _seat() -> void:
+	slot = 0
+	zoom = 0.0
+	lock = null
+	lock_part = 0.0
 	_hero = _find_hero(driver) if driver else null
 	if _hero == null:
 		return
@@ -505,6 +553,7 @@ func after_move(hero: Player, before: Vector3, delta: float) -> void:
 	_crash(hero, before, delta)
 	_update_gun(hero, delta)
 	_update_heavy(hero, delta)
+	_update_missiles(hero, delta)
 	_publish_wait -= delta
 	if Network.is_online() and _publish_wait <= 0.0:
 		_publish_wait = 0.06
@@ -568,14 +617,73 @@ func _crash(hero: Player, before: Vector3, delta: float) -> void:
 ## Приборы: название, доля от нуля до единицы, цвет.
 func get_rows() -> Array[Array]:
 	var part: float = float(armor) / max_armor
-	var rows: Array[Array] = [
+	return [
 		["Броня", part, Color(0.45, 0.9, 0.55) if part > 0.35 else Color(1.0, 0.35, 0.25)],
 		["Форсаж", boost, Color(1.0, 1.0, 1.0)],
-		["Нагрев", minf(heat, 1.0), Color(1.0, 0.3, 0.2) if is_overheated else Color(1.0, 0.7, 0.25)],
 	]
-	if heavy:
-		rows.append([heavy_title, heavy_ready, Color(1.0, 1.0, 1.0) if heavy_ready >= 1.0 else Color(0.6, 0.6, 0.65)])
+
+
+## Оружие по порядку клавиш: название, готовность от нуля до единицы, цвет полоски.
+func get_weapons() -> Array[Array]:
+	var rows: Array[Array] = []
+	for kind: Slot in _slots:
+		match kind:
+			Slot.GUN:
+				rows.append([gun_title, 1.0 - minf(heat, 1.0), Color(1.0, 0.3, 0.2) if is_overheated else Color.WHITE])
+			Slot.HEAVY:
+				rows.append([heavy_title, heavy_ready, Color.WHITE if heavy_ready >= 1.0 else Color(0.6, 0.6, 0.65)])
+			Slot.MISSILE:
+				rows.append([missile_title, missile_ready, Color.WHITE if missile_ready >= 1.0 else Color(0.6, 0.6, 0.65)])
 	return rows
+
+
+## Щелчок приборов: слышит только водитель.
+func _beep(pitch: float) -> void:
+	if _click == null:
+		_click = AudioStreamPlayer.new()
+		_click.stream = CLICK
+		_click.bus = &"SFX"
+		_click.volume_db = -14.0
+		add_child(_click)
+	_click.pitch_scale = pitch
+	_click.play()
+
+
+func _find_slots() -> void:
+	_slots = [Slot.GUN]
+	if heavy:
+		_slots.insert(0 if is_heavy_first else 1, Slot.HEAVY)
+	if missile:
+		_slots.append(Slot.MISSILE)
+
+
+## Выбирает оружие по номеру в списке.
+func choose_weapon(index: int) -> void:
+	if index < 0 or index >= _slots.size() or index == slot:
+		return
+	slot = index
+	_wait_for_trigger = Input.is_action_pressed("shoot")
+	lock = null
+	lock_part = 0.0
+	_beep(1.0)
+
+
+func _is_pulled(hero: Player, kind: Slot) -> bool:
+	return hero.is_controlled() and not _wait_for_trigger and _slots[slot] == kind and Input.is_action_pressed("shoot")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _has_hero() or not _hero.is_local or not _hero.is_controlled():
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key: int = event.physical_keycode
+		if key >= KEY_1 and key <= KEY_3:
+			choose_weapon(key - KEY_1)
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			choose_weapon((slot + 1) % _slots.size())
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			choose_weapon((slot - 1 + _slots.size()) % _slots.size())
 
 
 ## Точка, куда на самом деле попадёт оружие: её рисуют приборы.
@@ -603,10 +711,10 @@ func _update_gun(hero: Player, delta: float) -> void:
 	var from: Vector3 = _get_pivot(hero)
 	var way: Vector3 = from.direction_to(hero.get_look_point())
 	_aim = _turn_gun(Vector2(atan2(-way.x, -way.z), asin(clampf(way.y, -1.0, 1.0))), delta)
-	var is_pulled: bool = hero.is_controlled() and Input.is_action_pressed(gun_action)
-	if not Input.is_action_pressed("shoot") and not Input.is_action_pressed("aim"):
+	if not Input.is_action_pressed("shoot"):
 		_wait_for_trigger = false
-	_fires = is_pulled and not _wait_for_trigger and not is_overheated
+	zoom = move_toward(zoom, float(hero.is_controlled() and Input.is_action_pressed("aim")), delta * 6.0)
+	_fires = _is_pulled(hero, Slot.GUN) and not is_overheated
 	if _fires and _shot_wait <= 0.0:
 		_shot_wait = shot_interval
 		heat += shot_heat
@@ -667,7 +775,7 @@ func _update_heavy(hero: Player, delta: float) -> void:
 		return
 	if _heavy_left == 0:
 		heavy_ready = minf(heavy_ready + delta / heavy_reload, 1.0)
-		if heavy_ready < 1.0 or _wait_for_trigger or not hero.is_controlled() or not Input.is_action_pressed(heavy_action):
+		if heavy_ready < 1.0 or not _is_pulled(hero, Slot.HEAVY):
 			return
 		_heavy_left = heavy_count
 		_heavy_wait = 0.0
@@ -712,6 +820,85 @@ func _show_aim(aim: Vector2, is_firing: bool) -> void:
 	if multiplayer.get_remote_sender_id() == driver:
 		_aim = aim
 		_fires = is_firing
+
+
+# --- Ракеты с наведением ---
+
+func _update_missiles(hero: Player, delta: float) -> void:
+	if missile == null:
+		return
+	_find_lock(hero, delta)
+	if _missile_left == 0:
+		missile_ready = minf(missile_ready + delta / missile_reload, 1.0)
+		if missile_ready < 1.0 or not _is_pulled(hero, Slot.MISSILE):
+			return
+		_missile_left = missile_count
+		_missile_wait = 0.0
+	_missile_wait -= delta
+	if _missile_wait > 0.0:
+		return
+	_missile_wait = missile_gap
+	_missile_left -= 1
+	missile_ready = float(_missile_left) / missile_count
+	var side := Vector3(missile_place.x if _missile_left % 2 else -missile_place.x, missile_place.y, missile_place.z)
+	var from: Vector3 = hero.global_position + global_basis * side
+	var way: Vector3 = from.direction_to(hero.get_look_point())
+	# Ракета сперва уходит чуть вверх и вбок, потом доворачивает на цель.
+	var target: Robot = lock if lock_part >= 1.0 else null
+	if target:
+		way = (way + global_basis.x * (0.12 if _missile_left % 2 else -0.12) + Vector3.UP * 0.1).normalized()
+	_launch_missile(from, way, target, true)
+	if Network.is_online():
+		_show_missile.rpc(from, way, target.get_path() if target else NodePath())
+
+
+## Захват: враг ближе всех к середине прицела. Держи его в прицеле, пока рамка не сомкнётся.
+func _find_lock(hero: Player, delta: float) -> void:
+	if _slots[slot] != Slot.MISSILE or not hero.is_controlled():
+		lock = null
+		lock_part = 0.0
+		return
+	var camera: Camera3D = hero.get_camera()
+	var from: Vector3 = camera.global_position
+	var ahead: Vector3 = -camera.global_basis.z
+	var best: Robot = null
+	var best_angle: float = LOCK_CONE
+	for robot: Robot in get_tree().get_nodes_in_group("enemies"):
+		if robot.team == hero.team or not robot.health.is_alive() or robot.is_cloaked:
+			continue
+		var to: Vector3 = robot.get_aim_point() - from
+		if to.length() > LOCK_RANGE:
+			continue
+		var angle: float = ahead.angle_to(to)
+		# Уже захваченную цель держим охотнее, чтобы рамка не прыгала.
+		if robot == lock:
+			angle *= 0.6
+		if angle < best_angle:
+			best_angle = angle
+			best = robot
+	if best != lock:
+		lock = best
+		lock_part = 0.0
+	elif lock:
+		var before: float = lock_part
+		lock_part = minf(lock_part + delta / LOCK_TIME, 1.0)
+		if lock_part >= 1.0 and before < 1.0:
+			_beep(1.6)
+
+
+func _launch_missile(from: Vector3, way: Vector3, target: Robot, is_real: bool) -> void:
+	var shell: HeroShell = HeroShell.launch_from(_hero.get_blaster(), missile, from, way, is_real, [_hero.get_rid()], missile_size)
+	shell.target = target
+	$Heavy.pitch_scale = randf_range(1.15, 1.3)
+	$Heavy.play()
+	if is_real:
+		CameraShake.add(_hero.get_camera(), global_position, 0.2)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _show_missile(from: Vector3, way: Vector3, target: NodePath) -> void:
+	if multiplayer.get_remote_sender_id() == driver and _has_hero() and Network.mode != Network.Mode.SERVER:
+		_launch_missile(from, way, get_node_or_null(target) as Robot, false)
 
 
 # --- Как это выглядит ---

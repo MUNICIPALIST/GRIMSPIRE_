@@ -11,6 +11,10 @@ const ROCKET_SPEED: float = 75.0
 const GRENADE_SPEED: float = 34.0
 const GRENADE_RISE: float = 3.0
 const GRAVITY: float = 17.0
+## Ракета с наведением: когда начинает поворачивать и как быстро, радиан в секунду.
+const HOMING_DELAY: float = 0.18
+const HOMING_TURN: float = 3.2
+const RETARGET_RANGE: float = 45.0
 
 static var _meshes: Array[Mesh] = []
 
@@ -19,6 +23,14 @@ var is_real: bool = false
 var blaster: Blaster
 var weapon: WeaponData
 var exclude: Array[RID] = []
+## Цель ракеты с наведением. Пусто — летит прямо.
+var target: Robot:
+	set(value):
+		target = value
+		is_homing = is_homing or value != null
+## Цель погибла — ракета ищет новую рядом.
+var is_homing: bool = false
+var _search_wait: float = 0.0
 
 var _velocity: Vector3
 var _time: float = 0.0
@@ -38,7 +50,7 @@ static func launch(owner: Blaster, from: Vector3, way: Vector3, real: bool, skip
 
 ## Снаряд боевой машины. Описание у него своё, а не от пушки в руках. Бомба
 ## (граната) летит с готовой скоростью way.
-static func launch_from(owner: Blaster, data: WeaponData, from: Vector3, way: Vector3, real: bool, skip: Array[RID], size: float) -> void:
+static func launch_from(owner: Blaster, data: WeaponData, from: Vector3, way: Vector3, real: bool, skip: Array[RID], size: float) -> HeroShell:
 	var shell := HeroShell.new()
 	shell.blaster = owner
 	shell.weapon = data
@@ -49,6 +61,7 @@ static func launch_from(owner: Blaster, data: WeaponData, from: Vector3, way: Ve
 	shell.scale = Vector3.ONE * size
 	if data.shell == Kind.GRENADE:
 		shell._velocity = way
+	return shell
 
 
 func _start(from: Vector3, way: Vector3) -> void:
@@ -67,7 +80,15 @@ func _start(from: Vector3, way: Vector3) -> void:
 func _physics_process(delta: float) -> void:
 	_time += delta
 	if weapon.shell == Kind.ROCKET:
-		_velocity = _velocity.normalized() * minf(_velocity.length() + 130.0 * delta, ROCKET_SPEED)
+		var way: Vector3 = _velocity.normalized()
+		if is_homing and (not is_instance_valid(target) or not target.health.is_alive()):
+			_find_new_target()
+		if is_instance_valid(target) and target.health.is_alive() and _time > HOMING_DELAY:
+			var wish: Vector3 = global_position.direction_to(target.get_aim_point())
+			var angle: float = way.angle_to(wish)
+			if angle > 0.001:
+				way = way.slerp(wish, minf(HOMING_TURN * delta / angle, 1.0)).normalized()
+		_velocity = way * minf(_velocity.length() + 130.0 * delta, ROCKET_SPEED)
 	else:
 		_velocity += Vector3.DOWN * GRAVITY * delta
 	var next: Vector3 = global_position + _velocity * delta
@@ -82,6 +103,22 @@ func _physics_process(delta: float) -> void:
 	else:
 		global_position = next
 		_turn()
+
+
+func _find_new_target() -> void:
+	_search_wait -= get_physics_process_delta_time()
+	if _search_wait > 0.0 or not is_instance_valid(blaster):
+		return
+	_search_wait = 0.15
+	var best: float = RETARGET_RANGE
+	for robot: Robot in get_tree().get_nodes_in_group("enemies"):
+		if robot.team == blaster.team or not robot.health.is_alive() or robot.is_cloaked:
+			continue
+		var to: Vector3 = robot.get_aim_point() - global_position
+		# Назад ракета не разворачивается.
+		if to.length() < best and to.dot(_velocity) > 0.0:
+			best = to.length()
+			target = robot
 
 
 func _turn() -> void:
