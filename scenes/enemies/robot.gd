@@ -152,7 +152,10 @@ var _pace := AnimationPace.new()
 ## Далеко ли враг от всех (см. FAR_RANGE), когда проверять снова и отдыхает ли он в этот шаг.
 var _is_far: bool = false
 var _far_wait: float = 0.0
-var _far_rest: bool = false
+## Половина врагов отдыхает в чётный шаг, половина в нечётный: нагрузка ровная.
+var _far_rest: bool = randi() % 2 == 0
+## Считать каждого врага через шаг с двойным шагом. Включает выделенный сервер.
+static var half_steps: bool = false
 ## Летает: стены и земля ему не мешают.
 var is_flying: bool = false
 
@@ -374,7 +377,9 @@ func _physics_process(delta: float) -> void:
 		_show_limp(delta)
 		return
 	var stride: float = 1.0
-	if _check_far(delta):
+	# На выделенном сервере так считаются все враги: игрокам состояние и так приходит
+	# 30 раз в секунду, а нагрузка на процессор вдвое меньше.
+	if _check_far(delta) or (half_steps and _hop_time <= 0.0 and _dodge_time <= 0.0 and not is_piloted()):
 		_far_rest = not _far_rest
 		if _far_rest:
 			return

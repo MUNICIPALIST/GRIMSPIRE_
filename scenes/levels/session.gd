@@ -56,6 +56,7 @@ func _start_server() -> void:
 			link.set_timeout(0, 6000, 15000))
 	# Сервер ничего не рисует, больше 60 проходов в секунду ему не нужно.
 	Engine.max_fps = 60
+	Robot.half_steps = true
 	print("Сервер запущен. Порт %d (UDP), версия %s" % [Network.port, Network.get_version()])
 
 
