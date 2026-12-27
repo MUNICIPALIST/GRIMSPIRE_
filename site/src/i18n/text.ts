@@ -2,7 +2,7 @@
 export type Lang = 'en' | 'ru';
 
 /** Версия и размер на случай, если latest.json не ответит. Свежие числа страница берёт сама. */
-export const RELEASE = { version: '0.31.0', size: 690 };
+export const RELEASE = { version: '0.32.0', size: 690 };
 export const DOWNLOAD = '/GrimSpire.zip';
 export const REPO = 'https://github.com/MUNICIPALIST/AIzen';
 
@@ -78,6 +78,7 @@ const en = {
     get: 'Download {v}',
     older: 'Earlier versions',
     list: [
+      ['0.32.0', '27 Dec 2026', 'Twenty waves', ['Base defence now lasts 20 waves: bosses come in pairs from wave 12, and the last wave sends a boss out of every portal', 'A garage for vehicles: press G at the wheel and upgrade armour, engine, guns and loading', 'A live battle behind the main menu', 'The tornado now drags and throws vehicles, helicopters included', 'A destroyed vehicle cooks off its ammunition', 'The server keeps up with big crowds: no more than 70 enemies on the map at once']],
       ['0.31.0', '27 Dec 2026', 'Field missions', ['Three new missions under the open sky: kill the enemy commander before he reaches the base, defuse a charge near the base, hold a landing zone under attack', 'Fixed: turrets in the nests on the base walls never fired in the bases modes', 'Fixed: watchtowers and containers you could walk through in Two Bases and Four Bases', 'Fixed: a cargo left over from the previous battle that could not be picked up', 'A heavier opening sound']],
       ['0.30.3', '27 Dec 2026', 'A new voice', ['The opening screen has a new, more natural voice']],
       ['0.30.2', '27 Dec 2026', 'Your own battle', ['Create a battle on the server yourself: the pause menu now has a window with the map, difficulty and starting credits; everyone on the server moves to the new battle together', 'The server no longer runs out of memory with several players on the big map']],
@@ -190,6 +191,7 @@ const ru: typeof en = {
     get: 'Скачать {v}',
     older: 'Прошлые версии',
     list: [
+      ['0.32.0', '27 декабря 2026', 'Двадцать волн', ['В обороне базы теперь 20 волн: с 12-й боссы идут парами, а в последней босс выходит из каждого портала', 'Гараж техники: нажми G за рулём и улучшай броню, двигатель, орудия и заряжание', 'Живой бой за главным меню', 'Смерч тянет и швыряет технику, вертолёты тоже', 'У подбитой машины рвётся боекомплект', 'Сервер выдерживает большие толпы: на карте не больше 70 врагов сразу']],
       ['0.31.0', '27 декабря 2026', 'Задания в поле', ['Три новых задания под открытым небом: убить командира врага, пока он не дошёл до базы, обезвредить заряд у базы, удержать зону высадки под атакой', 'Исправлено: башни в гнёздах на стенах базы не стреляли в режимах «баз»', 'Исправлено: вышки и контейнеры в «Двух базах» и «Четырёх базах», сквозь которые можно было пройти', 'Исправлено: груз от прошлого боя, который нельзя было забрать', 'Заставка звучит мощнее']],
       ['0.30.3', '27 декабря 2026', 'Новый голос', ['На заставке новый, более живой голос']],
       ['0.30.2', '27 декабря 2026', 'Свой бой', ['Бой на сервере можно создать самому: в меню паузы появилось окно с картой, сложностью и стартовыми кредитами, все игроки переходят в новый бой вместе', 'Серверу больше не тесно в памяти с несколькими игроками на большой карте']],
