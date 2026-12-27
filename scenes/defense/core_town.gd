@@ -8,6 +8,8 @@ extends Node3D
 
 signal changed
 
+## Какую долю здоровья возвращает новый уровень базы в «базах» (число агента).
+const BASES_HEAL: float = 0.35
 const MAX_LEVEL: int = 5
 ## Цена второго, третьего, четвёртого и пятого уровня.
 const PRICES: Array[int] = [300, 700, 1300, 2200]
@@ -149,8 +151,9 @@ func set_rank(item: String, value: int) -> void:
 	_apply()
 	# Новый уровень чинит базу целиком (просьба пользователя, 27.12.2026). Исследования не чинят.
 	if item == "level" and value > 1 and Network.is_host() and _core.health.is_alive():
-		_core.health.current = _core.health.maximum
-		_core.health.changed.emit(_core.health.current, _core.health.maximum)
+		# В «базах» чинит только на треть: иначе компьютер четыре раза бесплатно лечит базу, и бой не кончается.
+		var share: float = BASES_HEAL if Network.is_bases else 1.0
+		_core.health.current = mini(_core.health.current + ceili(_core.health.maximum * share), _core.health.maximum)
 
 
 func describe() -> Array:

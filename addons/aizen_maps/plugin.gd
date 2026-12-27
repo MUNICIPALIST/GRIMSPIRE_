@@ -29,10 +29,19 @@ func _enter_tree() -> void:
 		list.add_item(MAPS[i][0], PLAY + i)
 	list.id_pressed.connect(_on_chosen)
 	add_control_to_container(CONTAINER_TOOLBAR, _menu)
+	# То же меню в «Project → Tools»: кнопку сверху не видно в узком окне.
+	var tools := PopupMenu.new()
+	for i in MAPS.size():
+		tools.add_item("Открыть: " + MAPS[i][0], i)
+	for i in MAPS.size():
+		tools.add_item("Сыграть: " + MAPS[i][0], PLAY + i)
+	tools.id_pressed.connect(_on_chosen)
+	add_tool_submenu_item("Карты GrimSpire", tools)
 
 
 func _exit_tree() -> void:
 	remove_control_from_container(CONTAINER_TOOLBAR, _menu)
+	remove_tool_menu_item("Карты GrimSpire")
 	_menu.queue_free()
 
 

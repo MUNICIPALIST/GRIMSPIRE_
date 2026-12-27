@@ -282,6 +282,9 @@ func _add_vehicle_cards() -> void:
 	for item: String in VEHICLES:
 		if _find_vehicle(item):
 			_add_card(item)
+	# Раздел без товаров (карта без техники) прячем.
+	for i in TABS.size():
+		%Tabs.get_child(i).visible = TABS[i][1].is_empty() or TABS[i][1].any(func(item: String) -> bool: return _cards.has(item))
 
 
 ## Разделы сверху: слова с чертой, как в главном меню. Группу кнопок задаёт код.

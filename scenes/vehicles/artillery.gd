@@ -133,7 +133,7 @@ func _launch(from: Vector3, way: Vector3, index: int, is_real: bool) -> void:
 	Blast.burst(get_parent(), from + along * 1.2, 0.9)
 	Blast.burst(get_parent(), from + along * 3.0, 0.5)
 	if is_real:
-		CameraShake.add(_hero.get_camera(), global_position, 1.3)
+		CameraShake.add(_hero.get_camera(), global_position, 0.6)
 	_whistle(from, way)
 
 
@@ -146,6 +146,9 @@ func _whistle(from: Vector3, push: Vector3) -> void:
 	if time < lead + 0.3:
 		return
 	get_tree().create_timer(time - lead, false).timeout.connect(func() -> void:
+		# За время полёта бой мог закончиться.
+		if not is_inside_tree() or get_tree().current_scene == null:
+			return
 		var sound := AudioStreamPlayer3D.new()
 		sound.stream = WHISTLE
 		sound.bus = &"SFX"
