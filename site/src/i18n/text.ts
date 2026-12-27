@@ -2,7 +2,7 @@
 export type Lang = 'en' | 'ru';
 
 /** Версия и размер на случай, если latest.json не ответит. Свежие числа страница берёт сама. */
-export const RELEASE = { version: '0.35.1', size: 690 };
+export const RELEASE = { version: '0.36.0', size: 690 };
 export const DOWNLOAD = '/GrimSpire.zip';
 export const REPO = 'https://github.com/MUNICIPALIST/AIzen';
 
@@ -78,6 +78,7 @@ const en = {
     get: 'Download {v}',
     older: 'Earlier versions',
     list: [
+      ['0.36.0', '27 Dec 2026', 'Grenades, boss shields, gunships', ['Four grenade types: frag, cryo, fire and cluster. Alt+G switches, the throw is twice as fast and hits almost three times harder.', 'Every boss now raises an energy shield and fires rockets from launchers on its back. Arachna has 3.5 times more health.', 'Helicopter and jet cannons fire explosive rounds: strafing a crowd finally works.', 'Base cabin: Space takes you back down to the ground.', 'Commander view: hold the right mouse button to rotate and tilt the camera, the middle button drags the map.', 'The nuke deals 600 damage and its cloud is denser.', 'Soldiers differ in colour, more detailed howitzer, flak truck and hoverbike, a better water jet on the Dam.']],
       ['0.35.1', '27 Dec 2026', 'Fixes', ['Bosses have their battle phases again (broken in 0.35.0).', 'Giants: the head is a real weak spot, the Leviathan no longer sinks into buildings.', 'The Manta flies within reach of turrets.', 'Weapon wheel: picking with a click no longer fires; the melee strike is instant when there is no wheel.']],
       ['0.35.0', '27 Dec 2026', 'Giants, air raiders and the weapon wheel', ['Giants in late waves: the Colossus, the Broodmother and the Leviathan, more than twice the size of the bosses. They come out of the huge gates at the edge of the map.', 'Three new flying enemies: the Wasp swarm, the Kite that dives and explodes, and the Manta bomber.', 'Weapon wheel: hold X and pick a weapon with the mouse or a number. A short tap is still the melee strike.', 'Fixed: the crouch walk, the hero no longer slides on the knees.']],
       ['0.34.1', '27 Dec 2026', 'Boss arrivals and camouflage', ['Each boss arrives its own way: the Titan drops from orbit in fire, Arachna bursts out of the ground, the Dreadnought descends from the clouds.', 'Vehicles are painted in camouflage instead of the pale factory coat.', 'Fixed: the boss intro camera could end up inside a building.', 'Fixed: vehicle icons in the shop could be shot point-blank.']],
@@ -197,6 +198,7 @@ const ru: typeof en = {
     get: 'Скачать {v}',
     older: 'Прошлые версии',
     list: [
+      ['0.36.0', '27 декабря 2026', 'Гранаты, щиты боссов, пушки авиации', ['Четыре вида гранат: фугас, крио, огонь и кассета. Alt+G меняет вид, бросок вдвое быстрее и бьёт почти втрое сильнее.', 'Каждый босс включает энергощит и стреляет ракетами из установок на спине. У Арахны в 3,5 раза больше здоровья.', 'Пушки вертолёта и самолёта стреляют разрывными: по толпе с воздуха теперь попадаешь.', 'Рубка базы: пробел спускает на землю.', 'Командир: правая кнопка мыши крутит и наклоняет камеру, средняя тащит карту.', 'Ядерный заряд снимает 600, гриб плотнее.', 'Солдаты различаются цветом, подробнее гаубица, зенитка и ховербайк, новая струя воды на «Плотине».']],
       ['0.35.1', '27 декабря 2026', 'Исправления', ['У боссов снова есть фазы боя (сломались в 0.35.0).', 'Гиганты: голова — настоящее слабое место, Левиафан больше не снижается в здания.', '«Скат» летит в досягаемости башен.', 'Карусель оружия: выбор кликом больше не стреляет; удар без карусели срабатывает сразу.']],
       ['0.35.0', '27 декабря 2026', 'Гиганты, воздушные враги и карусель оружия', ['Гиганты на поздних волнах: Колосс, Матка и Левиафан, в два с лишним раза больше боссов. Выходят из огромных ворот у края карты.', 'Три новых летающих врага: стая «Ос», «Коршун», который пикирует и взрывается, и бомбардировщик «Скат».', 'Карусель оружия: держи X и выбери оружие мышью или цифрой. Короткое нажатие — прежний удар.', 'Исправлено: ходьба в приседе, герой больше не едет на коленях.']],
       ['0.34.1', '27 декабря 2026', 'Появление боссов и камуфляж', ['Каждый босс приходит по-своему: Титан падает с орбиты в огне, Арахна прорывается из-под земли, Дредноут спускается из туч.', 'Техника в камуфляже вместо светлой заводской краски.', 'Исправлено: камера в ролике босса могла встать внутрь постройки.', 'Исправлено: значки техники в магазине могли быть сняты в упор.']],
