@@ -13,6 +13,15 @@ uniform vec3 tint : source_color = vec3(1.0);
 uniform float wear : hint_range(0.0, 1.5) = 0.8;
 // Грязь в щелях и пыль на верхних листах.
 uniform float dirt : hint_range(0.0, 1.5) = 0.8;
+// Камуфляж: три краски пятнами поверх светлой заводской. 0 — заводская краска как есть.
+uniform float camo : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 camo_a : source_color = vec3(0.2, 0.23, 0.15);
+uniform vec3 camo_b : source_color = vec3(0.11, 0.13, 0.1);
+uniform vec3 camo_c : source_color = vec3(0.05, 0.05, 0.05);
+// Размер пятен: больше число — мельче пятна.
+uniform float camo_scale = 0.55;
+// Яркие заводские метки (жёлтые полосы) приглушаются до этого цвета.
+uniform vec3 mark : source_color = vec3(0.55, 0.3, 0.06);
 
 varying vec3 own_point;
 varying vec3 world_point;
@@ -32,7 +41,23 @@ float body_noise(vec3 p, vec3 n) {
 }
 
 void fragment() {
-	vec3 color = texture(albedo_texture, UV).rgb * tint;
+	vec3 color = texture(albedo_texture, UV).rgb;
+	if (camo > 0.0) {
+		float bright = dot(color, vec3(0.299, 0.587, 0.114));
+		float high = max(color.r, max(color.g, color.b));
+		float vivid = (high - min(color.r, min(color.g, color.b))) / max(high, 0.001);
+		// Крашеный лист — светлый и почти серый. Тёмные узлы, резина и стекло остаются как были.
+		float coat = smoothstep(0.085, 0.13, bright) * (1.0 - smoothstep(0.4, 0.6, vivid));
+		vec3 n0 = normalize(cross(dFdx(own_point), dFdy(own_point)));
+		float blob = body_noise(own_point * camo_scale + 3.7, n0) * 0.75 + body_noise(own_point * camo_scale * 2.7 + 11.0, n0) * 0.25;
+		float edge = 0.012;
+		vec3 pattern = mix(camo_a, camo_b, smoothstep(0.5 - edge, 0.5 + edge, blob));
+		pattern = mix(pattern, camo_c, smoothstep(0.63 - edge, 0.63 + edge, blob));
+		// Запечённые тени и стыки листов остаются: краска умножается на прежнюю яркость.
+		color = mix(color, pattern * clamp(bright / 0.2, 0.3, 1.3), coat * camo);
+		color = mix(color, mark * bright * 1.4, smoothstep(0.55, 0.75, vivid) * smoothstep(0.2, 0.4, bright) * camo);
+	}
+	color *= tint;
 	vec3 orm = texture(orm_texture, UV).rgb;
 	float away = length(VERTEX);
 	float rough = orm.g;
