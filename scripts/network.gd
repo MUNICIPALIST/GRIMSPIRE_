@@ -60,6 +60,11 @@ static var bind_address: String = "*"
 static var message: String = ""
 
 
+## Во сколько раз больше кредитов в начале боя. Задаёт тот, кто создал бой
+## на сервере (окно «Новый бой» в меню паузы).
+static var money_factor: float = 1.0
+
+
 static func is_online() -> bool:
 	return mode != Mode.SOLO
 

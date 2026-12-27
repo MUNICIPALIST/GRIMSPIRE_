@@ -1,7 +1,7 @@
 """Голос заставки: «GrimSpire. Hold the line.»
 
-Исходные фразы говорит диктор Windows (см. README рядом), здесь они становятся
-низким «кинематографичным» голосом: ниже тон, второй слой ещё ниже, насыщение,
+Исходные фразы говорит нейросетевой голос Piper (см. README рядом), здесь к нему
+добавляется немного низа и плотности,
 эхо большого зала, удар и нарастающий гул перед названием.
 Запуск: blender -b --python deploy/voice/intro.py -- папка_с_фразами выход.wav
 """
@@ -9,13 +9,19 @@ import sys, wave
 import numpy as np
 
 RATE = 44100
-src, out = sys.argv[sys.argv.index("--") + 1:][:2]
+args = sys.argv[sys.argv.index("--") + 1:]
+src, out = args[:2]
+# Тон (1 — как записано), доля слоя октавой ниже, плотность.
+TONE, DEEP, DRIVE = (float(v) for v in (args[2:5] if len(args) >= 5 else ("0.94", "0.22", "1.3")))
 rng = np.random.default_rng(7)
 
 
 def load(name):
     with wave.open(f"{src}/{name}.wav") as f:
         data = np.frombuffer(f.readframes(f.getnframes()), np.int16).astype(np.float64) / 32768
+        rate = f.getframerate()
+    # Piper пишет 22 кГц: приводим к общей частоте.
+    data = np.interp(np.arange(0, len(data) - 1, rate / RATE), np.arange(len(data)), data)
     loud = np.flatnonzero(np.abs(data) > 0.02)
     return data[max(loud[0] - 400, 0):loud[-1] + 2000]
 
@@ -38,12 +44,13 @@ def highpass(data, cutoff):
 
 def voice(name):
     raw = load(name)
-    main = shift(raw, 0.84)
-    deep = shift(raw, 0.84 * 0.5)[::2][:len(main)]          # октавой ниже, та же длина
+    main = shift(raw, TONE)
+    deep = shift(raw, TONE * 0.5)[::2][:len(main)]          # октавой ниже, та же длина
     deep = np.pad(deep, (0, len(main) - len(deep)))
-    mix = main + lowpass(deep, 900) * 0.55
-    mix = highpass(mix, 70) + lowpass(mix, 260) * 0.5       # грудь
-    mix = np.tanh(mix * 2.6) / np.tanh(2.6)                 # плотность
+    mix = main + lowpass(deep, 900) * DEEP
+    mix = highpass(mix, 70) + lowpass(mix, 260) * 0.3       # грудь
+    mix = mix / np.abs(mix).max()
+    mix = np.tanh(mix * DRIVE) / np.tanh(DRIVE)                 # плотность
     return mix / np.abs(mix).max()
 
 

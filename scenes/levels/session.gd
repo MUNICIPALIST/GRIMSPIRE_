@@ -15,6 +15,8 @@ const CONNECT_TIMEOUT: float = 8.0
 const RETRY_DELAY: float = 3.0
 ## Запас соединений сверх игроков: через них смотрят, кто на сервере.
 const GUESTS: int = 16
+## Больше стартовых кредитов сервер не даст.
+const MONEY_LIMIT: float = 20.0
 
 var _heroes: Dictionary[int, Player] = {}
 var _is_joined: bool = false
@@ -23,6 +25,7 @@ var _is_retrying: bool = false
 
 
 func _ready() -> void:
+	add_to_group("session")
 	spawner.spawn_function = _create_hero
 	match Network.mode:
 		Network.Mode.SERVER:
@@ -110,6 +113,40 @@ func _request_join(protocol: String, kind: String = "defense", wished_team: int 
 		waves.restart_match()
 
 
+## Игрок на сервере создаёт новый бой: карта, сложность, стартовые кредиты.
+## Все, кто сейчас играет, переходят в него вместе.
+func request_new_match(kind: String, difficulty: int, money: float) -> void:
+	_request_new_match.rpc_id(1, kind, difficulty, money)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_new_match(kind: String, difficulty: int, money: float) -> void:
+	if not multiplayer.is_server() or _is_retrying or not _heroes.has(multiplayer.get_remote_sender_id()) or not Network.KINDS.has(kind):
+		return
+	_is_retrying = true
+	Difficulty.level = clampi(difficulty, 0, Difficulty.LEVELS.size() - 1)
+	Network.money_factor = clampf(money, 1.0, MONEY_LIMIT)
+	print("Новый бой: %s, сложность %d, кредиты x%s" % [Network.KINDS[kind].title, Difficulty.level, Network.money_factor])
+	_move_to.rpc(kind, Difficulty.level)
+	await get_tree().create_timer(0.5).timeout
+	Network.switch_server.call_deferred(get_tree(), kind)
+
+
+## Сервер открывает новый бой: идём туда же.
+@rpc("authority", "call_remote", "reliable")
+func _move_to(kind: String, difficulty: int) -> void:
+	_is_retrying = true
+	multiplayer.multiplayer_peer.close()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	Network.set_kind(kind)
+	Difficulty.level = difficulty
+	get_tree().paused = false
+	LoadingScreen.main.open()
+	# Сервер меняет карту около трёх секунд.
+	await get_tree().create_timer(RETRY_DELAY).timeout
+	Network.open_level(get_tree())
+
+
 func _on_peer_left(id: int) -> void:
 	if not _heroes.has(id):
 		return
@@ -120,6 +157,10 @@ func _on_peer_left(id: int) -> void:
 	waves.hero_left(id)
 	if _heroes.is_empty():
 		waves.stop_match()
+		if not _is_retrying and not is_equal_approx(Network.money_factor, 1.0):
+			# Особые правила жили, пока в бою кто-то был.
+			Network.money_factor = 1.0
+			Network.switch_server.call_deferred(get_tree(), Network.get_kind())
 
 
 ## Команды садятся по кругу: в «Двух базах» чётные места у синих, нечётные

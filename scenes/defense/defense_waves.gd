@@ -216,6 +216,7 @@ func _allow_mobs() -> void:
 
 func _ready() -> void:
 	_allow_mobs()
+	start_credits = roundi(start_credits * Network.money_factor)
 	credits = start_credits
 	_first_waves = waves.duplicate()
 	_count_waves()

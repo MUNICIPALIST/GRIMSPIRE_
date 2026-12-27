@@ -1008,6 +1008,12 @@ const TEXTS: Dictionary[String, String] = {
 	"E — выйти     ЛКМ — огонь     ПКМ — вид сверху на цель     Мышь — направление и дальность     1–2 — оружие": "E: get out     LMB: fire     RMB: top view of the target     Mouse: bearing and range     1–2: weapon",
 	"ВРЕМЯ ВЫШЛО: БАЗЫ РУШАТСЯ": "TIME IS UP: BASES ARE FALLING",
 	"ЧЕРЕЗ МИНУТУ БАЗЫ НАЧНУТ РУШИТЬСЯ": "BASES START FALLING IN ONE MINUTE",
+	"Новый бой на сервере": "New battle on the server",
+	"Кредиты в начале": "Starting credits",
+	"Втрое больше": "Three times more",
+	"В 10 раз больше": "Ten times more",
+	"Текущий бой закончится, все игроки перейдут в новый": "The current battle ends, all players move to the new one",
+	"Создать бой": "Create battle",
 	# техника 0.30.0
 	"E — выйти     ЛКМ — огонь     ПКМ — прицел     1–3 или колесо — оружие     Shift — форсаж     Пробел — занос": "E: get out     LMB: fire     RMB: sight     1–3 or wheel: weapon     Shift: boost     Space: drift",
 	"E — выйти     ЛКМ — огонь     ПКМ — прицел     1–3 или колесо — оружие     Shift — форсаж": "E: get out     LMB: fire     RMB: sight     1–3 or wheel: weapon     Shift: boost",

@@ -40,6 +40,18 @@ func _ready() -> void:
 	%SaveButton.pressed.connect(_save)
 	%RetryButton.pressed.connect(_retry)
 	%StyleButton.pressed.connect(_next_style)
+	if Network.is_online():
+		# Игроки сами создают бой на сервере: карта, сложность, кредиты.
+		var setup := MatchSetup.new()
+		$Center.add_child(setup)
+		var button := Button.new()
+		button.text = "Новый бой на сервере"
+		button.custom_minimum_size = _resume_button.custom_minimum_size
+		button.pressed.connect(func() -> void:
+			$Center/Panel.hide()
+			setup.show())
+		setup.hidden.connect($Center/Panel.show)
+		_restart_button.add_sibling(button)
 	_show_style()
 
 
