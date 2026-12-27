@@ -168,6 +168,9 @@ func _show_death() -> void:
 	for i in 8:
 		Blast.burst(get_parent(), _visual.global_position + Vector3(randf_range(-3, 3), randf_range(-1, 1), randf_range(-3, 3)), randf_range(0.8, 1.5))
 		await get_tree().create_timer(0.2, false).timeout
+		# За время паузы бой могли начать заново, и босса уже нет на карте.
+		if not is_inside_tree():
+			return
 	var place: Vector3 = _visual.global_position
 	_visual.hide()
 	Debris.throw_plates(get_parent(), place, 18, 3.2, Color(0.3, 0.32, 0.36), Vector3.UP * 6.0)
