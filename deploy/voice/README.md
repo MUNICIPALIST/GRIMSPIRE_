@@ -9,10 +9,10 @@ echo "Grim Spire." | piper.exe -m en_US-norman-medium.onnx --length_scale 1.2 --
 
 `intro.py` делает из них `assets/audio/voice_intro.wav`: чуть ниже тон, слой октавой ниже,
 эхо зала, удар и гул. Три числа в конце — тон, доля нижнего слоя, плотность. Пользователь выбрал
-вариант «norman deep»:
+вариант «norman deep» с «киношными» слоями (последнее число — их сила, выбрал пользователь):
 
 ```
-blender -b --python deploy/voice/intro.py -- deploy/voice assets/audio/voice_intro.wav 0.9 0.25 1.3
+blender -b --python deploy/voice/intro.py -- deploy/voice assets/audio/voice_intro.wav 0.9 0.25 1.3 1.0
 ```
 
 Голос «ryan» звучит лучше, но у него лицензия CC BY-NC-SA (только некоммерческое), поэтому не взят.
