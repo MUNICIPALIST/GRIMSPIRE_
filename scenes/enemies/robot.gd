@@ -74,6 +74,8 @@ const WARNING_TIME: float = 0.45
 const REPATH_INTERVAL: float = 0.2
 ## База и башни стоят на месте: дорогу к ним так часто искать незачем.
 const STILL_REPATH: float = 8.0
+## Старше стольких секунд дорогу ищем заново, даже если цель на месте.
+const PATH_AGE_LIMIT: float = 10.0
 ## Поиск дороги по большой карте — около миллисекунды. Больше стольких
 ## поисков за шаг физики не делаем, остальные мобы ждут следующего шага.
 const PATHS_PER_STEP: int = 2
@@ -157,6 +159,8 @@ var _far_rest: bool = randi() % 2 == 0
 var _map_version: int = 0
 var _path_wish := Vector3(INF, INF, INF)
 var _path_version: int = 0
+var _path_age: float = 0.0
+var _path_from := Vector3(INF, INF, INF)
 ## Считать каждого врага через шаг с двойным шагом. Включает выделенный сервер.
 static var half_steps: bool = false
 ## Летает: стены и земля ему не мешают.
@@ -651,6 +655,7 @@ func _get_pulled(delta: float) -> void:
 
 ## Отбрасывает от точки. Великанов не сдвинуть.
 func knock_back(from: Vector3) -> void:
+	_path_wish = Vector3(INF, INF, INF)
 	if not is_head_deadly or _knock_wait > 0.0:
 		return
 	_knock_wait = 1.0
@@ -661,6 +666,7 @@ func knock_back(from: Vector3) -> void:
 
 ## Швыряет моба: так делает смерч. Великанов не поднять.
 func hurl(push: Vector3, time: float) -> void:
+	_path_wish = Vector3(INF, INF, INF)
 	if not is_head_deadly:
 		return
 	velocity = push
@@ -836,7 +842,7 @@ func _find_structure() -> Structure:
 ## Встать и держать место. INF отменяет приказ.
 func take_post(point: Vector3) -> void:
 	if has_post() != point.is_finite() or (point.is_finite() and point.distance_to(post) > POST_REACH):
-		_repath_timer = 0.0
+		_drop_path()
 	post = point
 	if has_post():
 		# Боец уйдёт со своего пути, а потом пойдёт к цели напрямик.
@@ -942,7 +948,7 @@ func _go_to_cover() -> void:
 		_cover_time = COVER_TIME + best_distance / walk_speed
 		# К укрытию подходим вплотную, а к героям — нет.
 		_agent.target_desired_distance = 0.4
-		_repath_timer = 0.0
+		_drop_path()
 
 
 ## От кого прятаться: ближайший чужой герой, даже если робот шёл к базе.
@@ -1036,24 +1042,39 @@ func _direction_along_path(delta: float) -> Vector3:
 		_repath_timer = minf(_repath_timer, randf_range(0.0, 1.0))
 	if goal and (not is_same(_path_target, _target) or _has_reached_route()):
 		_repath_timer = 0.0
-	if _repath_timer <= 0.0 and _may_search():
-		_repath_timer = _get_repath_time()
-		_path_target = _target
+	_path_age += delta
+	if _repath_timer <= 0.0:
 		# Цель почти не сдвинулась, а карта та же: прежняя дорога годится, новую не ищем.
 		# Сам поиск (около миллисекунды) запускает запись target_position.
 		var wish: Vector3 = _get_destination()
 		var slack: float = maxf(global_position.distance_to(wish) * 0.06, 0.8)
-		if wish.distance_to(_path_wish) > slack or map_version != _path_version or _agent.is_navigation_finished():
+		var is_needed: bool = wish.distance_to(_path_wish) > slack or map_version != _path_version or _path_age > PATH_AGE_LIMIT or _agent.is_navigation_finished()
+		if not is_needed:
+			_repath_timer = _get_repath_time()
+			_path_target = _target
+		elif _may_search():
+			_repath_timer = _get_repath_time()
+			_path_target = _target
 			_path_wish = wish
 			_path_version = map_version
+			_path_age = 0.0
+			_path_from = global_position
 			_agent.target_position = wish
 	if _agent.is_navigation_finished():
-		# Дорога кончилась раньше цели: следующую ищем скоро.
-		_repath_timer = minf(_repath_timer, REPATH_INTERVAL)
+		# Дорога кончилась раньше цели: следующую ищем скоро. Но если с этого же места
+		# уже искали (герой на крыше или площадке), то реже: иначе такие враги
+		# занимают всю очередь поиска, и новые стоят у портала без дороги.
+		_repath_timer = minf(_repath_timer, REPATH_INTERVAL if global_position.distance_to(_path_from) > 1.5 else 1.0)
 		return Vector3.ZERO
 	var direction: Vector3 = _agent.get_next_path_position() - global_position
 	direction.y = 0.0
 	return direction.normalized()
+
+
+## Врага сдвинули или ему дали новое дело: прежняя дорога не годится, ищем заново.
+func _drop_path() -> void:
+	_repath_timer = 0.0
+	_path_wish = Vector3(INF, INF, INF)
 
 
 ## Куда идти: сначала точки пути, потом сама цель.
@@ -1063,8 +1084,7 @@ func _may_search() -> bool:
 		_path_frame = frame
 		_path_count = 0
 	_path_count += 1
-	# На большой карте один поиск стоит около миллисекунды: серверу хватает одного за шаг.
-	return _path_count <= (1 if half_steps else PATHS_PER_STEP)
+	return _path_count <= PATHS_PER_STEP
 
 
 ## Чем дальше герой, тем реже нужна новая дорога к нему.
@@ -1170,7 +1190,7 @@ func _leap_to_road() -> void:
 	_hop_from = global_position
 	_hop_to = place
 	_hop_time = HOP_TIME
-	_repath_timer = 0.0
+	_drop_path()
 
 
 ## Точка у цели, до которой точно можно дойти: на земле, а не на крыше.

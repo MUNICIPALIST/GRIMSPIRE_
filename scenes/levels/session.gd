@@ -51,6 +51,8 @@ func _start_server() -> void:
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 	# Пропавший без прощания игрок (вылет, обрыв) уходит из списка за 6–15 с, а не за 30.
 	multiplayer.peer_connected.connect(func(id: int) -> void:
+		if peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+			return
 		var link: ENetPacketPeer = peer.get_peer(id)
 		if link:
 			link.set_timeout(0, 6000, 15000))

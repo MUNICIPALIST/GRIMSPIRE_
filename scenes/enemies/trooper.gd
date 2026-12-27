@@ -89,7 +89,7 @@ func take_order(value: Squad.Duty, number: int, angle: float) -> void:
 	_order_age = 0.0
 	_post = _choose_post()
 	_is_moving = true
-	_repath_timer = 0.0
+	_drop_path()
 
 
 ## Перебирает точки вокруг героя и берёт лучшую: откуда его видно,

@@ -111,5 +111,5 @@ func _change_place() -> void:
 	_cover_point = NavigationServer3D.map_get_closest_point(_agent.get_navigation_map(), wish)
 	_cover_time = 2.6
 	_agent.target_desired_distance = 0.4
-	_repath_timer = 0.0
+	_drop_path()
 	state = State.COVER

@@ -59,6 +59,9 @@ func update(delta: float) -> void:
 	var frame: int = Engine.get_physics_frames()
 	if frame == _last_frame:
 		return
+	# Время считаем сами, по шагам физики: бойцы на сервере думают через шаг
+	# и приносят удвоенное время, а зовут нас вразнобой.
+	delta = minf(float(frame - _last_frame) / Engine.physics_ticks_per_second, 0.1)
 	_last_frame = frame
 	members = members.filter(func(trooper: Variant) -> bool: return is_instance_valid(trooper) and trooper.health.is_alive())
 	if members.is_empty():
