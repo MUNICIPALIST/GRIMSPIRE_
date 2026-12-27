@@ -1,4 +1,4 @@
-"""Выкладывает сайт игры на https://aizen.jeanark.dev
+"""Выкладывает сайт игры на https://grimspire.jeanark.dev
 
     python deploy/site.py
 
@@ -32,7 +32,7 @@ if [ -d {FOLDER} ]; then sudo mv {FOLDER} {FOLDER}.old; fi
 sudo mv {FOLDER}.new {FOLDER}
 sudo rm -rf {FOLDER}.old"""
     subprocess.run(["ssh", *SSH_OPTIONS, HOST, script], input=archive.getvalue(), check=True)
-    print("Готово: https://aizen.jeanark.dev")
+    print("Готово: https://grimspire.jeanark.dev")
 
 
 if __name__ == "__main__":

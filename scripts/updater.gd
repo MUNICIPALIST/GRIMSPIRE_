@@ -11,10 +11,10 @@ signal update_found(version: String)
 ## Обновлять нечего, или не получилось. Во втором случае есть причина.
 signal finished(problem: String)
 
-const DEFAULT_URL: String = "https://aizen.jeanark.dev/"
+const DEFAULT_URL: String = "https://grimspire.jeanark.dev/"
 ## Запасной адрес того же сервера, если сайт не ответил. Подделать обновление
 ## нельзя и здесь: сведения о версии подписаны.
-const SPARE_URL: String = "http://" + Network.SERVER_ADDRESS + "/"
+const SPARE_URL: String = "http://56.228.131.45/"
 const PUBLIC_KEY: String = """-----BEGIN PUBLIC KEY-----
 MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAo1/WWZnT65DbL5qafz8I
 unUicwPFQAeNAD7iJCuDM6Js82LwIg1CV/i1MnNqw3LTb58YiWGoHhGQ0OSWQKSd

@@ -14,7 +14,7 @@ const MAX_PLAYERS: int = 4
 ## если изменилось то, что передаётся по сети: тогда нужно обновить и сервер.
 const PROTOCOL: String = "0.28.0"
 ## Наш сервер в интернете: сюда подключаемся и отсюда берём обновления.
-const SERVER_ADDRESS: String = "56.228.131.45"
+const SERVER_ADDRESS: String = "grimspire.jeanark.dev"
 const DEFAULT_PORT: int = 7777
 const LEVEL: String = "res://scenes/levels/test_level.tscn"
 ## Режим обороны: в одиночку и по сети.
