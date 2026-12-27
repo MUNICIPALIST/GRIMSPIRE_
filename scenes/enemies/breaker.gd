@@ -18,9 +18,19 @@ var _wind: float = 0.0
 var _jump_time: float = 0.0
 var _from: Vector3
 var _to: Vector3
+var _in_air: bool = false
+## Когда думал в последний раз: если его держали (чёрная дыра, ослепление), прыжок срывается.
+var _think_frame: int = 0
 
 
 func _think(delta: float) -> void:
+	var frame: int = Engine.get_physics_frames()
+	var was_held: bool = frame - _think_frame > 6
+	_think_frame = frame
+	if _jump_time > 0.0 and was_held:
+		_jump_time = 0.0
+		_cancel.rpc()
+		return
 	if _jump_time > 0.0:
 		_jump_time -= delta
 		var share: float = clampf(1.0 - _jump_time / FLIGHT, 0.0, 1.0)
@@ -46,6 +56,10 @@ func _think(delta: float) -> void:
 			var foot: Vector3 = prey.get_foot()
 			var back: Vector3 = ((global_position - foot) * Vector3(1, 0, 1)).normalized()
 			_to = foot + back * 2.8
+			# Не в стену и не в соседнюю башню. Крыши в карте проходов не годятся.
+			var open: Vector3 = NavigationServer3D.map_get_closest_point(_agent.get_navigation_map(), _to)
+			if absf(open.y - foot.y) < 1.5:
+				_to = open
 			_wind = WINDUP
 			_jump_wait = WAIT / Difficulty.get_value("rate")
 			_warn.rpc(_to)
@@ -73,8 +87,7 @@ func _land() -> void:
 	for turret: Turret in get_tree().get_nodes_in_group("turrets"):
 		if turret.team != team and not turret.is_mounted and turret.health.is_alive() and turret.get_foot().distance_to(_to) < SLAM_RADIUS:
 			turret.take_robot_damage(ceili(turret.health.maximum * SLAM_SHARE))
-			turret.stun(SLAM_STUN)
-	_slam.rpc(_to)
+	_slam.rpc(_to, damage * 2)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -86,16 +99,32 @@ func _warn(point: Vector3) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _take_off() -> void:
-	_play_once("Run")
+	_in_air = true
+	_player.play("Run", 0.1)
+
+
+@rpc("authority", "call_local", "reliable")
+func _cancel() -> void:
+	_in_air = false
+
+
+func _animate(is_warning: bool) -> void:
+	if not _in_air:
+		super(is_warning)
 
 
 ## Попал ли удар по герою, решает компьютер самого героя.
 @rpc("authority", "call_local", "reliable")
-func _slam(point: Vector3) -> void:
+func _slam(point: Vector3, power: int) -> void:
+	_in_air = false
 	_play_once("Look")
+	# Оглушение башен видят все: каждый считает его у себя.
+	for turret: Turret in get_tree().get_nodes_in_group("turrets"):
+		if turret.team != team and not turret.is_mounted and turret.get_foot().distance_to(point) < SLAM_RADIUS:
+			turret.stun(SLAM_STUN)
 	if Network.mode != Network.Mode.SERVER:
 		Blast.burst(get_parent(), point + Vector3.UP * 0.4, 2.6)
 		CameraShake.add(get_viewport().get_camera_3d(), point, 0.7)
 	var hero: Player = Player.find_local(get_tree())
 	if hero and hero.team != team and hero.health.is_alive() and hero.global_position.distance_to(point) < SLAM_RADIUS:
-		hero.take_damage(damage * 2, Player.Source.MELEE, get_title())
+		hero.take_damage(power, Player.Source.MELEE, get_title())

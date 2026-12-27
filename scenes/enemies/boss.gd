@@ -423,6 +423,7 @@ func _check_phase() -> void:
 	var now: int = 1 + int(share <= PHASES[0]) + int(share <= PHASES[1])
 	if now <= _phase or not health.is_alive():
 		return
+	var before: int = _phase
 	_phase = now
 	_roar()
 	Debris.throw_plates(get_parent(), get_aim_point(), 10, 2.4, Color(0.5, 0.2, 0.18), Vector3.UP * 4.0)
@@ -430,10 +431,10 @@ func _check_phase() -> void:
 	if _phase == 3:
 		_rest_color = Color(1.0, 0.12, 0.02, 0.22)
 		_flash_material.albedo_color = _rest_color
-	if _phase == 2 and not Network.is_bases:
+	if before < 2 and not Network.is_bases:
 		get_tree().create_timer(2.6, false).timeout.connect(_announce.bind("ОХОТА НА БАШНИ"))
 	if Network.is_host():
-		if _phase == 2:
+		if before < 2:
 			_hunt_time = HUNT_TIME + STUN_TIME
 		walk_speed *= 1.2
 		_stun()

@@ -696,7 +696,7 @@ func make_elite(kind: Elite) -> void:
 				damage += 1
 	_rest_color = Color(ELITE_COLORS[kind], 0.14)
 	_flash_material.albedo_color = _rest_color
-	_visual.scale = Vector3.ONE * 1.18
+	_visual.scale *= 1.18
 	Team.add_glow_ring(self, ELITE_COLORS[kind], clampf(aim_height * 0.8, 0.8, 2.4))
 
 
