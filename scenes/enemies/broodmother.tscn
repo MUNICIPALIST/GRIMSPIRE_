@@ -9,4 +9,4 @@ damage = 5
 bounty = 700
 
 [node name="Health" parent="." index="1"]
-maximum = 700
+maximum = 2100

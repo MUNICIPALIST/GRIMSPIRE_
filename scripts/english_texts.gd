@@ -499,6 +499,7 @@ const TEXTS: Dictionary[String, String] = {
 	"АРАХНА": "ARACHNA",
 	"коконы": "cocoons",
 	"КОКОН ЛОПНУЛ": "COCOON BURST",
+	"ЩИТ ПОД ТОКОМ: НЕ ПОДХОДИ!": "SHIELD IS LIVE: KEEP AWAY!",
 	"Щит держат два светящихся кокона на брюхе. Заходи сзади": "Two glowing cocoons on its belly hold the shield. Get behind it",
 	"ФАЗА 2: ОНА ГЛУШИТ БАШНИ!": "PHASE 2: IT JAMS TURRETS!",
 	"ФАЗА 3: ОНА ПРЫГАЕТ — ОТБЕГАЙ!": "PHASE 3: IT LEAPS — RUN!",

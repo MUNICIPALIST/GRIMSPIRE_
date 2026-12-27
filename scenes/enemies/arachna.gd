@@ -2,6 +2,7 @@ class_name Arachna
 extends Boss
 ## Арахна — босс-паук. Шесть ног шагают сами: каждая ступня стоит на земле,
 ## пока тело не уйдёт далеко, потом переступает.
+## Время от времени включает электрический щит: урон вдвое меньше, рядом бьёт током.
 ## 1 — щит держат два кокона на брюхе, из них лезут пауки;
 ## 2 — импульс отключает башни, а по земле идёт волна;
 ## 3 — прыгает на героя и водит лазером.
@@ -9,6 +10,13 @@ extends Boss
 const EMP_RANGE: float = 24.0
 const EMP_TIME: float = 7.0
 const JUMP_TIME: float = 1.25
+## Электрический щит: включается сам, режет урон вдвое (как щит оракула) и бьёт током тех, кто рядом.
+const SHIELD_TIME: float = 6.0
+const SHIELD_PAUSE: float = 13.0
+const SHOCK_RANGE: float = 7.0
+const SHOCK_INTERVAL: float = 1.0
+const SHOCK_DAMAGE: int = 1
+const SHIELD_SHADER: Shader = preload("res://scenes/enemies/electric_shield.gdshader")
 const JUMP_RADIUS: float = 5.0
 ## Устройство ног в размерах модели: плечо, бедро и голень.
 const HIP_X: float = 0.12
@@ -25,6 +33,12 @@ var _jump_wait: float = 6.0
 var _jump_left: float = 0.0
 var _emp_wait: float = 4.0
 var _legs: Array[Dictionary] = []
+var _shield_wait: float = 7.0
+var _shock_wait: float = 0.0
+var _shield_ball: MeshInstance3D
+var _shield_look: ShaderMaterial
+var _shield_lamp: OmniLight3D
+var _shield_power: float = 0.0
 
 
 func _init() -> void:
@@ -77,6 +91,53 @@ func _process(delta: float) -> void:
 	super(delta)
 	if _visual.visible and Network.mode != Network.Mode.SERVER:
 		_move_legs(delta)
+	if Network.mode != Network.Mode.SERVER:
+		_show_shield(delta)
+
+
+## Шар с разрядами вокруг тела. Он же бьёт током своего героя: попал ли удар,
+## решает компьютер самого героя.
+func _show_shield(delta: float) -> void:
+	var is_on: bool = is_warded and state != State.DEAD
+	if _shield_ball == null:
+		if not is_on:
+			return
+		_shield_look = ShaderMaterial.new()
+		_shield_look.shader = SHIELD_SHADER
+		var ball := SphereMesh.new()
+		ball.radius = 1.0
+		ball.height = 2.0
+		ball.material = _shield_look
+		_shield_ball = MeshInstance3D.new()
+		_shield_ball.mesh = ball
+		_shield_ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_shield_ball.set_meta(Toaster.KEEP, true)
+		_shield_ball.scale = Vector3(1.0, 0.72, 1.0) * 4.6 * giant
+		_shield_ball.position.y = 2.2 * giant
+		_visual.add_child(_shield_ball)
+		_shield_ball.scale /= _visual.scale.x
+		_shield_ball.position /= _visual.scale.x
+		_shield_lamp = OmniLight3D.new()
+		_shield_lamp.light_color = Color(0.4, 0.75, 1.0)
+		_shield_lamp.omni_range = 14.0 * giant
+		_shield_lamp.position.y = 2.5 * giant
+		add_child(_shield_lamp)
+		_announce("ЩИТ ПОД ТОКОМ: НЕ ПОДХОДИ!")
+	elif is_on and _shield_power <= 0.0:
+		_announce("ЩИТ ПОД ТОКОМ: НЕ ПОДХОДИ!")
+	_shield_power = move_toward(_shield_power, 1.0 if is_on else 0.0, delta * 3.0)
+	_shield_ball.visible = _shield_power > 0.0
+	_shield_look.set_shader_parameter("power", _shield_power)
+	_shield_lamp.light_energy = _shield_power * randf_range(2.0, 4.0)
+	_shock_wait -= delta
+	if not is_on or _shock_wait > 0.0:
+		return
+	_shock_wait = SHOCK_INTERVAL
+	var hero: Player = Player.find_local(get_tree())
+	if hero and hero.team != team and hero.health.is_alive() and not hero.is_inside \
+			and hero.global_position.distance_to(global_position) < SHOCK_RANGE * giant:
+		hero.take_damage(SHOCK_DAMAGE, Player.Source.OTHER, boss_name)
+		Impact.burst(get_tree(), hero.get_aim_point(), Vector3.UP, 1.4)
 
 
 func _move_legs(delta: float) -> void:
@@ -146,6 +207,10 @@ func _path_to_hips() -> NodePath:
 # --- Удары ---
 
 func _use_powers(delta: float) -> void:
+	_shield_wait -= delta
+	if _shield_wait <= 0.0:
+		_shield_wait = SHIELD_TIME + SHIELD_PAUSE / Difficulty.get_value("rate")
+		ward(SHIELD_TIME)
 	_jump_wait -= delta
 	_emp_wait -= delta
 	if _phase >= 2 and _emp_wait <= 0.0:
