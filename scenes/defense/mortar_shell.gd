@@ -99,7 +99,9 @@ func _explode() -> void:
 		Team.hurt_by_mob(get_tree(), _to, radius, team, hero_damage, shooter_title)
 	elif is_real:
 		Team.hurt_others(get_tree(), _to, radius, team, _damage / 2, mini(_damage, 45), mini(_damage, 45))
-	if is_real:
+	if is_real and is_nuke:
+		get_tree().call_group("map_ruin", "nuke_at", _to)
+	elif is_real:
 		Cover.hurt_all(get_tree(), _to, radius * 0.8, maxi(maxi(_damage, ruin_damage), hero_damage * 6))
 	if is_nuke:
 		NukeBlast.show_at(get_parent(), _to)

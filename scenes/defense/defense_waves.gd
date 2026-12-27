@@ -60,7 +60,7 @@ const MAX_TOWERS: int = 40
 const SUPPLY_REWARD: int = 360
 ## Аванпосты обороны: где стоят и сколько кредитов в секунду дают на первом уровне.
 const FIELD_POSTS: Array[Vector3] = [Vector3(74, 0, 43), Vector3(-74, 0, 43), Vector3(0, 0, -86)]
-const POST_INCOME: float = 2.0
+const POST_INCOME: float = 1.0
 ## Задание в здании: через сколько секунд волны и сколько за него дают.
 const MISSION_DELAY: float = 7.0
 const MISSION_REWARD: int = 500

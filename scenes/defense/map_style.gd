@@ -259,6 +259,20 @@ func shake_at(point: Vector3, size: float) -> void:
 			Debris.throw_plates(self, thing.place.origin + Vector3.UP, 7, 1.8, Color(0.4, 0.37, 0.33), Vector3.UP * 3.0)
 
 
+## Ядерный заряд сносит в круге всё, а не только хрупкое. К новой волне вещи вернутся.
+func nuke_at(point: Vector3, radius: float) -> void:
+	var thrown: int = 0
+	for thing in _things:
+		if thing.is_broken or thing.size < 1.0:
+			continue
+		if Vector2(thing.place.origin.x - point.x, thing.place.origin.z - point.z).length() < radius:
+			thing.is_broken = true
+			thing.size = 0.01
+			thrown += 1
+			if thrown <= 6:
+				Debris.throw_plates(self, thing.place.origin + Vector3.UP, 7, 1.8, Color(0.4, 0.37, 0.33), Vector3.UP * 3.0)
+
+
 func _repair_things() -> void:
 	for thing in _things:
 		thing.is_broken = false

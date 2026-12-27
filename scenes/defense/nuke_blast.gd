@@ -15,6 +15,8 @@ const LIFE: float = 16.0
 const FLASH_RANGE: float = 160.0
 ## Радиус выжженного круга, м.
 const SCAR_RADIUS: float = 15.0
+## В этом круге пропадают вещи вида карты (ежи, шпили, вывески).
+const STYLE_RADIUS: float = 18.0
 ## Сколько жара остаётся в складках остывшего гриба.
 const EMBERS: float = 0.4
 
@@ -37,6 +39,7 @@ func _run() -> void:
 	CameraShake.add(get_viewport().get_camera_3d(), middle, 4.0)
 	_shine(middle)
 	GroundMarks.add_nuke_scar(self, middle, SCAR_RADIUS)
+	get_tree().call_group("map_style", "nuke_at", middle, STYLE_RADIUS)
 	var tween: Tween = create_tween().set_parallel()
 	for ring: Array in RINGS:
 		for i: int in ring[1]:

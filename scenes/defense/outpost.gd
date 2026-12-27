@@ -1,7 +1,8 @@
 class_name Outpost
 extends Node3D
 ## Точка на карте «Четыре базы» и аванпост в обороне.
-## В обороне (is_field) у занятого аванпоста есть свои пушки и три уровня: E рядом — улучшить. Чьи бойцы или герои одни стоят рядом, того она
+## В обороне (is_field) занятый аванпост — малая база: пять уровней (E рядом — улучшить), свои пушки,
+## со 2-го уровня защитное поле, с 3-го лечит героев внутри, с 4-го бьёт врагов импульсом. Чьи бойцы или герои одни стоят рядом, того она
 ## и станет. Владелец получает кредиты каждую секунду. Решает сервер, игрокам
 ## состояние приходит одним числом из BasesMatch.post_states.
 
@@ -14,15 +15,35 @@ const CAPTURE_TIME: float = 6.0
 const NOBODY := Color(0.75, 0.8, 0.85)
 const LETTERS: Array[String] = ["A", "B", "C", "D", "E"]
 ## Аванпост в обороне: цена второго и третьего уровня, доход каждого уровня, пушки по уровням.
-const MAX_LEVEL: int = 3
-const PRICES: Array[int] = [400, 800]
-const LEVEL_INCOME: Array[float] = [1.0, 2.0, 3.5]
+const MAX_LEVEL: int = 5
+const PRICES: Array[int] = [300, 600, 1000, 1600]
+const LEVEL_INCOME: Array[float] = [1.0, 1.5, 2.0, 2.5, 3.0]
 const GUNS: Array[Array] = [
 	[[Turret.Kind.GUN, 2]],
 	[[Turret.Kind.GUN, 3], [Turret.Kind.MORTAR, 2]],
-	[[Turret.Kind.GUN, 4], [Turret.Kind.MORTAR, 3], [Turret.Kind.ROCKET, 2], [Turret.Kind.TESLA, 2]],
+	[[Turret.Kind.GUN, 4], [Turret.Kind.MORTAR, 3], [Turret.Kind.ROCKET, 2]],
+	[[Turret.Kind.GUN, 4], [Turret.Kind.MORTAR, 3], [Turret.Kind.ROCKET, 3], [Turret.Kind.TESLA, 3]],
+	[[Turret.Kind.GUN, 5], [Turret.Kind.MORTAR, 4], [Turret.Kind.ROCKET, 4], [Turret.Kind.TESLA, 4], [Turret.Kind.LASER, 3], [Turret.Kind.RAIL, 3]],
 ]
-const GUN_POINTS: Array[Vector3] = [Vector3(3.2, 0, 3.2), Vector3(-3.2, 0, -3.2), Vector3(3.2, 0, -3.2), Vector3(-3.2, 0, 3.2)]
+const GUN_POINTS: Array[Vector3] = [Vector3(3.2, 0, 3.2), Vector3(-3.2, 0, -3.2), Vector3(3.2, 0, -3.2), Vector3(-3.2, 0, 3.2), Vector3(4.6, 0, 0), Vector3(-4.6, 0, 0)]
+## Что даёт следующий уровень: подсказка у кнопки улучшения.
+const NEXT: Array[String] = ["", "защитное поле, миномёт", "лечение героев, ракеты", "импульс по врагам, тесла", "лазер и рельса"]
+## Защитное поле: запас по уровням, ширина у земли и верх, через сколько секунд без ударов заряжается,
+## какую долю запаса набирает в секунду и через сколько возвращается сбитое.
+const SHIELD_POWER: Array[int] = [0, 80, 150, 240, 360]
+const SHIELD_WIDTH: float = 9.5
+const SHIELD_TOP: float = 7.0
+const SHIELD_WAIT: float = 6.0
+const SHIELD_CHARGE: float = 0.1
+const SHIELD_RETURN: float = 18.0
+## Лечение героев внутри поля: раз в столько секунд, доля здоровья по уровням.
+const HEAL_TIME: float = 2.0
+const HEAL_SHARE: Array[float] = [0.0, 0.0, 0.05, 0.08, 0.12]
+## Импульс: урон по уровням, круг, пауза.
+const PULSE_DAMAGE: Array[int] = [0, 0, 0, 18, 36]
+const PULSE_RADIUS: float = 12.0
+const PULSE_COOLDOWN: float = 8.0
+const WAVE: PackedScene = preload("res://scenes/player/ability_wave.tscn")
 
 ## Чья точка. Минус один — ничья.
 var holder: int = -1
@@ -42,6 +63,15 @@ var _time: float = 0.0
 var _guns: Array[Turret] = []
 var _gun_state: int = -1
 var _title: Label3D
+var _dome: EnergyDome
+## Держит ли поле удар: это и уходит игрокам по сети.
+var is_shield_up: bool = true
+var _shield_left: float = 0.0
+var _shield_seen: int = 0
+var _shield_quiet: float = 0.0
+var _shield_down: float = 0.0
+var _heal_time: float = 0.0
+var _pulse_time: float = 0.0
 
 
 func _ready() -> void:
@@ -140,6 +170,21 @@ func _place_guns() -> void:
 		if is_instance_valid(gun):
 			gun.queue_free()
 	_guns.clear()
+	if _dome:
+		_dome.queue_free()
+		_dome = null
+	if state >= 2:
+		_dome = EnergyDome.new()
+		_dome.name = "Dome%d" % level
+		_dome.team = Team.BLUE
+		_dome.max_power = SHIELD_POWER[level - 1]
+		add_child(_dome)
+		_dome.cover(SHIELD_WIDTH, SHIELD_TOP)
+		_shield_left = SHIELD_POWER[level - 1]
+		_shield_seen = _dome.max_power
+		_shield_down = 0.0
+		is_shield_up = true
+		_dome.power = _dome.max_power
 	if state == 0:
 		return
 	var wished: Array = GUNS[level - 1]
@@ -177,15 +222,19 @@ func load_save(state: Variant) -> void:
 # --- Для сети: хозяин, захватчик и доля в одном числе ---
 
 func pack() -> int:
-	return level * 100000 + (holder + 1) * 10000 + (taker + 1) * 1000 + int(progress * 100.0)
+	return int(is_shield_up) * 1000000 + level * 100000 + (holder + 1) * 10000 + (taker + 1) * 1000 + int(progress * 100.0)
 
 
 func unpack(value: int) -> void:
-	level = clampi(value / 100000, 1, MAX_LEVEL)
+	level = clampi(value / 100000 % 10, 1, MAX_LEVEL)
 	holder = value / 10000 % 10 - 1
 	taker = value / 1000 % 10 - 1
 	progress = value % 1000 / 100.0
 	_place_guns()
+	if not Network.is_host():
+		is_shield_up = value >= 1000000
+		if _dome:
+			_dome.power = _dome.max_power if is_shield_up else 0
 
 
 func get_color() -> Color:
@@ -206,9 +255,11 @@ func _paint() -> void:
 		var is_near: bool = hero != null and hero.global_position.distance_to(global_position) < RANGE * 2.0
 		var text: String = tr("АВАНПОСТ %s") % letter
 		if holder == Team.BLUE:
-			text += "\n" + tr("уровень %d · +%d в секунду") % [level, floori(get_income())]
+			text += "\n" + tr("уровень %d · +%s в секунду") % [level, String.num(get_income(), 1)]
+			if _dome:
+				text += "\n" + (tr("поле держит") if is_shield_up else tr("поле сбито"))
 			if is_near and get_price() >= 0:
-				text += "\n" + tr("E — улучшить: %d") % get_price()
+				text += "\n" + tr("E — улучшить: %d") % get_price() + " · " + tr(NEXT[level])
 		elif progress > 0.0 and taker == Team.BLUE:
 			text += "\n" + tr("захват %d%%") % roundi(progress * 100.0)
 		else:
@@ -217,7 +268,62 @@ func _paint() -> void:
 		_title.modulate = color.lerp(Color.WHITE, 0.4)
 
 
+## Сервер: поле заряжается, герои внутри лечатся, импульс бьёт врагов.
+func _guard(delta: float) -> void:
+	if _dome:
+		# Удары принимает сам купол: по убыли его запаса видно, что в него попали.
+		if _dome.power < _shield_seen:
+			_shield_quiet = 0.0
+			_shield_left = _dome.power
+		_shield_quiet += delta
+		if not _dome.is_up():
+			_shield_down += delta
+			if _shield_down >= SHIELD_RETURN:
+				_shield_down = 0.0
+				_shield_left = _dome.max_power
+		elif _shield_quiet > SHIELD_WAIT:
+			_shield_left = minf(_shield_left + _dome.max_power * SHIELD_CHARGE * delta, _dome.max_power)
+		_dome.power = floori(_shield_left)
+		_shield_seen = _dome.power
+		is_shield_up = _dome.is_up()
+	_heal_time -= delta
+	if _heal_time <= 0.0 and HEAL_SHARE[level - 1] > 0.0:
+		_heal_time = HEAL_TIME
+		for hero: Player in get_tree().get_nodes_in_group("player"):
+			if hero.team == holder and hero.health.is_alive() and hero.health.current < hero.health.maximum and hero.global_position.distance_to(global_position) < SHIELD_WIDTH:
+				hero.health.current += maxi(roundi(hero.health.maximum * HEAL_SHARE[level - 1]), 1)
+	_pulse_time -= delta
+	if _pulse_time <= 0.0 and PULSE_DAMAGE[level - 1] > 0:
+		_pulse_time = 0.5
+		if not _find_foes(PULSE_RADIUS * 0.7).is_empty():
+			_pulse_time = PULSE_COOLDOWN
+			_strike.rpc()
+
+
+func _find_foes(reach: float) -> Array[Robot]:
+	var foes: Array[Robot] = []
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		var robot := node as Robot
+		if robot and robot.team != holder and robot.health.is_alive() and not robot.is_flying and robot.global_position.distance_to(global_position) < reach:
+			foes.append(robot)
+	return foes
+
+
+@rpc("authority", "call_local", "reliable")
+func _strike() -> void:
+	if Network.mode != Network.Mode.SERVER:
+		var wave: AbilityWave = WAVE.instantiate()
+		add_child(wave)
+		wave.play(global_position, Team.COLORS[Team.BLUE], PULSE_RADIUS)
+	for robot: Robot in _find_foes(PULSE_RADIUS):
+		robot.chill(0.5, 2.5)
+		if Network.is_host():
+			robot.take_damage(PULSE_DAMAGE[level - 1])
+
+
 func _physics_process(delta: float) -> void:
+	if is_field and holder == Team.BLUE and Network.is_host():
+		_guard(delta)
 	_time -= delta
 	if _time <= 0.0 and Network.mode != Network.Mode.SERVER:
 		_time = 0.12

@@ -13,7 +13,7 @@ size = Vector3(3.8, 2.6, 6.2)
 
 [node name="Artillery" type="Node3D"]
 script = ExtResource("1")
-help = "E — выйти     ЛКМ — огонь     ПКМ — вид сверху на цель     Мышь — направление и дальность     1–2 — оружие"
+help = "E — выйти     ЛКМ — огонь     ПКМ — вид сверху на цель     Колесо — ближе и дальше     Мышь — направление и дальность     1–2 — оружие"
 is_heavy_first = true
 missile = ExtResource("w1")
 missile_title = "Залп"

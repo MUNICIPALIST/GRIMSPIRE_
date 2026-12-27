@@ -34,8 +34,8 @@ const HINTS: Dictionary[Kind, String] = {
 const COSTS: Dictionary[Kind, int] = {Kind.GUN: 100, Kind.RAIL: 175, Kind.MORTAR: 200, Kind.CRYO: 125, Kind.LASER: 260, Kind.TESLA: 220, Kind.ROCKET: 320, Kind.DOOM: 900, Kind.STORM: 800, Kind.ORBITAL: 1200}
 ## С какого уровня базы башню можно строить.
 const BASE_LEVELS: Dictionary[Kind, int] = {Kind.TESLA: 2, Kind.ROCKET: 2, Kind.LASER: 3, Kind.STORM: 3, Kind.DOOM: 4, Kind.ORBITAL: 5}
-const DAMAGE: Dictionary[Kind, int] = {Kind.GUN: 1, Kind.RAIL: 8, Kind.MORTAR: 5, Kind.CRYO: 1, Kind.LASER: 1, Kind.TESLA: 3, Kind.ROCKET: 5, Kind.DOOM: 60, Kind.STORM: 9, Kind.ORBITAL: 70}
-const INTERVAL: Dictionary[Kind, float] = {Kind.GUN: 0.35, Kind.RAIL: 2.6, Kind.MORTAR: 3.0, Kind.CRYO: 0.8, Kind.LASER: 0.2, Kind.TESLA: 1.2, Kind.ROCKET: 2.8, Kind.DOOM: 5.0, Kind.STORM: 1.4, Kind.ORBITAL: 12.0}
+const DAMAGE: Dictionary[Kind, int] = {Kind.GUN: 1, Kind.RAIL: 8, Kind.MORTAR: 5, Kind.CRYO: 1, Kind.LASER: 1, Kind.TESLA: 3, Kind.ROCKET: 5, Kind.DOOM: 42, Kind.STORM: 9, Kind.ORBITAL: 70}
+const INTERVAL: Dictionary[Kind, float] = {Kind.GUN: 0.35, Kind.RAIL: 2.6, Kind.MORTAR: 3.0, Kind.CRYO: 0.8, Kind.LASER: 0.2, Kind.TESLA: 1.2, Kind.ROCKET: 2.8, Kind.DOOM: 6.5, Kind.STORM: 1.4, Kind.ORBITAL: 12.0}
 const RANGE: Dictionary[Kind, float] = {Kind.GUN: 18.0, Kind.RAIL: 32.0, Kind.MORTAR: 28.0, Kind.CRYO: 10.0, Kind.LASER: 24.0, Kind.TESLA: 13.0, Kind.ROCKET: 38.0, Kind.DOOM: 50.0, Kind.STORM: 26.0, Kind.ORBITAL: 80.0}
 ## Три уровня доступны сразу, четвёртый и пятый открывает уровень базы.
 const FREE_LEVELS: int = 3

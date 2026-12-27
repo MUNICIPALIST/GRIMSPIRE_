@@ -28,6 +28,13 @@ const NAVIGATION_DELAY: float = 2.5
 ## Обвал ранит тех, кто внутри.
 const COLLAPSE_DAMAGE: int = 60
 const MAX_DUST: int = 10
+## Ядерный заряд: в этом круге не остаётся ни стен, ни вещей, ни укрытий.
+const NUKE_RADIUS: float = 18.0
+## Здание, которого круг коснулся ближе этого от стен, рушится целиком.
+const NUKE_FLATTEN: float = 9.0
+const NUKE_POWER: float = 5000.0
+## Снесённое ядерным зарядом не чинится столько волн (в «базах» — минут).
+const NUKE_REST: int = 3
 
 
 class Prop:
@@ -85,6 +92,39 @@ func chip_at(point: Vector3, radius: float, damage: int) -> void:
 func _ask_chip(point: Vector3, radius: float, damage: int) -> void:
 	if Network.is_host() and point.is_finite() and HitGuard.find_shooter(self):
 		_hurt(point, clampf(radius, 0.1, 12.0), clampi(damage, 0, 300))
+
+
+## Ядерный заряд: сносит всё в круге. Игрок по сети просит об этом сервер.
+func nuke_at(point: Vector3) -> void:
+	if Network.is_host():
+		_nuke(point)
+	else:
+		_ask_nuke.rpc_id(1, point)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ask_nuke(point: Vector3) -> void:
+	if Network.is_host() and point.is_finite() and HitGuard.find_shooter(self):
+		_nuke(point)
+
+
+func _nuke(point: Vector3) -> void:
+	_hurt(point, NUKE_RADIUS, NUKE_POWER)
+	for i in _buildings.size():
+		var building: Building = _buildings[i]
+		if not building.has_inside(point, NUKE_RADIUS + 0.5):
+			continue
+		if building.has_inside(point, NUKE_FLATTEN) and not _get_ruin(i).is_collapsed:
+			_collapse.rpc(i)
+			_crush(building)
+			_navigation_wait = NAVIGATION_DELAY
+		_ages[i] = -NUKE_REST
+	for prop: Prop in _props:
+		if prop.is_broken and prop.age == 0 and prop.body.global_position.distance_to(point) < NUKE_RADIUS + prop.body.size.length() * 0.5:
+			prop.age = -NUKE_REST
+	for cover: Node in get_tree().get_nodes_in_group("covers"):
+		if cover is Cover and cover.global_position.distance_to(point) < NUKE_RADIUS + 1.2:
+			cover.take_damage(int(NUKE_POWER))
 
 
 static func heal(tree: SceneTree) -> void:
@@ -206,7 +246,7 @@ func _hurt(point: Vector3, radius: float, damage: float) -> void:
 		if changed[0]:
 			_break.rpc(i, changed[0], 1)
 		if changed[1]:
-			_ages[i] = 0
+			_ages[i] = mini(_ages.get(i, 0), 0)
 			_break.rpc(i, changed[1], 2)
 			_navigation_wait = NAVIGATION_DELAY
 			if house.is_too_weak():
@@ -252,6 +292,8 @@ func _heal() -> void:
 	for i: int in _ruins:
 		var house: BuildingRuin = _ruins[i]
 		_ages[i] = _ages.get(i, 0) + 1
+		if _ages[i] <= 0:
+			continue
 		var repairs: PackedInt32Array = house.pick_repairs(1.0 if _ages[i] > HEAL_WAVES else HEAL_SHARE, bodies)
 		if repairs.is_empty():
 			continue
@@ -266,7 +308,7 @@ func _heal() -> void:
 			prop.left = prop.full
 			continue
 		prop.age += 1
-		if prop.age <= HEAL_WAVES and randf() > HEAL_SHARE:
+		if prop.age <= 0 or (prop.age <= HEAL_WAVES and randf() > HEAL_SHARE):
 			continue
 		var room := AABB(-prop.body.size * 0.5, prop.body.size).grow(1.2)
 		if not bodies.any(func(point: Vector3) -> bool: return room.has_point(prop.body.to_local(point))) and not _has_tower(prop):

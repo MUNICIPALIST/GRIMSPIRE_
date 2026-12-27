@@ -16,6 +16,10 @@ const MAX_FLIGHT: float = 4.6
 ## Разброс залпа, метров.
 const SCATTER: float = 10.0
 const TOP_HEIGHT: float = 85.0
+## Колесо мыши в виде сверху: ниже и выше этого камера не уходит, шаг — доля высоты.
+const TOP_LOW: float = 45.0
+const TOP_HIGH: float = 280.0
+const TOP_STEP: float = 0.18
 ## Подсказка наводчику: точек на дуге и сколько первых отрезков проверяем на преграду.
 const ARC_POINTS: int = 32
 const ARC_CHECKS: int = 12
@@ -27,6 +31,8 @@ const WHISTLE: AudioStream = preload("res://assets/audio/bomb_drop.wav")
 var spot: Vector3
 var _top: Camera3D
 var _is_top: bool = false
+var _top_wish: float = TOP_HEIGHT
+var _top_height: float = TOP_HEIGHT
 ## Снаряд упрётся в стену или крышу рядом с машиной.
 var is_blocked: bool = false
 var _guide: Node3D
@@ -253,7 +259,7 @@ func _physics_process(delta: float) -> void:
 				_top = Camera3D.new()
 				_top.top_level = true
 				_top.fov = 55.0
-				_top.far = 600.0
+				_top.far = 900.0
 				add_child(_top)
 			_top.make_current()
 		elif _top and _top.current:
@@ -261,9 +267,20 @@ func _physics_process(delta: float) -> void:
 			if _has_hero():
 				_hero.get_camera().make_current()
 	if _is_top:
+		_top_height = lerpf(_top_height, _top_wish, minf(delta * 9.0, 1.0))
 		var yaw: float = _hero.get_view_yaw()
-		_top.global_transform = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -PI * 0.5), spot + Vector3.UP * TOP_HEIGHT)
+		_top.global_transform = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -PI * 0.5), spot + Vector3.UP * _top_height)
 		_top.reset_physics_interpolation()
+
+
+## В виде сверху колесо отдаляет и приближает карту, а не меняет снаряд.
+func _unhandled_input(event: InputEvent) -> void:
+	if _is_top and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var turn: float = 1.0 + TOP_STEP if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else 1.0 / (1.0 + TOP_STEP)
+		_top_wish = clampf(_top_wish * turn, TOP_LOW, TOP_HIGH)
+		get_viewport().set_input_as_handled()
+		return
+	super(event)
 
 
 func _release() -> void:
