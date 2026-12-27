@@ -139,7 +139,10 @@ def main():
             ssh("mkdir -p /tmp/aizen-upload; rm -f /tmp/aizen-upload/*")
             upload("/tmp/aizen-upload", work / "server.gz")
             ssh("gunzip -c /tmp/aizen-upload/server.gz | sudo tee /opt/aizen/new >/dev/null; rm -r /tmp/aizen-upload\n"
-                "sudo chmod 755 /opt/aizen/new; sudo mv /opt/aizen/new /opt/aizen/aizen-server.x86_64")
+                "sudo chmod 755 /opt/aizen/new")
+            # Файл работающего сервера не трогаем: игра читает из него карты и модели
+            # на ходу, и подмена роняла сервер посреди боя (так было 27.12.2026).
+            swap = "sudo mv /opt/aizen/new /opt/aizen/aizen-server.x86_64; "
             # Сборка идёт долго: за это время на сервер могли зайти. Перезапуск выкинет
             # игроков, поэтому ждём, пока сервер опустеет, и только тогда перезапускаем.
             waited = 0
@@ -149,10 +152,10 @@ def main():
                 time.sleep(30)
                 waited += 30
             if count_players() > 0:
-                print("СЕРВЕР НЕ ПЕРЕЗАПУЩЕН: на нём всё ещё играют. Новый файл уже лежит, "
-                      "перезапусти позже: sudo systemctl restart aizen-server", flush=True)
+                print("СЕРВЕР НЕ ОБНОВЛЁН: на нём всё ещё играют. Новый файл лежит рядом, позже выполни: "
+                      + swap + "sudo systemctl restart aizen-server", flush=True)
             else:
-                ssh("sudo systemctl restart aizen-server; sleep 3; systemctl is-active aizen-server")
+                ssh(swap + "sudo systemctl restart aizen-server; sleep 3; systemctl is-active aizen-server")
         print("Версия", version, "выложена, обновляю сайт", flush=True)
         run(sys.executable, ROOT / "deploy" / "site.py")
 
