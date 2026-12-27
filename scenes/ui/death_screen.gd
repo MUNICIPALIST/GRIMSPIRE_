@@ -16,6 +16,7 @@ const TIPS: Array[String] = [
 var _hero: Player
 var _waves: WaveManager
 var _time: float = 0.0
+var _total: float = 0.0
 var _power: float = 0.0
 var _kills: int = 0
 var _heads: int = 0
@@ -45,6 +46,9 @@ func _count_hit(is_kill: bool, is_head: bool) -> void:
 
 func _open() -> void:
 	_time = 0.0
+	# Срок считаем один раз, в момент гибели: сервер тоже завёл таймер тогда.
+	# Иначе покупка «быстрого возвращения» посреди ожидания сбивала отсчёт.
+	_total = _waves.get_respawn_time(_hero) if _waves is DefenseWaves else 0.0
 	_power = 0.0
 	%Tip.text = "Совет: " + TIPS.pick_random()
 	%Kills.text = str(_kills)
@@ -81,7 +85,7 @@ func _process(delta: float) -> void:
 
 ## Полоса до возвращения. На старой арене ждать нужно новой волны.
 func _show_wait() -> void:
-	var total: float = _waves.get_respawn_time(_hero) if _waves is DefenseWaves else 0.0
+	var total: float = _total
 	%Bar.visible = total > 0.0
 	if total > 0.0:
 		var left: float = maxf(total - _time, 0.0)
