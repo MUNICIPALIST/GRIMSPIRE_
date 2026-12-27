@@ -270,12 +270,12 @@ func _is_open(kind: int) -> bool:
 
 func _add_build_button(kind: Turret.Kind) -> void:
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(264, 48)
+	button.custom_minimum_size = Vector2(264, 40)
 	button.toggle_mode = true
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.focus_mode = Control.FOCUS_NONE
 	button.theme_type_variation = &"Slot"
-	button.add_theme_constant_override("icon_max_width", 40)
+	button.add_theme_constant_override("icon_max_width", 34)
 	button.add_theme_font_size_override("font_size", 14)
 	button.pressed.connect(_start_placing.bind(kind))
 	%Builds.add_child(button)
@@ -332,6 +332,8 @@ func _add_icon(kind: Turret.Kind) -> void:
 	var stage: ModelStage = STAGE.instantiate()
 	add_child(stage)
 	var model: Node3D = TurretModel.MODELS[kind].instantiate()
+	if kind in TurretModel.BASES:
+		TurretModel.dress_super(model, kind)
 	_hide_upgrades(model)
 	_build_buttons[kind].icon = stage.take_picture(model, 96)
 
@@ -611,7 +613,7 @@ func _update_panel() -> void:
 	for kind: Turret.Kind in _build_buttons:
 		var button: Button = _build_buttons[kind]
 		button.visible = turret == null
-		var number: String = "%d  " % (kind + 1) if kind < 4 or not Network.is_bases else ""
+		var number: String = "%d  " % ((kind + 1) % 10) if kind < 4 or not Network.is_bases else ""
 		if _is_open(kind):
 			button.text = "%s%s: %d\n%s" % [number, Turret.NAMES[kind], Turret.COSTS[kind], Turret.HINTS[kind]]
 		else:

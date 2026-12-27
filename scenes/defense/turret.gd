@@ -12,23 +12,31 @@ enum Kind {
 	LASER, ## Лазер: непрерывный луч, который разогревается на одной цели.
 	TESLA, ## Тесла: молния перескакивает с врага на врага.
 	ROCKET, ## Ракеты: сами догоняют цель, летающих тоже.
+	DOOM, ## Аннигилятор: редкий луч, который прошивает стены и всех на линии.
+	STORM, ## Громовержец: молнии с неба сразу по многим, летающих тоже.
+	ORBITAL, ## Орбитальный маяк: наводит удар с орбиты по толпе далеко от себя.
 }
+
+## Супер-башни: дорогие, строятся при сильной базе, путей на третьем уровне у них нет.
+const SUPER: Array[Kind] = [Kind.DOOM, Kind.STORM, Kind.ORBITAL]
 
 const NAMES: Dictionary[Kind, String] = {
 	Kind.GUN: "Пулемёт", Kind.RAIL: "Рельса", Kind.MORTAR: "Мортира", Kind.CRYO: "Крио",
 	Kind.LASER: "Лазер", Kind.TESLA: "Тесла", Kind.ROCKET: "Ракетница",
+	Kind.DOOM: "Аннигилятор", Kind.STORM: "Громовержец", Kind.ORBITAL: "Орбитальный маяк",
 }
 const HINTS: Dictionary[Kind, String] = {
 	Kind.GUN: "толпа и дроны", Kind.RAIL: "пробивает насквозь",
 	Kind.MORTAR: "взрыв, не бьёт дронов", Kind.CRYO: "замедляет всех рядом",
 	Kind.LASER: "прожигает великанов", Kind.TESLA: "молния по толпе", Kind.ROCKET: "догоняет цель, бьёт далеко",
+	Kind.DOOM: "луч сквозь стены и всех на линии", Kind.STORM: "молнии с неба по десятку врагов", Kind.ORBITAL: "удар с орбиты по толпе вдали",
 }
-const COSTS: Dictionary[Kind, int] = {Kind.GUN: 100, Kind.RAIL: 175, Kind.MORTAR: 200, Kind.CRYO: 125, Kind.LASER: 260, Kind.TESLA: 220, Kind.ROCKET: 320}
+const COSTS: Dictionary[Kind, int] = {Kind.GUN: 100, Kind.RAIL: 175, Kind.MORTAR: 200, Kind.CRYO: 125, Kind.LASER: 260, Kind.TESLA: 220, Kind.ROCKET: 320, Kind.DOOM: 900, Kind.STORM: 800, Kind.ORBITAL: 1200}
 ## С какого уровня базы башню можно строить.
-const BASE_LEVELS: Dictionary[Kind, int] = {Kind.TESLA: 2, Kind.ROCKET: 2, Kind.LASER: 3}
-const DAMAGE: Dictionary[Kind, int] = {Kind.GUN: 1, Kind.RAIL: 8, Kind.MORTAR: 5, Kind.CRYO: 1, Kind.LASER: 1, Kind.TESLA: 3, Kind.ROCKET: 5}
-const INTERVAL: Dictionary[Kind, float] = {Kind.GUN: 0.35, Kind.RAIL: 2.6, Kind.MORTAR: 3.0, Kind.CRYO: 0.8, Kind.LASER: 0.2, Kind.TESLA: 1.2, Kind.ROCKET: 2.8}
-const RANGE: Dictionary[Kind, float] = {Kind.GUN: 18.0, Kind.RAIL: 32.0, Kind.MORTAR: 28.0, Kind.CRYO: 10.0, Kind.LASER: 24.0, Kind.TESLA: 13.0, Kind.ROCKET: 38.0}
+const BASE_LEVELS: Dictionary[Kind, int] = {Kind.TESLA: 2, Kind.ROCKET: 2, Kind.LASER: 3, Kind.STORM: 3, Kind.DOOM: 4, Kind.ORBITAL: 5}
+const DAMAGE: Dictionary[Kind, int] = {Kind.GUN: 1, Kind.RAIL: 8, Kind.MORTAR: 5, Kind.CRYO: 1, Kind.LASER: 1, Kind.TESLA: 3, Kind.ROCKET: 5, Kind.DOOM: 60, Kind.STORM: 9, Kind.ORBITAL: 70}
+const INTERVAL: Dictionary[Kind, float] = {Kind.GUN: 0.35, Kind.RAIL: 2.6, Kind.MORTAR: 3.0, Kind.CRYO: 0.8, Kind.LASER: 0.2, Kind.TESLA: 1.2, Kind.ROCKET: 2.8, Kind.DOOM: 5.0, Kind.STORM: 1.4, Kind.ORBITAL: 12.0}
+const RANGE: Dictionary[Kind, float] = {Kind.GUN: 18.0, Kind.RAIL: 32.0, Kind.MORTAR: 28.0, Kind.CRYO: 10.0, Kind.LASER: 24.0, Kind.TESLA: 13.0, Kind.ROCKET: 38.0, Kind.DOOM: 50.0, Kind.STORM: 26.0, Kind.ORBITAL: 80.0}
 ## Три уровня доступны сразу, четвёртый и пятый открывает уровень базы.
 const FREE_LEVELS: int = 3
 const MAX_LEVEL: int = 5
@@ -55,13 +63,24 @@ const REFUND: float = 0.6
 ## Ближе мортира не стреляет: снаряд летит по дуге.
 const MORTAR_MIN_RANGE: float = 6.0
 const CHILL_TIME: float = 1.3
+## Аннигилятор: длина и полуширина луча, круг взрыва в конце.
+const DOOM_LENGTH: float = 70.0
+const DOOM_WIDTH: float = 2.4
+## Громовержец: сколько врагов бьёт сразу на первом уровне.
+const STORM_TARGETS: int = 6
+const STORM_COLOR := Color(0.75, 0.6, 1.0)
+## Орбитальный маяк: круг удара и сколько секунд луч идёт до земли.
+const ORBITAL_RADIUS: float = 9.0
+const ORBITAL_DELAY: float = 1.3
 const SOUNDS: Dictionary[Kind, AudioStream] = {
 	Kind.GUN: preload("res://assets/audio/turret_gun.wav"), Kind.RAIL: preload("res://assets/audio/turret_rail.wav"),
 	Kind.MORTAR: preload("res://assets/audio/turret_mortar.wav"), Kind.CRYO: preload("res://assets/audio/turret_cryo.wav"),
 	Kind.LASER: preload("res://assets/audio/turret_laser.wav"), Kind.TESLA: preload("res://assets/audio/turret_tesla.wav"),
 	Kind.ROCKET: preload("res://assets/audio/turret_rocket.wav"),
+	Kind.DOOM: preload("res://assets/audio/base_cannon.wav"), Kind.STORM: preload("res://assets/audio/turret_tesla.wav"),
+	Kind.ORBITAL: preload("res://assets/audio/orbital_charge.wav"),
 }
-const VOLUMES: Dictionary[Kind, float] = {Kind.GUN: -13.0, Kind.RAIL: -7.0, Kind.MORTAR: -7.0, Kind.CRYO: -15.0, Kind.LASER: -14.0, Kind.TESLA: -10.0, Kind.ROCKET: -8.0}
+const VOLUMES: Dictionary[Kind, float] = {Kind.GUN: -13.0, Kind.RAIL: -7.0, Kind.MORTAR: -7.0, Kind.CRYO: -15.0, Kind.LASER: -14.0, Kind.TESLA: -10.0, Kind.ROCKET: -8.0, Kind.DOOM: -4.0, Kind.STORM: -7.0, Kind.ORBITAL: -6.0}
 const LASER_BEAM: PackedScene = preload("res://scenes/weapons/laser_beam.tscn")
 const RAIL_BEAM: Material = preload("res://scenes/defense/rail_beam.tres")
 const TRACER: Material = preload("res://scenes/defense/tracer.tres")
@@ -69,7 +88,7 @@ const TRACER: Material = preload("res://scenes/defense/tracer.tres")
 const HIT_LAYERS: int = 1 | 4
 const HERO_LAYER: int = 8
 ## Урон по чужому герою: у него мало здоровья, поэтому бьём слабее.
-const HERO_DAMAGE: Dictionary[Kind, int] = {Kind.GUN: 1, Kind.RAIL: 4, Kind.MORTAR: 2, Kind.CRYO: 0, Kind.LASER: 1, Kind.TESLA: 1, Kind.ROCKET: 2}
+const HERO_DAMAGE: Dictionary[Kind, int] = {Kind.GUN: 1, Kind.RAIL: 4, Kind.MORTAR: 2, Kind.CRYO: 0, Kind.LASER: 1, Kind.TESLA: 1, Kind.ROCKET: 2, Kind.DOOM: 6, Kind.STORM: 2, Kind.ORBITAL: 6}
 
 ## В метель башни видят хуже. Одно число на все башни.
 static var range_factor: float = 1.0
@@ -258,7 +277,7 @@ func add_reach() -> void:
 
 ## Следующий уровень просит выбрать путь.
 func needs_path() -> bool:
-	return level + 1 == TurretPaths.LEVEL and path < 0 and not is_fixed
+	return level + 1 == TurretPaths.LEVEL and path < 0 and not is_fixed and kind not in SUPER
 
 
 func upgrade(chosen: int = -1) -> void:
@@ -438,7 +457,8 @@ func _is_good_target(body: CharacterBody3D) -> bool:
 		return false
 	if body is Robot and body.is_cloaked and distance > Robot.CLOAK_SIGHT:
 		return false
-	if kind == Kind.CRYO:
+	if kind in [Kind.CRYO, Kind.DOOM, Kind.STORM, Kind.ORBITAL]:
+		# Супер-башням стены не помеха: луч прошивает, молния и удар приходят с неба.
 		return true
 	if kind == Kind.MORTAR:
 		# Снаряд перелетает стены, но в воздухе никого не догонит.
@@ -450,8 +470,10 @@ func _is_good_target(body: CharacterBody3D) -> bool:
 
 ## Мортира всегда задирает ствол, остальные целятся прямо.
 func _get_barrel_pitch() -> float:
-	if kind == Kind.TESLA:
+	if kind in [Kind.TESLA, Kind.STORM]:
 		return 0.0
+	if kind == Kind.ORBITAL:
+		return 1.25
 	if kind == Kind.ROCKET:
 		return _aim.rotation.x + 0.35
 	if kind != Kind.MORTAR:
@@ -481,8 +503,112 @@ func _fire() -> void:
 			_strike_chain()
 		Kind.ROCKET:
 			_launch_rockets()
+		Kind.DOOM:
+			_annihilate()
+		Kind.STORM:
+			_call_storm()
+		Kind.ORBITAL:
+			_call_orbit()
 	$ShotSound.pitch_scale = randf_range(0.94, 1.06)
 	$ShotSound.play()
+
+
+## Аннигилятор: толстый луч на всю длину. Стены его не держат, ранит всех рядом с линией.
+func _annihilate() -> void:
+	var from: Vector3 = _model.get_muzzle()
+	var way: Vector3 = _get_way()
+	if is_instance_valid(_target) and driver == 0:
+		way = from.direction_to(_target.get_aim_point())
+	var end: Vector3 = from + way * DOOM_LENGTH
+	var power: int = _get_damage(DAMAGE[kind])
+	var shown: int = 0
+	for body: Node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("player"):
+		if body.team == team or not body.health.is_alive():
+			continue
+		var point: Vector3 = body.get_aim_point()
+		var near: Vector3 = Geometry3D.get_closest_point_to_segment(point, from, end)
+		if point.distance_to(near) > DOOM_WIDTH + (body.aim_height * 0.4 if body is Robot else 0.0):
+			continue
+		if _is_real():
+			_hurt(body, power)
+		if shown < 6 and Network.mode != Network.Mode.SERVER:
+			shown += 1
+			Blast.burst(get_tree().current_scene, point, 1.6, Blast.Look.PLASMA)
+	if _is_real():
+		Team.hurt_others(get_tree(), end, 4.0, team, 0, power, 0)
+	if Network.mode == Network.Mode.SERVER:
+		return
+	for width: float in [9.0, 3.0]:
+		var beam: LaserBeam = LASER_BEAM.instantiate()
+		beam.fade_time = 0.45
+		get_parent().add_child(beam)
+		beam.set_look(RAIL_BEAM, width)
+		beam.show_between(from, end)
+	Blast.burst(get_tree().current_scene, end, 2.4, Blast.Look.PLASMA)
+	CameraShake.add(get_viewport().get_camera_3d(), from, 0.4)
+
+
+## Громовержец: молния с неба в каждого из ближайших врагов, летающих тоже.
+func _call_storm() -> void:
+	var middle: Vector3 = _aim.global_position if driver == 0 else _aim.global_position + _get_way() * get_reach() * 0.6
+	var reach: float = get_reach() if driver == 0 else get_reach() * 0.6
+	var found: Array = []
+	for robot: Node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("player"):
+		if robot.team != team and robot.health.is_alive() and not (robot is Player and robot.is_hidden) and robot.global_position.distance_to(middle) < reach:
+			found.append(robot)
+	found.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(middle) < b.global_position.distance_squared_to(middle))
+	var power: int = _get_damage(DAMAGE[kind])
+	var top: Vector3 = _model.get_muzzle()
+	for i in mini(found.size(), STORM_TARGETS + (level - 1) * 2):
+		var point: Vector3 = found[i].get_aim_point()
+		if Network.mode != Network.Mode.SERVER:
+			Lightning.strike(get_parent(), Vector3(point.x + randf_range(-3.0, 3.0), point.y + 34.0, point.z + randf_range(-3.0, 3.0)), point, STORM_COLOR, 0.16)
+			if i < 3:
+				Lightning.strike(get_parent(), top, top + Vector3(randf_range(-1.5, 1.5), 7.0, randf_range(-1.5, 1.5)), STORM_COLOR)
+		if found[i] is Robot:
+			found[i].chill(0.6, 0.6)
+		if _is_real():
+			_hurt(found[i], power)
+
+
+## Орбитальный маяк: метит место, через миг туда бьёт луч с неба.
+func _call_orbit() -> void:
+	var point: Vector3
+	if driver != 0:
+		var hit: Dictionary = _cast_ray(_aim.global_position, _aim.global_position + _get_way() * get_reach(), _get_own_bodies())
+		point = hit.position if hit else _aim.global_position + _get_way() * get_reach() * 0.5
+	elif is_instance_valid(_target):
+		# С упреждением: луч идёт до земли больше секунды.
+		point = _target.global_position + _target.velocity * Vector3(1, 0, 1) * ORBITAL_DELAY * 0.8
+	else:
+		return
+	point.y = maxf(point.y - 0.5, 0.0) if driver == 0 else point.y
+	var power: int = _get_damage(DAMAGE[kind])
+	var is_real: bool = _is_real()
+	var scene: Node = get_tree().current_scene
+	if Network.mode != Network.Mode.SERVER:
+		DangerZone.show_at(scene, point, ORBITAL_RADIUS, ORBITAL_DELAY)
+		Lightning.strike(get_parent(), _model.get_muzzle(), _model.get_muzzle() + Vector3.UP * 60.0, Color(1.0, 0.55, 0.25), 0.2)
+	await get_tree().create_timer(ORBITAL_DELAY, false).timeout
+	if not is_inside_tree():
+		return
+	if Network.mode != Network.Mode.SERVER:
+		for width: float in [14.0, 5.0]:
+			var beam: LaserBeam = LASER_BEAM.instantiate()
+			beam.fade_time = 0.6
+			scene.add_child(beam)
+			beam.set_look(RAIL_BEAM, width)
+			beam.show_between(point + Vector3.UP * 90.0, point)
+		Blast.burst(scene, point + Vector3.UP * 0.5, 4.2, Blast.Look.FIRE)
+		CameraShake.add(get_viewport().get_camera_3d(), point, 0.8)
+		get_tree().call_group("map_style", "shake_at", point, 3.0)
+	if not is_real:
+		return
+	for robot: Robot in get_tree().get_nodes_in_group("enemies"):
+		if robot.team != team and robot.health.is_alive() and robot.global_position.distance_to(point) < ORBITAL_RADIUS + robot.aim_height * 0.4:
+			robot.knock_back(point)
+			_hurt(robot, power)
+	Team.hurt_others(get_tree(), point, ORBITAL_RADIUS, team, HERO_DAMAGE[kind], power, 0)
 
 
 ## Луч из прицела. pierce: сколько роботов он может пробить.

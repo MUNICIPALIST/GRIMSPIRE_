@@ -12,7 +12,18 @@ const MODELS: Dictionary[Turret.Kind, PackedScene] = {
 	Turret.Kind.LASER: preload("res://assets/models/turrets/laser.glb"),
 	Turret.Kind.TESLA: preload("res://assets/models/turrets/tesla.glb"),
 	Turret.Kind.ROCKET: preload("res://assets/models/turrets/rocket.glb"),
+	Turret.Kind.DOOM: preload("res://assets/models/turrets/rail.glb"),
+	Turret.Kind.STORM: preload("res://assets/models/turrets/tesla.glb"),
+	Turret.Kind.ORBITAL: preload("res://assets/models/turrets/mortar.glb"),
 }
+## Супер-башня собрана из обычной: крупнее, со своим свечением. Ведёт себя как её основа.
+const BASES: Dictionary[Turret.Kind, Turret.Kind] = {
+	Turret.Kind.DOOM: Turret.Kind.RAIL, Turret.Kind.STORM: Turret.Kind.TESLA, Turret.Kind.ORBITAL: Turret.Kind.MORTAR,
+}
+const SUPER_COLORS: Dictionary[Turret.Kind, Color] = {
+	Turret.Kind.DOOM: Color(1.0, 0.25, 0.12), Turret.Kind.STORM: Color(0.7, 0.5, 1.0), Turret.Kind.ORBITAL: Color(1.0, 0.65, 0.2),
+}
+const SUPER_SCALE: float = 1.4
 const EFFECTS: PackedScene = preload("res://scenes/defense/turret_effects.tscn")
 ## На сколько метров отъезжает ствол при выстреле и за сколько возвращается.
 const RECOIL: Dictionary[Turret.Kind, float] = {
@@ -50,10 +61,12 @@ var _spark_time: float = 0.0
 
 
 func setup(kind: Turret.Kind) -> void:
-	_kind = kind
+	_kind = BASES.get(kind, kind)
 	# Поворачиваем сами каждый кадр физики, интерполяция делает это плавным.
 	var model: Node3D = MODELS[kind].instantiate()
 	add_child(model)
+	if kind in BASES:
+		dress_super(model, kind)
 	_yaw = model.find_child("Yaw")
 	_pitch = model.find_child("Pitch")
 	_recoil = model.find_child("Recoil")
@@ -186,6 +199,60 @@ func _physics_process(delta: float) -> void:
 		_coils[i].emission_energy_multiplier = lerpf(0.15, GLOW * 1.8, lit)
 	if _kind == Turret.Kind.GUN:
 		_pitch.get_node("Casings").emitting = is_active and is_ready_to_fire()
+
+
+## Делает из обычной модели супер-башню: крупнее, тёмный металл, цветное свечение и венец.
+static func dress_super(model: Node3D, kind: Turret.Kind) -> void:
+	model.scale = Vector3.ONE * SUPER_SCALE
+	if Network.mode == Network.Mode.SERVER:
+		return
+	var color: Color = SUPER_COLORS[kind]
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.mesh.get_surface_count():
+			var material := mesh.mesh.surface_get_material(i) as StandardMaterial3D
+			if material == null:
+				continue
+			material = material.duplicate()
+			if material.emission_enabled or material.resource_name == "t_glow":
+				material.albedo_color = color
+				material.emission = color
+				material.resource_name = "t_glow"
+			else:
+				material.albedo_color = material.albedo_color.darkened(0.45)
+				material.metallic = maxf(material.metallic, 0.85)
+				material.roughness = minf(material.roughness, 0.4)
+			mesh.set_surface_override_material(i, material)
+	# Венец: два светящихся обруча над башней, видно издалека.
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = color
+	glow.emission_enabled = true
+	glow.emission = color
+	glow.emission_energy_multiplier = 3.0
+	glow.set_meta(Toaster.KEEP, true)
+	for i in 2:
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = [0.62, 0.9][i]
+		torus.outer_radius = [0.68, 0.94][i]
+		torus.rings = 32
+		torus.ring_segments = 6
+		torus.material = glow
+		ring.mesh = torus
+		ring.name = "Crown%d" % i
+		ring.position.y = [2.05, 0.2][i]
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		model.add_child(ring)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = color
+	lamp.light_energy = 1.6
+	lamp.omni_range = 7.0
+	lamp.position.y = 1.6
+	lamp.shadow_enabled = false
+	lamp.distance_fade_enabled = true
+	lamp.distance_fade_begin = 45.0
+	lamp.distance_fade_length = 10.0
+	model.add_child(lamp)
 
 
 ## Башня собирается: вырастает из площадки.

@@ -497,7 +497,7 @@ func sweep_laser(point: Vector3) -> void:
 			burst -= delta
 			if burst <= 0.0:
 				burst = 0.09
-				Blast.burst(get_tree().current_scene, spot, 2.6, Blast.Look.PLASMA)
+				Blast.burst(get_tree().current_scene, spot, 2.6, Blast.Look.FIRE)
 				CameraShake.add(get_viewport().get_camera_3d(), spot, 0.35)
 		tick -= delta
 		if tick <= 0.0 and Network.is_host():
