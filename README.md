@@ -1,1 +1,140 @@
-cool multiplayer tower deffence game
+<p align="center">
+  <img src="site/public/share.jpg" alt="GrimSpire" width="100%">
+</p>
+
+<h1 align="center">GrimSpire</h1>
+
+<p align="center">
+  <b>Hold the spire. Command the towers. Become the weapon.</b><br>
+  A co-op third-person shooter fused with tower defence, built in Godot 4.
+</p>
+
+<p align="center">
+  <a href="https://grimspire.jeanark.dev"><b>Download for Windows</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://grimspire.jeanark.dev">Website</a>
+  &nbsp;·&nbsp;
+  <a href="CREDITS.md">Credits</a>
+</p>
+
+<p align="center">
+  <img alt="Godot 4.8" src="https://img.shields.io/badge/Godot-4.8-478cbf?logo=godotengine&logoColor=white">
+  <img alt="GDScript" src="https://img.shields.io/badge/code-GDScript-355570">
+  <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-0078d4">
+  <img alt="Players" src="https://img.shields.io/badge/co--op-1–4%20players-111111">
+</p>
+
+---
+
+## What is it
+
+You defend a reactor base against waves of machines. Fight on foot as a hero, switch to
+commander view to build and upgrade towers, climb into a tank or a helicopter, or take the
+gunner seat of your own turret. Alone or with up to four friends on a dedicated server.
+
+Every wave gets meaner: flying swarms, siege guns, bosses that drop from orbit, and in the
+late game — giants twice the size of a boss walking out of gates as tall as a building.
+
+<p align="center">
+  <img src="site/src/assets/shots/titan-fight.webp" width="49%" alt="Boss fight">
+  <img src="site/src/assets/shots/desert-fight.webp" width="49%" alt="Desert battle">
+</p>
+<p align="center">
+  <img src="site/src/assets/shots/tank.webp" width="49%" alt="Tank">
+  <img src="site/src/assets/shots/helicopter.webp" width="49%" alt="Helicopter">
+</p>
+
+## Modes
+
+| | Mode | What you do |
+|---|---|---|
+| <img src="site/src/assets/modes/defense.webp" width="160"> | **Defence** | 20 waves on a huge round map. Build, upgrade, survive. Endless mode after victory. |
+| <img src="site/src/assets/modes/dam.webp" width="160"> | **The Dam** | A canyon under a dam. Open the floodgate and wash the wave away. |
+| <img src="site/src/assets/modes/bases.webp" width="160"> | **Two Bases** | Your base and army against theirs. Hire fighters, give orders, capture the tower. |
+| <img src="site/src/assets/modes/four.webp" width="160"> | **Four Bases** | Every team for itself. Lose the base and you are out. |
+| <img src="site/src/assets/modes/arena.webp" width="160"> | **Arena** | Ten waves, a new weapon after each one. Pure shooting. |
+
+## What is inside
+
+**Hero**
+- 10 weapons with fixed recoil patterns, attachments, scopes and per-weapon paints
+- Weapon wheel, slide, roll, wall run, climbing, melee finishers, jetpack
+- 13 abilities and 29 skills: energy dome, black hole, chain lightning, grappling hook
+- Seven fighters to choose from
+
+**Base**
+- 7 tower types, 5 levels each, with upgrade paths
+- A fortress that grows over five levels, with research and wall-mounted guns
+- A command bridge with orbital orders
+
+**Machines**
+- Buggy, hoverbike, tank, howitzer, helicopter, attack jet
+- Guided missiles, vehicle garage upgrades, wrecks that burn where they fell
+
+**Enemies**
+- 30+ kinds: spiders, snipers, phantoms, squads that flank and suppress, war machines
+- Bosses with phases and their own arrivals: the Titan, Arachna, the Dreadnought
+- Late-wave giants: the Colossus, the Broodmother, the Leviathan
+
+**World**
+- Six map styles that can change mid-battle: snow, military base, desert, forest, volcano, alien planet
+- Destructible walls and cover, weather, tornadoes, meteor showers, lightning storms
+- Missions inside buildings and in the open field
+
+<p align="center">
+  <img src="site/src/assets/worlds/snow.webp" width="32%" alt="Snow">
+  <img src="site/src/assets/worlds/volcano.webp" width="32%" alt="Volcano">
+  <img src="site/src/assets/worlds/alien.webp" width="32%" alt="Alien planet">
+</p>
+
+## Play
+
+1. Download the game from **[grimspire.jeanark.dev](https://grimspire.jeanark.dev)** and run it.
+2. It keeps itself up to date: a new version installs on launch.
+3. Pick a mode. For co-op choose the online game — the public server address is already filled in.
+
+English and Russian are built in.
+
+## Run from source
+
+You need [Godot 4.8](https://godotengine.org/download) (standard build, no C#).
+
+```bash
+git clone https://github.com/MUNICIPALIST/AIzen.git
+cd AIzen
+godot --path . --import     # first time only: imports the assets
+godot --path .              # run the game
+```
+
+A local co-op server:
+
+```bash
+godot --headless --path . -- --server --port=7777
+godot --path . -- --join=127.0.0.1
+```
+
+## Project layout
+
+```
+scenes/    player, enemies, weapons, defense, vehicles, levels, ui
+scripts/   shared code: network, settings, progress, graphics
+assets/    models, textures, audio
+deploy/    Blender and Python scripts that build models, maps and releases
+site/      the game website (Astro)
+docs/      design notes and the roadmap
+```
+
+Most models are generated by scripts in `deploy/` with Blender, so they can be rebuilt and
+changed without hand modelling.
+
+## Tech
+
+- **Godot 4.8**, Forward+ renderer, Jolt physics, GDScript with static types
+- **Dedicated headless server** over ENet (UDP), up to 4 players, server-side waves and health
+- **Self-updating client** with signed releases
+- Runs on a GTX 1070 at 1440p; a "Toaster" mode exists for machines without a graphics card
+
+## Credits
+
+Third-party models, sounds and music are listed in [CREDITS.md](CREDITS.md) together with
+their licences.
