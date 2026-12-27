@@ -73,7 +73,7 @@ const WARNING_TIME: float = 0.45
 ## Как часто прокладывать путь заново. Каждый кадр не нужно, это дорого.
 const REPATH_INTERVAL: float = 0.2
 ## База и башни стоят на месте: дорогу к ним так часто искать незачем.
-const STILL_REPATH: float = 2.5
+const STILL_REPATH: float = 8.0
 ## Поиск дороги по большой карте — около миллисекунды. Больше стольких
 ## поисков за шаг физики не делаем, остальные мобы ждут следующего шага.
 const PATHS_PER_STEP: int = 2
@@ -154,6 +154,9 @@ var _is_far: bool = false
 var _far_wait: float = 0.0
 ## Половина врагов отдыхает в чётный шаг, половина в нечётный: нагрузка ровная.
 var _far_rest: bool = randi() % 2 == 0
+var _map_version: int = 0
+var _path_wish := Vector3(INF, INF, INF)
+var _path_version: int = 0
 ## Считать каждого врага через шаг с двойным шагом. Включает выделенный сервер.
 static var half_steps: bool = false
 ## Летает: стены и земля ему не мешают.
@@ -1023,15 +1026,27 @@ func _direction_along_path(delta: float) -> Vector3:
 	if _is_on_post():
 		return Vector3.ZERO
 	# Сразу после запуска карта проходов ещё не готова.
-	if NavigationServer3D.map_get_iteration_id(_agent.get_navigation_map()) == 0:
+	var map_version: int = NavigationServer3D.map_get_iteration_id(_agent.get_navigation_map())
+	if map_version == 0:
 		return Vector3.ZERO
 	_repath_timer -= delta
+	# Карту проходов перестроили (поставили башню, рухнула стена): старая дорога могла устареть.
+	if map_version != _map_version:
+		_map_version = map_version
+		_repath_timer = minf(_repath_timer, randf_range(0.0, 1.0))
 	if goal and (not is_same(_path_target, _target) or _has_reached_route()):
 		_repath_timer = 0.0
 	if _repath_timer <= 0.0 and _may_search():
 		_repath_timer = _get_repath_time()
 		_path_target = _target
-		_agent.target_position = _get_destination()
+		# Цель почти не сдвинулась, а карта та же: прежняя дорога годится, новую не ищем.
+		# Сам поиск (около миллисекунды) запускает запись target_position.
+		var wish: Vector3 = _get_destination()
+		var slack: float = maxf(global_position.distance_to(wish) * 0.06, 0.8)
+		if wish.distance_to(_path_wish) > slack or map_version != _path_version or _agent.is_navigation_finished():
+			_path_wish = wish
+			_path_version = map_version
+			_agent.target_position = wish
 	if _agent.is_navigation_finished():
 		# Дорога кончилась раньше цели: следующую ищем скоро.
 		_repath_timer = minf(_repath_timer, REPATH_INTERVAL)
@@ -1048,7 +1063,8 @@ func _may_search() -> bool:
 		_path_frame = frame
 		_path_count = 0
 	_path_count += 1
-	return _path_count <= PATHS_PER_STEP
+	# На большой карте один поиск стоит около миллисекунды: серверу хватает одного за шаг.
+	return _path_count <= (1 if half_steps else PATHS_PER_STEP)
 
 
 ## Чем дальше герой, тем реже нужна новая дорога к нему.
@@ -1057,7 +1073,7 @@ func _get_repath_time() -> float:
 		return REPATH_INTERVAL
 	if _target is Structure and state != State.COVER:
 		return STILL_REPATH * randf_range(0.8, 1.2)
-	return clampf(global_position.distance_to(_target.global_position) * 0.02, REPATH_INTERVAL, 1.0)
+	return clampf(global_position.distance_to(_target.global_position) * 0.03, REPATH_INTERVAL, 1.6)
 
 
 func _has_reached_route() -> bool:
