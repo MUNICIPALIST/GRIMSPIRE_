@@ -9,6 +9,8 @@ const LEGS: Array[Array] = [["thigh.L", "shin.L", "foot.L"], ["thigh.R", "shin.R
 const DROP: float = 0.5
 ## Наклон корпуса вперёд, в радианах.
 const LEAN: float = 0.35
+## Сильнее этого нога не складывается: доля от её полной длины.
+const FOLD: float = 0.74
 ## Лёжа: высота таза над полом и на сколько он позади, в единицах скелета.
 const PRONE_HEIGHT: float = 0.2
 const PRONE_BACK: float = 0.55
@@ -87,7 +89,15 @@ func _crouch() -> void:
 		var foot: Transform3D = _skeleton.get_bone_global_pose(_legs[i][2])
 		feet.append(foot.interpolate_with(_get_step(i), amount))
 	var hips: Transform3D = _skeleton.get_bone_global_pose(_hips)
-	hips.origin.y -= DROP * amount
+	# Высота таза — от длины ног, а не от бега под ним: глубже, чем нога складывается,
+	# не садимся (иначе колени ложатся на землю), и таз не скачет вместе с шагом бега.
+	var hip: Vector3 = _skeleton.get_bone_global_pose(_legs[0][0]).origin
+	var knee: Vector3 = _skeleton.get_bone_global_pose(_legs[0][1]).origin
+	var length: float = hip.distance_to(knee) + knee.distance_to(_skeleton.get_bone_global_pose(_legs[0][2]).origin)
+	var floor_y: float = _skeleton.get_bone_global_rest(_legs[0][2]).origin.y
+	var seat: float = floor_y + sqrt(maxf((length * FOLD) ** 2 - STEP_FAST ** 2, 0.0)) + sin(_phase * 2.0) * 0.015 * _gait
+	var drop: float = clampf(hip.y - seat, 0.0, DROP)
+	hips.origin.y -= drop * amount
 	_skeleton.set_bone_global_pose(_hips, hips)
 	for i in _legs.size():
 		_bend_leg(_legs[i], feet[i])
@@ -112,6 +122,9 @@ func _get_half(speed: float) -> float:
 ## полкруга летит вперёд по дуге.
 func _get_step(index: int) -> Transform3D:
 	var foot: Transform3D = _skeleton.get_bone_global_rest(_legs[index][2])
+	# Ступни держим под тазом: в беге он уходит вперёд, и ноги оставались позади.
+	var shift: Vector3 = (_skeleton.get_bone_global_pose(_hips).origin - _skeleton.get_bone_global_rest(_hips).origin) * Vector3(1, 0, 1)
+	foot.origin += shift
 	var rest: Vector3 = foot.origin + Vector3.BACK * STANCE[index]
 	var phase: float = fmod(_phase + PI * index, TAU)
 	var half: float = _get_half(walk.length())
