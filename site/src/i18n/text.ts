@@ -2,7 +2,7 @@
 export type Lang = 'en' | 'ru';
 
 /** Версия и размер на случай, если latest.json не ответит. Свежие числа страница берёт сама. */
-export const RELEASE = { version: '0.27.0', size: 570 };
+export const RELEASE = { version: '0.28.0', size: 600 };
 export const DOWNLOAD = '/GrimSpire.zip';
 export const REPO = 'https://github.com/MUNICIPALIST/AIzen';
 
@@ -27,9 +27,10 @@ const en = {
     command: { tab: 'Commander', text: 'Place towers on any flat ground, upgrade them, call an orbital strike, develop the base. Any tower can also be controlled by hand.' },
   },
   modes: {
-    head: 'Four ways to fight',
+    head: 'Five ways to fight',
     list: {
       defense: ['Base defence', 'The base is in the centre and enemies come from portals on all sides. Waves, raids, missions inside buildings and three bosses. For 1–4 players together.'],
+      dam: ['The Dam', 'A canyon under a huge dam. Enemies come through seven gorges, and towers stand on rock ledges above the road. Open the floodgate, and a wave sweeps the canyon floor. For 1–4 players together.'],
       bases: ['Two bases', 'Destroy the enemy base and keep yours. Hire troops, give orders and lead the attack in person. Against the computer or each other.'],
       four: ['Four bases', 'Four teams on a large map, each with its own base and army. Capture points for credits and be the last one standing. The computer fills empty seats.'],
       arena: ['Arena', 'A night spaceport and four waves of robots. No building, no shopping, only shooting.'],
@@ -53,9 +54,9 @@ const en = {
     text: 'All of these were taken in the game itself.',
     open: 'Open screenshot', close: 'Close', prev: 'Previous', next: 'Next',
     list: {
-      'titan-fight': 'Titan, phase one', 'forest-fight': 'Holding the road in the forest', helicopter: 'Helicopter over the volcano',
+      'titan-fight': 'Titan, phase one', 'dam-fight': 'On the canyon floor', 'forest-fight': 'Holding the road in the forest', helicopter: 'Helicopter over the volcano',
       command: 'Commander view', 'alien-eyes': 'First person on the alien planet', titan: 'Titan arrives', tank: 'Tank on the military base',
-      menu: 'Choosing a fighter', 'desert-fight': 'Close combat in the desert', 'alien-base': 'The base from above', cover: 'Behind cover',
+      menu: 'Choosing a fighter', 'desert-fight': 'Close combat in the desert', 'alien-base': 'The base from above', flood: 'The floodgate is open', dam: 'The Dam from the cliffs',
     },
   },
   inside: {
@@ -65,8 +66,8 @@ const en = {
       ['Towers', 'Machine gun, railgun, mortar, cryo, laser, tesla and rockets. Five levels each, with a choice of path on the third.'],
       ['Growth', '13 abilities and 29 skills: energy dome, black hole, chain lightning, grappling hook. Levels, daily tasks and records stay with you between battles.'],
       ['Vehicles', 'Armoured car, hoverbike, tank, helicopter and strike jet.'],
-      ['Enemies', 'Spiders, drones, snipers, invisible phantoms, enemy tanks. Squads of soldiers remember where they saw you and come around the side. Bosses: Titan, Arachna, Dreadnought.'],
-      ['The world', 'Walls break and leave real holes you can shoot through. Rain, thunder, blizzards and eclipses. Buildings with rooms you can enter.'],
+      ['Enemies', 'Dark worn metal, nothing toy-like. Spiders, drones, snipers, invisible phantoms, enemy tanks. Squads of soldiers remember where they saw you and come around the side. Bosses: Titan, Arachna, Dreadnought.'],
+      ['The world', 'Walls break and leave real holes you can shoot through. Rain, thunder, blizzards and eclipses. Buildings with rooms you can enter. A dam with a floodgate you can open on the enemy.'],
       ['Comfort', 'Russian and English. Solo defence is saved before every wave. Five difficulty levels. Movable screen elements.'],
     ],
   },
@@ -77,6 +78,7 @@ const en = {
     get: 'Download {v}',
     older: 'Earlier versions',
     list: [
+      ['0.28.0', '27 Dec 2026', 'The Dam', ['A new map: a canyon under a dam, with gorges, bridges and rock ledges for towers', 'The floodgate: open it from the crest and a wave sweeps the enemies off the canyon floor', 'All 16 enemy models rebuilt in dark worn metal', 'Fighters reworked in more detail, with the game mark on their shoulders', 'Real ground for every world, new rock', 'A new slide, and flags over the base', 'Landmarks on the round map: a crashed cruiser, a spire and a giant', 'New weapon and explosion sounds', 'The base shield now covers the whole base']],
       ['0.27.0', '26 Dec 2026', 'New look', ['New logo, icon and an opening film shot in the game', 'Menus and the battle screen redrawn in strict black and white', 'The loading screen stays until the world is fully built', 'Explosion smoke no longer blocks the view', 'Sound and music volume change in 1% steps', 'Updates arrive over a secure connection']],
       ['0.26.0', '26 Dec 2026', 'Fighters', ['Six new fighters, a selection carousel and suit paints', 'Bullets fly through windows and holes in walls', 'New cliffs, and collisions that follow the models exactly', 'You can go inside the base and shoot from there']],
       ['0.25.0', '26 Dec 2026', 'Saves and gunplay', ['Save a solo battle and continue it later', 'Heavier shooting: new recoil, faster reload with rounds left', 'Army orders: attack, defend, follow me']],
@@ -131,9 +133,10 @@ const ru: typeof en = {
     command: { tab: 'Командир', text: 'Ставь башни на любом ровном месте, улучшай их, вызывай удар с орбиты, развивай базу. Любой башней можно управлять самому.' },
   },
   modes: {
-    head: 'Четыре режима',
+    head: 'Пять режимов',
     list: {
       defense: ['Оборона базы', 'База в центре, враги идут из порталов со всех сторон. Волны, налёты, задания в зданиях и три босса. Для 1–4 игроков вместе.'],
+      dam: ['Плотина', 'Каньон под огромной плотиной. Враги идут по семи ущельям, а башни стоят на уступах над дорогой. Открой шлюз, и волна пройдёт по дну каньона. Для 1–4 игроков вместе.'],
       bases: ['Две базы', 'Разрушь чужую базу и сохрани свою. Нанимай бойцов, отдавай приказы и веди их сам. С компьютером или друг против друга.'],
       four: ['Четыре базы', 'Четыре команды на большой карте, у каждой своя база и армия. Захватывай точки ради кредитов и останься последним. Пустые места займёт компьютер.'],
       arena: ['Арена', 'Ночной космопорт и четыре волны роботов. Без строительства и покупок, только стрельба.'],
@@ -157,9 +160,9 @@ const ru: typeof en = {
     text: 'Все кадры сняты в самой игре.',
     open: 'Открыть скриншот', close: 'Закрыть', prev: 'Назад', next: 'Дальше',
     list: {
-      'titan-fight': 'Титан, первая фаза', 'forest-fight': 'Держим дорогу в лесу', helicopter: 'Вертолёт над вулканом',
+      'titan-fight': 'Титан, первая фаза', 'dam-fight': 'На дне каньона', 'forest-fight': 'Держим дорогу в лесу', helicopter: 'Вертолёт над вулканом',
       command: 'Вид командира', 'alien-eyes': 'От первого лица на чужой планете', titan: 'Появление Титана', tank: 'Танк на военной базе',
-      menu: 'Выбор бойца', 'desert-fight': 'Ближний бой в пустыне', 'alien-base': 'База сверху', cover: 'За укрытием',
+      menu: 'Выбор бойца', 'desert-fight': 'Ближний бой в пустыне', 'alien-base': 'База сверху', flood: 'Шлюз открыт', dam: 'Плотина со скал',
     },
   },
   inside: {
@@ -169,8 +172,8 @@ const ru: typeof en = {
       ['Башни', 'Пулемёт, рельсотрон, мортира, крио, лазер, тесла и ракеты. По пять уровней, на третьем выбираешь путь развития.'],
       ['Развитие', '13 способностей и 29 навыков: энергокупол, чёрная дыра, цепная молния, крюк-кошка. Уровни, задания дня и рекорды остаются между боями.'],
       ['Техника', 'Броневик, ховербайк, танк, вертолёт и штурмовик.'],
-      ['Враги', 'Пауки, дроны, снайперы, невидимые фантомы, вражеские танки. Отряды солдат помнят, где тебя видели, и заходят сбоку. Боссы: Титан, Арахна, Дредноут.'],
-      ['Мир', 'Стены ломаются, и сквозь дыры можно стрелять. Дождь, гроза, метели и затмения. В здания можно зайти.'],
+      ['Враги', 'Тёмный потёртый металл, ничего игрушечного. Пауки, дроны, снайперы, невидимые фантомы, вражеские танки. Отряды солдат помнят, где тебя видели, и заходят сбоку. Боссы: Титан, Арахна, Дредноут.'],
+      ['Мир', 'Стены ломаются, и сквозь дыры можно стрелять. Дождь, гроза, метели и затмения. В здания можно зайти. Плотина со шлюзом, который можно открыть на врага.'],
       ['Удобство', 'Русский и английский. Одиночная оборона сохраняется перед каждой волной. Пять уровней сложности. Части экрана можно передвинуть.'],
     ],
   },
@@ -181,6 +184,7 @@ const ru: typeof en = {
     get: 'Скачать {v}',
     older: 'Прошлые версии',
     list: [
+      ['0.28.0', '27 декабря 2026', 'Плотина', ['Новая карта: каньон под плотиной, с ущельями, мостами и уступами для башен', 'Шлюз: открой его с гребня, и волна смоет врагов со дна каньона', 'Все 16 моделей врагов сделаны заново из тёмного потёртого металла', 'Бойцы проработаны подробнее, на плече — знак игры', 'Настоящая земля у каждого мира, новые скалы', 'Новый подкат и флаги над базой', 'Ориентиры на круглой карте: разбитый крейсер, вышка и гигант', 'Новые звуки оружия и взрывов', 'Щит базы закрывает её целиком']],
       ['0.27.0', '26 декабря 2026', 'Новый облик', ['Новый логотип, иконка и заставка, снятая в самой игре', 'Меню и экран боя в строгом чёрно-белом стиле', 'Экран загрузки держится, пока мир не собран целиком', 'Дым после взрывов больше не закрывает обзор', 'Громкость звука и музыки меняется с шагом 1%', 'Обновления приходят по защищённому соединению']],
       ['0.26.0', '26 декабря 2026', 'Бойцы', ['Шесть новых бойцов, карусель выбора и краски костюма', 'Пули пролетают сквозь окна и дыры в стенах', 'Новые скалы и столкновения точно по моделям', 'В базу можно зайти и стрелять оттуда']],
       ['0.25.0', '26 декабря 2026', 'Сохранения и стрельба', ['Одиночный бой можно сохранить и продолжить позже', 'Стрельба тяжелее: новая отдача, быстрая перезарядка с неполным магазином', 'Приказы армии: в атаку, защищать, ко мне']],

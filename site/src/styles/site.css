@@ -84,7 +84,10 @@ kbd { font: 700 .92em/1 'Sofia Sans Variable', sans-serif; display: inline-block
 .pair button[aria-pressed='true'] { border-top-color: var(--accent); color: var(--text); background: color-mix(in oklab, var(--panel), var(--accent) 9%); }
 
 /* Режимы */
-.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 44px 32px; margin-top: 36px; }
+/* Пять режимов: два крупно, три помельче */
+.modes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 44px 32px; margin-top: 36px; }
+.modes article { grid-column: span 2; }
+.modes article:nth-child(-n + 2) { grid-column: span 3; }
 .modes img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; margin-bottom: 18px; }
 .modes p { color: var(--soft); margin-top: 8px; max-width: 36em; }
 
@@ -115,7 +118,7 @@ kbd { font: 700 .92em/1 'Sofia Sans Variable', sans-serif; display: inline-block
 .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
 .grid a { grid-column: span 2; position: relative; overflow: hidden; color: var(--text); background: var(--panel); }
 .grid a:first-child { grid-column: span 4; grid-row: span 2; }
-.grid a:nth-child(10), .grid a:nth-child(11) { grid-column: span 3; }
+.grid a:nth-child(12), .grid a:nth-child(13) { grid-column: span 3; }
 .grid a:nth-child(4), .grid a:nth-child(5) { grid-column: span 3; }
 .grid img { width: 100%; height: 100%; aspect-ratio: 16 / 9; object-fit: cover; transition: scale .5s; }
 .grid a:hover img { scale: 1.03; }
@@ -179,6 +182,7 @@ footer .quiet { max-width: 62em; }
 @media (max-width: 760px) {
   :root { scroll-padding-top: 34px; }
   .head, .pair, .modes, .begin, .latest { grid-template-columns: minmax(0, 1fr); }
+  .modes article:nth-child(n) { grid-column: auto; }
   .top { background: var(--bg); }
   .hero { min-height: 0; }
   .views { position: relative; inset: auto; height: min(92vw, 52svh); }
