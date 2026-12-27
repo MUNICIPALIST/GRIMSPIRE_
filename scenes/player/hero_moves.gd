@@ -50,7 +50,9 @@ var _roll_wait: float = 0.0
 var _slide_wait: float = 0.0
 var _slide_wish: float = 0.0
 var _slide_speed: float = 0.0
-var _melee_held: float = 0.0
+## Когда нажали X и ждала ли в тот миг карусель: считаем всегда, и в перекате тоже.
+var _melee_press: int = 0
+var _melee_was_wheel: bool = false
 var _melee_wait: float = 0.0
 var _prey: Robot
 ## По одной и той же стене второй раз бежать можно, только коснувшись земли.
@@ -74,6 +76,9 @@ func advance(delta: float) -> bool:
 	_slide_wait -= delta
 	_melee_wait -= delta
 	_slide_wish -= delta
+	if Input.is_action_just_pressed("melee"):
+		_melee_press = Time.get_ticks_msec()
+		_melee_was_wheel = WeaponWheel.is_ready(get_tree())
 	if _hero.is_controlled() and Input.is_action_just_pressed("crouch"):
 		_slide_wish = SLIDE_MEMORY
 	if _hero.is_on_floor():
@@ -128,11 +133,10 @@ func _try_start() -> void:
 	var flat: Vector3 = _hero.velocity * Vector3(1, 0, 1)
 	var wish: Vector3 = _get_input()
 	# Удар — короткое нажатие: если X держат, открывается карусель оружия.
-	if Input.is_action_pressed("melee"):
-		_melee_held += get_physics_process_delta_time()
-	var is_tapped: bool = Input.is_action_just_released("melee") and _melee_held < WeaponWheel.HOLD + 0.05 and not WeaponWheel.is_open(get_tree())
-	if not Input.is_action_pressed("melee"):
-		_melee_held = 0.0
+	# Где карусели нет (арена, одно оружие), удар срабатывает сразу, как раньше.
+	var is_tapped: bool = Input.is_action_just_pressed("melee") and not WeaponWheel.is_ready(get_tree())
+	if Input.is_action_just_released("melee") and _melee_was_wheel:
+		is_tapped = Time.get_ticks_msec() - _melee_press < int((WeaponWheel.HOLD + 0.05) * 1000.0) and not WeaponWheel.is_open(get_tree())
 	if is_tapped and _melee_wait <= 0.0:
 		_prey = find_prey()
 		if _prey:

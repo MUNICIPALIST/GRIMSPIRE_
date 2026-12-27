@@ -91,7 +91,7 @@ func _move_parts(delta: float, speed: float, turned: float) -> void:
 	# Крен в повороте и лёгкий наклон носа на скорости.
 	_roll = lerpf(_roll, clampf(-turned / maxf(delta, 0.001) * 0.35, -1.0, 1.0) * bank, minf(delta * 4.0, 1.0))
 	_body.rotation.z = _roll
-	_body.rotation.x = lerpf(_body.rotation.x, clampf(-speed * 0.02, -0.25, 0.1) - (0.5 if hover_height < _cruise - 1.0 else 0.0), minf(delta * 3.0, 1.0))
+	_body.rotation.x = lerpf(_body.rotation.x, clampf(-speed * 0.02, -0.25, 0.1) + clampf(velocity.y * 0.06, -0.6, 0.3), minf(delta * 3.0, 1.0))
 	for fan: Node3D in _fans:
 		fan.rotate_y(30.0 * delta)
 	for flame: JetFlame in _flames:

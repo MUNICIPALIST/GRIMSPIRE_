@@ -1395,6 +1395,11 @@ func _apply_view() -> void:
 
 
 ## Захватывает курсор для игры или отпускает его. Вызывает меню.
+## Пока кнопку выстрела не отпустят, герой не стреляет: так закрывается карусель оружия.
+func hold_fire() -> void:
+	_wait_for_trigger_release = true
+
+
 func set_controlled(value: bool) -> void:
 	_is_controlled = value
 	_wait_for_trigger_release = value

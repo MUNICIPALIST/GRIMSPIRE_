@@ -31,6 +31,13 @@ static func is_open(tree: SceneTree) -> bool:
 	return wheel != null and wheel.visible
 
 
+## Может ли карусель открыться: она есть и оружия больше одного.
+## Если нет, удар срабатывает сразу по нажатию, как раньше.
+static func is_ready(tree: SceneTree) -> bool:
+	var wheel: WeaponWheel = tree.get_first_node_in_group("weapon_wheel") as WeaponWheel
+	return wheel != null and wheel.arsenal.can_switch() and wheel.arsenal.get_owned().size() > 1
+
+
 func _enter_tree() -> void:
 	add_to_group("weapon_wheel")
 
@@ -91,6 +98,7 @@ func _close(is_taken: bool) -> void:
 	if not visible:
 		return
 	hide()
+	arsenal.hold_fire()
 	if is_taken and _pick >= 0:
 		arsenal.select(_pick)
 
