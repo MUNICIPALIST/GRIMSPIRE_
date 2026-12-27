@@ -1022,7 +1022,6 @@ const TEXTS: Dictionary[String, String] = {
 	"Держи зону: %d%%": "Hold the zone: %d%%",
 	"Заряд": "Charge",
 	"G — гараж": "G — garage",
-	"В технике": "In a vehicle",
 	"ЛКМ — огонь, ПКМ — прицел, 1–3 — оружие, Shift — форсаж": "LMB — fire, RMB — zoom, 1–3 — weapon, Shift — boost",
 	"G в технике": "G in a vehicle",
 	"гараж: улучшения, покупка 1–4": "garage: upgrades, buy with 1–4",
