@@ -6,6 +6,9 @@ extends Control
 ## в главном меню.
 
 const PROMO: String = "res://assets/brand/promo.ogv"
+const VOICE: String = "res://assets/audio/voice_intro.wav"
+## На какой секунде записи звучит название.
+const VOICE_NAME_AT: float = 1.3
 ## Номер ролика. Снял новый — подними, и все увидят его один раз.
 const PROMO_NUMBER: int = 1
 ## Слова ролика: на какой секунде появляются и на какой исчезают.
@@ -27,6 +30,7 @@ var _cover: float = 1.0
 
 @onready var _mark: BrandMark = $Mark
 @onready var _logo: BrandLogo = $Logo
+var _voice: AudioStreamPlayer
 @onready var _film: VideoStreamPlayer = $Film
 @onready var _word: Label = $Word
 @onready var _hint: Label = $Hint
@@ -91,6 +95,7 @@ func _begin() -> void:
 func _show_logo() -> void:
 	_begin()
 	_film.stop()
+	_say_name()
 	set_process(false)
 	_mark.show()
 	_mark.progress = 0.0
@@ -106,6 +111,18 @@ func _show_logo() -> void:
 	_tween.parallel().tween_property(_logo, "progress", 1.0, BUILD_TIME).set_delay(BUILD_TIME * 0.3)
 	_tween.tween_interval(HOLD_TIME)
 	_tween.tween_callback(_open)
+
+
+## Голос называет игру. Он звучит и дальше, уже над меню, поэтому stop() его не обрывает.
+func _say_name() -> void:
+	if _voice == null:
+		_voice = AudioStreamPlayer.new()
+		_voice.stream = load(VOICE)
+		_voice.bus = &"SFX"
+		_voice.volume_db = -3.0
+		add_child(_voice)
+	# Удар и название приходятся на миг, когда знак собран.
+	_voice.play(maxf(VOICE_NAME_AT - 0.15 - BUILD_TIME * 0.7, 0.0))
 
 
 ## Логотип улетает на своё место, шторка уходит под углом букв.
