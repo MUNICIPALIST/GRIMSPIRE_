@@ -13,9 +13,13 @@ const FRESH_GROUP: StringName = &"navigation_fresh"
 const BLOCK_FRAMES: int = 120
 ## Сколько микросекунд за кадр можно тратить на сбор карты посреди боя.
 const SLICE: int = 1500
+## Секунд между перестройками из-за разрушений.
+const CALM_GAP: float = 12.0
 
 var _is_building: bool = false
 var _is_again: bool = false
+var _is_waiting: bool = false
+var _built_at: int = 0
 ## Карта проходов уже собиралась: дальше собираем её понемногу за кадр.
 var _has_map: bool = false
 ## По номеру предмета: [сам предмет, его части, их состояние, прочитанная форма].
@@ -52,6 +56,20 @@ func _is_built(block: CSGShape3D) -> bool:
 	return not block.is_root_shape() or block.get_meshes().size() > 1
 
 
+## Для разрушений: стены падают часто, а полная перестройка большой карты занимает
+## фоновый поток секунд на семь. Чаще, чем раз в CALM_GAP, из-за обломков её не запускаем.
+func rebuild_later() -> void:
+	var wait: float = CALM_GAP - (Time.get_ticks_msec() - _built_at) / 1000.0
+	if _is_building or wait <= 0.0:
+		rebuild()
+	elif not _is_waiting:
+		_is_waiting = true
+		await get_tree().create_timer(wait).timeout
+		_is_waiting = false
+		if is_inside_tree():
+			rebuild()
+
+
 ## Считает в отдельном потоке: игра не замирает, а роботы пока ходят по старой карте.
 func rebuild() -> void:
 	if _is_building:
@@ -69,6 +87,7 @@ func _on_built(fresh: NavigationMesh) -> void:
 	if not is_inside_tree():
 		return
 	_is_building = false
+	_built_at = Time.get_ticks_msec()
 	navigation_mesh = fresh
 	if is_in_group(LoadingScreen.PART):
 		remove_from_group(LoadingScreen.PART)

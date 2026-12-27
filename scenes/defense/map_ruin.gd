@@ -172,7 +172,7 @@ func _physics_process(delta: float) -> void:
 	if _navigation_wait > 0.0:
 		_navigation_wait -= delta
 		if _navigation_wait <= 0.0:
-			get_tree().call_group("navigation_area", "rebuild")
+			get_tree().call_group("navigation_area", "rebuild_later")
 	if Network.is_bases:
 		_heal_time += delta
 		if _heal_time > HEAL_TIME:

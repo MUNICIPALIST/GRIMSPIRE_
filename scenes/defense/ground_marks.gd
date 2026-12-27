@@ -7,12 +7,18 @@ const STEPS: int = 260
 const CRATERS: int = 20
 const CRATER_TIME: float = 45.0
 const CRATER: Shader = preload("res://scenes/defense/crater.gdshader")
+const NUKE_SCAR: Shader = preload("res://scenes/defense/nuke_scar.gdshader")
+## Воронок от ядерных зарядов сразу, сколько секунд они лежат и сколько остывают.
+const SCARS: int = 5
+const SCAR_TIME: float = 300.0
+const SCAR_HEAT: float = 40.0
 
 static var _instance: GroundMarks
 
 var _steps: MultiMesh
 var _next: int = 0
 var _craters: Array = []
+var _scars: Array = []
 
 
 static func _find(tree: SceneTree) -> GroundMarks:
@@ -90,6 +96,164 @@ func _add_crater(point: Vector3, size: float) -> void:
 	tween.tween_interval(CRATER_TIME)
 	tween.tween_method(func(value: float) -> void: material.set_shader_parameter("fade", value), 1.0, 0.0, 4.0)
 	tween.tween_callback(mark.queue_free)
+
+
+## Воронка ядерного заряда: выжженный круг, вал по краю, дым и угли. Остаётся надолго.
+static func add_nuke_scar(node: Node3D, point: Vector3, radius: float) -> void:
+	var marks: GroundMarks = _find(node.get_tree())
+	if marks:
+		marks._add_nuke_scar(point, radius)
+
+
+func _add_nuke_scar(point: Vector3, radius: float) -> void:
+	var hit: Dictionary = _find_ground(point + Vector3.UP * 3.0, 12.0)
+	if hit.is_empty():
+		return
+	_scars = _scars.filter(func(old: Variant) -> bool: return is_instance_valid(old))
+	if _scars.size() >= SCARS:
+		_scars.pop_front().queue_free()
+	var scar := Node3D.new()
+	add_child(scar)
+	scar.global_transform = Transform3D(_lie_on(hit.normal), hit.position + hit.normal * (0.035 + _scars.size() * 0.004))
+	_scars.append(scar)
+	var seed_value: float = randf() * 50.0
+	var looks: Array[ShaderMaterial] = []
+	for kind in 2:
+		var material := ShaderMaterial.new()
+		material.shader = NUKE_SCAR
+		material.set_shader_parameter("seed", seed_value)
+		material.set_shader_parameter("kind", float(kind))
+		material.set_shader_parameter("grow", 0.0)
+		looks.append(material)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * radius * 2.6
+	var ground := MeshInstance3D.new()
+	ground.mesh = plane
+	ground.material_override = looks[0]
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	scar.add_child(ground)
+	var rim := MeshInstance3D.new()
+	rim.mesh = _make_rim(radius * 0.42, seed_value)
+	rim.material_override = looks[1]
+	rim.scale = Vector3(1.0, 0.01, 1.0)
+	scar.add_child(rim)
+	scar.add_child(_make_smoke(radius))
+	var tween: Tween = scar.create_tween().set_parallel()
+	# След расходится от середины за волной, вал вырастает из земли.
+	for material: ShaderMaterial in looks:
+		tween.tween_method(func(value: float) -> void: material.set_shader_parameter("grow", value), 0.0, 1.0, 0.9).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tween.tween_method(func(value: float) -> void: material.set_shader_parameter("heat", value), 1.0, 0.0, SCAR_HEAT).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tween.tween_method(func(value: float) -> void: material.set_shader_parameter("fade", value), 1.0, 0.0, 8.0).set_delay(SCAR_TIME)
+	tween.tween_property(rim, "scale:y", 1.0, 0.7).set_delay(0.15).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	tween.tween_callback(scar.queue_free).set_delay(SCAR_TIME + 8.0)
+
+
+## Вал выброшенной земли: неровное кольцо с комьями.
+func _make_rim(radius: float, seed_value: float) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var noise := FastNoiseLite.new()
+	noise.seed = int(seed_value * 100.0)
+	noise.frequency = 0.35
+	const SIDES: int = 72
+	const RINGS: int = 6
+	for side in SIDES:
+		for ring in RINGS:
+			var corners: Array[Vector3] = []
+			for step: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				var angle: float = TAU * (side + step.x) / SIDES
+				var across: float = float(ring + step.y) / RINGS
+				var wobble: float = noise.get_noise_2d(cos(angle) * 6.0, sin(angle) * 6.0)
+				var reach: float = radius * (0.82 + across * 0.75 + wobble * 0.1)
+				# Горб: внутри круче, наружу положе.
+				var height: float = sin(pow(across, 0.6) * PI) * radius * (0.13 + wobble * 0.06)
+				height *= 1.0 + noise.get_noise_2d(cos(angle) * 30.0 + across * 9.0, sin(angle) * 30.0) * 0.5
+				corners.append(Vector3(cos(angle) * reach, maxf(height, 0.0), sin(angle) * reach))
+			for i in 6:
+				tool.set_uv(Vector2(corners[i].x, corners[i].z) / (radius * 4.0) + Vector2(0.5, 0.5))
+				tool.add_vertex(corners[i])
+	tool.generate_normals()
+	return tool.commit()
+
+
+## Дым над воронкой и угли: сначала густо, потом редеет.
+func _make_smoke(radius: float) -> Node3D:
+	var holder := Node3D.new()
+	var smoke := CPUParticles3D.new()
+	smoke.amount = 46
+	smoke.lifetime = 7.0
+	smoke.preprocess = 0.0
+	smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	smoke.emission_sphere_radius = radius * 0.32
+	smoke.direction = Vector3.UP
+	smoke.spread = 14.0
+	smoke.gravity = Vector3(0.6, 1.1, 0.0)
+	smoke.initial_velocity_min = 1.2
+	smoke.initial_velocity_max = 2.8
+	smoke.scale_amount_min = 3.0
+	smoke.scale_amount_max = 6.5
+	var curve := Curve.new()
+	curve.add_point(Vector2(0.0, 0.25))
+	curve.add_point(Vector2(1.0, 1.0))
+	smoke.scale_amount_curve = curve
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color(0.2, 0.12, 0.08, 0.0), Color(0.07, 0.065, 0.06, 0.5), Color(0.2, 0.2, 0.2, 0.0)])
+	ramp.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+	smoke.color_ramp = ramp
+	var quad := QuadMesh.new()
+	var puff := StandardMaterial3D.new()
+	puff.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puff.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	puff.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	puff.vertex_color_use_as_albedo = true
+	puff.albedo_texture = MobSmoke.create_puff()
+	puff.disable_fog = true
+	puff.albedo_color = Color(0.5, 0.48, 0.46)
+	puff.proximity_fade_enabled = true
+	puff.proximity_fade_distance = 1.5
+	quad.material = puff
+	smoke.mesh = quad
+	holder.add_child(smoke)
+	var embers := CPUParticles3D.new()
+	embers.amount = 60
+	embers.lifetime = 3.2
+	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	embers.emission_sphere_radius = radius * 0.4
+	embers.direction = Vector3.UP
+	embers.spread = 35.0
+	embers.gravity = Vector3(0.3, 0.9, 0.0)
+	embers.initial_velocity_min = 1.0
+	embers.initial_velocity_max = 4.5
+	embers.scale_amount_min = 0.5
+	embers.scale_amount_max = 1.0
+	var spark := QuadMesh.new()
+	spark.size = Vector2(0.09, 0.09)
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	glow.albedo_color = Color(1.0, 0.45, 0.1)
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	glow.albedo_texture = MobSmoke.create_puff()
+	glow.emission_enabled = true
+	glow.emission = Color(1.0, 0.4, 0.08)
+	glow.emission_energy_multiplier = 4.0
+	spark.material = glow
+	embers.mesh = spark
+	holder.add_child(embers)
+	var light := OmniLight3D.new()
+	light.position.y = 1.5
+	light.light_color = Color(1.0, 0.4, 0.12)
+	light.omni_range = radius * 1.1
+	light.light_energy = 5.0
+	holder.add_child(light)
+	# Угли и свет гаснут вместе с жаром, дым держится дольше.
+	var tween: Tween = holder.create_tween().set_parallel()
+	tween.tween_property(light, "light_energy", 0.0, SCAR_HEAT * 0.8)
+	tween.tween_callback(func() -> void: embers.emitting = false).set_delay(SCAR_HEAT * 0.7)
+	tween.tween_callback(func() -> void: smoke.emitting = false).set_delay(SCAR_HEAT * 1.6)
+	tween.tween_callback(light.queue_free).set_delay(SCAR_HEAT * 0.8)
+	return holder
 
 
 func _find_ground(from: Vector3, depth: float) -> Dictionary:

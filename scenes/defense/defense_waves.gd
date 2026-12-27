@@ -145,7 +145,7 @@ const TIPS: Dictionary[String, String] = {
 ]
 ## Сколько врагов может быть на карте сразу. Остальные ждут в порталах:
 ## без этого на поздних волнах сервер не успевал считать бой.
-const LIVE_LIMIT: int = 70
+const LIVE_LIMIT: int = 150
 @export var start_credits: int = 250
 @export var credits_per_wave: int = 140
 ## Пауза между мобами, выходящими из ворот.

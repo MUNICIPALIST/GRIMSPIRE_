@@ -13,6 +13,8 @@ const CAP: float = 21.0
 const LIFE: float = 16.0
 ## Ближе этого вспышка слепит игрока.
 const FLASH_RANGE: float = 160.0
+## Радиус выжженного круга, м.
+const SCAR_RADIUS: float = 15.0
 ## Сколько жара остаётся в складках остывшего гриба.
 const EMBERS: float = 0.4
 
@@ -34,6 +36,7 @@ func _run() -> void:
 	Blast.burst(get_parent(), middle, 5.0)
 	CameraShake.add(get_viewport().get_camera_3d(), middle, 4.0)
 	_shine(middle)
+	GroundMarks.add_nuke_scar(self, middle, SCAR_RADIUS)
 	var tween: Tween = create_tween().set_parallel()
 	for ring: Array in RINGS:
 		for i: int in ring[1]:

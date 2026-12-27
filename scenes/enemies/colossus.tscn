@@ -15,4 +15,4 @@ bounty = 3200
 bolt_spacing = 3.6
 
 [node name="Health" parent="." index="1"]
-maximum = 1200
+maximum = 4800
