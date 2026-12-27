@@ -130,6 +130,12 @@ const LIST: Dictionary[String, Dictionary] = {
 		"weak": "Двигатель сзади: втрое больше урона.",
 		"tip": "Обойди сзади, сбрось бомбы или выйди на него в своём танке.",
 		"clips": [["Стоит", "Idle"]]},
+	"carrier": {"title": "Носитель", "group": 4,
+		"about": "Шагающий ангар ростом с дом. Медленно идёт к базе и на героев не отвлекается.",
+		"attack": "Каждые девять секунд выпускает звено дронов или боевой вертолёт. Сам бьёт с неба по красным кругам.",
+		"weak": "Голова с кабиной: втрое больше урона.",
+		"tip": "Чем дольше он жив, тем больше машин в небе. Встречай его ракетами и рельсовыми башнями подальше от базы.",
+		"clips": [["Стоит", "Idle"]]},
 	"flak": {"title": "Зенитка", "group": 4,
 		"about": "Грузовик с двумя стволами. Охраняет врагов от твоих вертолётов и самолётов.",
 		"attack": "По летящим бьёт за семьдесят метров разрывами в небе, по земле — слабо.",
@@ -170,7 +176,7 @@ const LIST: Dictionary[String, Dictionary] = {
 ## Опаснее — ближе к пяти. Показывается точками.
 const DANGER: Dictionary[String, int] = {
 	"robot": 1, "spider": 1, "bomber": 2, "drone": 1, "strider": 3, "trooper": 2, "grenadier": 2, "shielder": 2, "heavy": 3,
-	"sniper": 3, "charger": 3, "phantom": 3, "oracle": 3, "siege": 3, "jammer": 2, "ravager": 4, "reaper": 4, "mender": 3, "raider": 2, "wartank": 4, "flak": 3, "gunship": 4, "warjet": 4, "boss": 5, "arachna": 5, "dread": 5,
+	"sniper": 3, "charger": 3, "phantom": 3, "oracle": 3, "siege": 3, "jammer": 2, "ravager": 4, "reaper": 4, "mender": 3, "raider": 2, "wartank": 4, "carrier": 5, "flak": 3, "gunship": 4, "warjet": 4, "boss": 5, "arachna": 5, "dread": 5,
 }
 
 

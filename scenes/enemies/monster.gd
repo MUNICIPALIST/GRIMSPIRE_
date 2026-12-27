@@ -227,13 +227,20 @@ func paint_model(model: Node3D) -> void:
 	_dress(model)
 	# Одна копия материала на все куски модели.
 	var looks: Dictionary[BaseMaterial3D, BaseMaterial3D] = {}
+	var shaded: Dictionary[Material, Material] = {}
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if tint != Color.WHITE or glow != Color.WHITE:
 			# Пламя двигателей нарисовано своим шейдером, его не красим.
 			if mesh.get_parent() is JetFlame:
 				continue
 			for surface in mesh.mesh.get_surface_count():
-				var source := mesh.mesh.surface_get_material(surface) as BaseMaterial3D
+				var raw: Material = mesh.mesh.surface_get_material(surface)
+				if raw is ShaderMaterial and tint != Color.WHITE:
+					# Краска техники — свой шейдер, оттенок у него числом.
+					if raw not in shaded:
+						shaded[raw] = _paint_any(raw)
+					mesh.set_surface_override_material(surface, shaded[raw])
+				var source := raw as BaseMaterial3D
 				if source == null:
 					continue
 				if source not in looks:
@@ -252,6 +259,16 @@ func _dress(_model_to_dress: Node3D) -> void:
 
 
 ## Корпусу — оттенок, огням — свой цвет. Огни узнаём по свечению.
+## Красит материал любого вида: обычный или шейдер техники.
+func _paint_any(source: Material) -> Material:
+	if source is BaseMaterial3D:
+		return _paint(source)
+	var copy: Material = source.duplicate()
+	if copy is ShaderMaterial:
+		copy.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+	return copy
+
+
 func _paint(source: BaseMaterial3D) -> BaseMaterial3D:
 	if source.emission_enabled:
 		if glow == Color.WHITE:

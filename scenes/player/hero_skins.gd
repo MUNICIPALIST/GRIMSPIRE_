@@ -20,6 +20,9 @@ const SUIT: String = "Suit"
 ## Узлы прежнего робота: у бойца в костюме они спрятаны.
 const ROBOT_NODES: Array[String] = ["Robot_Body", "Robot_Arms", "Robot_Arms_001", "00Robot_Body_008", "00Robot_Cannons_002"]
 const DEFAULT: int = 1
+## Бойцы, которых пользователь убрал из выбора (27.12.2026): Молот, Клинок, Рейнджер.
+## Номера остальных менять нельзя, поэтому строки в LIST остаются. У товарища со старой версией они ещё видны.
+const HIDDEN: Array[int] = [2, 5, 6]
 
 ## file — имя файлов, color, glow и pattern — вид, пока игрок не выбрал свой.
 const LIST: Array[Dictionary] = [

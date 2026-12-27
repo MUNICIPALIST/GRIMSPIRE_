@@ -226,6 +226,7 @@ func _apply() -> void:
 	_sky.set_shader_parameter("clouds", (_now.fog as Color).lightened(0.35 * clampf(_now.power, 0.0, 1.0)))
 	for id: String in ["mesas", "alien", "lava", "smoke"]:
 		_sky.set_shader_parameter(id, _now[id])
+	_sky.set_shader_parameter("cosmos", _now.get("cosmos", 0.0))
 	# Одни и те же хлопья — снег, пепел или пыль: меняется только цвет.
 	_flake.albedo_color = Color(_now.dust, 0.8)
 	_streak.albedo_color = Color((_now.dust as Color).lerp(Color(0.92, 0.96, 1.0), 0.15), 0.55)

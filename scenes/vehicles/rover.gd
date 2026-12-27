@@ -206,6 +206,7 @@ func _ready() -> void:
 	_base = {"armor": max_armor, "shot": shot_damage, "heavy": heavy, "missile": missile, "heavy_reload": heavy_reload, "missile_reload": missile_reload}
 	armor = max_armor
 	is_owned = price == 0
+	_stock.call_deferred()
 	_find_slots()
 	if not has_node("Heavy"):
 		var launch := AudioStreamPlayer3D.new()
@@ -251,7 +252,7 @@ static func find_near(hero: Player) -> Rover:
 	if not hero.is_inside_tree() or not hero.health.is_alive() or hero.vehicle:
 		return null
 	for rover: Rover in hero.get_tree().get_nodes_in_group("rovers"):
-		if rover.driver == 0 and not rover.is_broken and rover.global_position.distance_to(hero.global_position) < rover.reach:
+		if rover.driver == 0 and rover.is_owned and not rover.is_broken and rover.global_position.distance_to(hero.global_position) < rover.reach:
 			return rover
 	return null
 
@@ -278,18 +279,63 @@ func _ask_enter() -> void:
 	if hero == null or not hero.health.is_alive() or hero.vehicle or hero.global_position.distance_to(_place) > reach + 3.0:
 		return
 	if not is_owned:
-		var waves: DefenseWaves = get_tree().get_first_node_in_group("wave_manager") as DefenseWaves
-		if waves == null or not waves.pay(price, hero.team):
-			_refuse.rpc_id(hero.peer_id)
-			return
-		_own.rpc()
+		return
 	_set_driver.rpc(hero.peer_id, _place, _yaw)
+
+
+## Название вида машины для магазина: «tank», «jet».
+func get_kind() -> String:
+	return scene_file_path.get_file().get_basename()
+
+
+## Машины этого вида, которые ещё можно купить.
+static func find_stock(tree: SceneTree, kind: String) -> Array[Rover]:
+	var found: Array[Rover] = []
+	for rover: Rover in tree.get_nodes_in_group("rovers"):
+		if rover.get_kind() == kind and not rover.is_owned:
+			found.append(rover)
+	return found
+
+
+## Покупка из магазина: берём ту, что ближе к герою (в «Базах» это своя сторона).
+static func request_buy(hero: Player, kind: String) -> void:
+	var best: Rover = null
+	for rover: Rover in find_stock(hero.get_tree(), kind):
+		if best == null or rover.get_home().distance_to(hero.global_position) < best.get_home().distance_to(hero.global_position):
+			best = rover
+	if best:
+		best._ask_buy.rpc_id(1)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _ask_buy() -> void:
+	if not Network.is_host() or is_owned:
+		return
+	var hero: Player = _find_hero(_get_sender())
+	var waves: DefenseWaves = get_tree().get_first_node_in_group("wave_manager") as DefenseWaves
+	if hero == null or waves == null:
+		return
+	if not waves.pay(price, hero.team):
+		_refuse.rpc_id(hero.peer_id)
+		return
+	_own.rpc()
 
 
 @rpc("authority", "call_local", "reliable")
 func _own() -> void:
 	is_owned = true
-	get_tree().call_group("player_ui", "show_big", tr("КУПЛЕНО: %s") % tr(title))
+	_stock()
+	get_tree().call_group("player_ui", "show_big", tr("КУПЛЕНО: %s. Ждёт у базы") % tr(title))
+
+
+## Некупленной машины на карте нет: её не видно и об неё не споткнуться.
+## Там, где магазина нет (арена), вся техника стоит сразу.
+func _stock() -> void:
+	if not is_owned and not get_tree().get_first_node_in_group("wave_manager") is DefenseWaves:
+		is_owned = true
+	visible = is_owned
+	if driver == 0:
+		_set_parked(is_owned)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -299,7 +345,7 @@ func _refuse() -> void:
 
 ## Подсказка рядом с машиной.
 func get_offer() -> String:
-	return tr("E — сесть: %s") % tr(title) if is_owned else tr("E — купить: %s за %d") % [tr(title), price]
+	return tr("E — сесть: %s") % tr(title)
 
 
 ## Подсказка за рулём.
@@ -379,6 +425,7 @@ func _receive_state(peer: int, place: Vector3, yaw: float, value: int, broken: b
 	armor = value
 	is_owned = owned
 	_set_driver(peer, place, yaw)
+	_stock()
 	_set_broken(broken)
 
 
@@ -392,6 +439,7 @@ func reset() -> void:
 @rpc("authority", "call_local", "reliable")
 func _forget() -> void:
 	is_owned = price == 0
+	_stock.call_deferred()
 	_unpack_ranks(0)
 
 

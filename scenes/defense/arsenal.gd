@@ -10,12 +10,24 @@ extends CanvasLayer
 
 const GRENADE_RANGE: float = 24.0
 const NUKE_RANGE: float = 34.0
+## Между двумя ядерными зарядами нужно подождать.
+const NUKE_COOLDOWN: float = 25.0
 const STAGE: PackedScene = preload("res://scenes/defense/model_stage.tscn")
 const HERO_MODEL: PackedScene = preload("res://assets/models/hero/hero.glb")
 const CORE_MODEL: PackedScene = preload("res://assets/models/center_base/fort.glb")
 const SKELETON: NodePath = ^"Robot_Skeleton/Skeleton3D"
 ## Порядок карточек в магазине.
-const ITEMS: Array[String] = ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "nuke", "jetpack", "armor", "speed", "regen", "shield", "guards", "wave", "core"]
+const ITEMS: Array[String] = ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "nuke", "jetpack", "armor", "speed", "regen", "shield", "guards", "wave", "core"] + VEHICLES
+## Техника: названия сцен из scenes/vehicles. Стоит в гараже, пока не купят.
+const VEHICLES: Array[String] = ["rover", "hoverbike", "tank", "artillery", "helicopter", "jet"]
+const VEHICLE_HINTS: Dictionary[String, String] = {
+	"rover": "Быстрый багги с пулемётом и ракетами. Появится у базы.",
+	"hoverbike": "Летит над землёй, перепрыгивает преграды. Появится у базы.",
+	"tank": "Толстая броня, пушка и управляемая ракета. Появится у базы.",
+	"artillery": "Бьёт фугасами через всю карту. Появится у базы.",
+	"helicopter": "Висит над боем, ракеты с наведением. Появится на площадке у базы.",
+	"jet": "Самый быстрый: заход, залп ракет, уход. Появится на площадке у базы.",
+}
 const TITLES: Dictionary[String, String] = {
 	"armor": "Броня", "speed": "Ускоритель", "regen": "Саморемонт", "jetpack": "Джетпак", "nuke": "Ядерный заряд", "core": "Ремонт базы",
 }
@@ -24,7 +36,7 @@ const HINTS: Dictionary[String, String] = {
 	"speed": "Каждая ступень: любое оружие стреляет на 20% быстрее.",
 	"regen": "Ранец лечит, если герой 5 секунд не получал урона.",
 	"jetpack": "Держи пробел в воздухе — летишь. На земле топливо копится само. Вторая ступень: бак и тяга больше.",
-	"nuke": "Один бросок, клавиша N. Сносит дома, скалы и всех врагов в круге 14 метров. Сам отойди подальше!",
+	"nuke": "Один бросок, клавиша N. Сносит дома, скалы и всех врагов в круге 18 метров. Между зарядами 25 секунд. Сам отойди подальше!",
 	"core": "Возвращает базе 30 здоровья.",
 }
 ## Как лучше повернуть героя, чтобы покупку было видно.
@@ -37,6 +49,7 @@ var _owned: Array[int] = [0]
 var _index: int = 0
 var _grenade_time: float = 0.0
 var _nukes: int = 0
+var _nuke_time: float = 0.0
 var _selected: String = "shotgun"
 var _cards: Dictionary[String, Button] = {}
 var _item_stage: ModelStage
@@ -65,7 +78,9 @@ func _ready() -> void:
 		core.health.changed.connect(func(_current: int, _maximum: int) -> void: _update_shop())
 		core.guard.changed.connect(_update_shop)
 	for item: String in ITEMS:
-		_add_card(item)
+		if item not in VEHICLES:
+			_add_card(item)
+	_add_vehicle_cards.call_deferred()
 	%BuyButton.pressed.connect(_buy)
 	%CloseButton.pressed.connect(close_shop)
 	commander.get_node("%ShopButton").pressed.connect(open_shop)
@@ -83,6 +98,7 @@ func is_bar_visible() -> bool:
 
 func _process(delta: float) -> void:
 	_grenade_time = maxf(_grenade_time - delta, 0.0)
+	_nuke_time = maxf(_nuke_time - delta, 0.0)
 	%Bar.visible = _hero != null and commander.mode == Commander.Mode.HERO and _hero.health.is_alive() and _hero.vehicle == null and not %Shop.visible
 	if %Bar.visible:
 		_update_bar()
@@ -112,7 +128,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("grenade"):
 		_throw_grenade()
 	elif event.is_action_pressed("nuke") and _nukes > 0:
+		if _nuke_time > 0.0:
+			%DenySound.play()
+			return
 		_nukes -= 1
+		_nuke_time = NUKE_COOLDOWN
 		_throw(NUKE_RANGE, true)
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
@@ -246,6 +266,14 @@ func _on_match_restarted() -> void:
 
 # --- Окно магазина ---
 
+## Машины входят в игру позже магазина, поэтому их карточки делаем следом.
+## Каких машин на карте нет, тех нет и в продаже.
+func _add_vehicle_cards() -> void:
+	for item: String in VEHICLES:
+		if _find_vehicle(item):
+			_add_card(item)
+
+
 func _add_card(item: String) -> void:
 	var card := Button.new()
 	card.custom_minimum_size = Vector2(176, 52)
@@ -276,6 +304,9 @@ func _buy() -> void:
 	# Нажатие на недоступный товар до сервера не доходит, только звук отказа.
 	if %BuyButton.disabled:
 		%DenySound.play()
+	elif _selected in VEHICLES:
+		Rover.request_buy(_hero, _selected)
+		%BuySound.play()
 	else:
 		waves.request_buy(_selected)
 
@@ -312,6 +343,9 @@ func _on_view_input(event: InputEvent, view: SubViewportContainer) -> void:
 
 
 func _create_model(item: String) -> Node3D:
+	if item in VEHICLES:
+		var sample: Rover = _find_vehicle(item)
+		return _copy_look(sample.get_node("Model")) if sample else Node3D.new()
 	if item == "core":
 		return _create_core_model()
 	if item in CoreGuard.PRICES:
@@ -391,7 +425,42 @@ func _dress_doll() -> void:
 	HeroGear.hold(_doll, shown)
 
 
+## Копия одних видимых деталей. Обычная копия узла тут не годится: внутри модели
+## машины лежат созданные кодом столкновения, и на них копирование спотыкается.
+func _copy_look(model: Node3D) -> Node3D:
+	var copy := Node3D.new()
+	var from: Transform3D = model.global_transform.affine_inverse()
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null or not mesh.is_visible_in_tree() and model.is_visible_in_tree():
+			continue
+		var part := MeshInstance3D.new()
+		part.mesh = mesh.mesh
+		part.material_override = mesh.material_override
+		for i in mesh.get_surface_override_material_count():
+			part.set_surface_override_material(i, mesh.get_surface_override_material(i))
+		part.transform = from * mesh.global_transform
+		copy.add_child(part)
+	return copy
+
+
+## Любая машина этого вида на карте: с неё берём название, цену и вид.
+func _find_vehicle(kind: String) -> Rover:
+	for rover: Rover in get_tree().get_nodes_in_group("rovers"):
+		if rover.get_kind() == kind:
+			return rover
+	return null
+
+
+func _get_price(item: String) -> int:
+	if item in VEHICLES:
+		var stock: Array[Rover] = Rover.find_stock(get_tree(), item)
+		return stock[0].price if stock else -1
+	return HeroGear.get_price(item, _get_count(item))
+
+
 func _get_count(item: String) -> int:
+	if item in VEHICLES:
+		return 0
 	if item in CoreGuard.PRICES:
 		return waves.get_own_core().guard.levels[item]
 	if item in levels:
@@ -402,6 +471,9 @@ func _get_count(item: String) -> int:
 
 
 func _get_title(item: String) -> String:
+	if item in VEHICLES:
+		var sample: Rover = _find_vehicle(item)
+		return sample.title if sample else ""
 	var weapon: int = HeroGear.WEAPON_IDS.find(item)
 	return HeroGear.WEAPONS[weapon].title if weapon > 0 else TITLES.get(item, CoreGuard.TITLES.get(item, ""))
 
@@ -411,18 +483,20 @@ func _update_shop() -> void:
 		return
 	%ShopCredits.text = "Кредиты: %d" % waves.credits
 	for item: String in ITEMS:
+		if item not in _cards:
+			continue
 		var state: String = _get_state(item)
-		_cards[item].text = "%s\n%s" % [_get_title(item), state if state else "%d кредитов" % HeroGear.get_price(item, _get_count(item))]
+		_cards[item].text = "%s\n%s" % [_get_title(item), state if state else "%d кредитов" % _get_price(item)]
 		_cards[item].set_pressed_no_signal(item == _selected)
 	_dress_doll()
 	%ItemTitle.text = _get_title(_selected)
 	var weapon: int = HeroGear.WEAPON_IDS.find(_selected)
-	%ItemHint.text = _start_big(HeroGear.WEAPONS[weapon].hint) if weapon > 0 else HINTS.get(_selected, CoreGuard.HINTS.get(_selected, ""))
+	%ItemHint.text = _start_big(HeroGear.WEAPONS[weapon].hint) if weapon > 0 else HINTS.get(_selected, VEHICLE_HINTS.get(_selected, CoreGuard.HINTS.get(_selected, "")))
 	%Stats.visible = weapon > 0
 	if weapon > 0:
 		_show_stats(HeroGear.WEAPONS[weapon])
 	var problem: String = _get_state(_selected)
-	var price: int = HeroGear.get_price(_selected, _get_count(_selected))
+	var price: int = _get_price(_selected)
 	%BuyButton.disabled = problem != "" or waves.credits < price
 	%BuyButton.text = _start_big(problem) if problem else "Купить: %d" % price
 
@@ -431,6 +505,10 @@ func _update_shop() -> void:
 func _get_state(item: String) -> String:
 	if item == "core":
 		return "база цела" if waves.get_own_core().health.current >= waves.get_own_core().health.maximum else ""
+	if item in VEHICLES:
+		if _find_vehicle(item) == null:
+			return "на этой карте нет"
+		return "" if Rover.find_stock(get_tree(), item) else "куплено всё"
 	if not Progress.is_weapon_open(item):
 		return "с %d уровня" % Progress.WEAPON_LEVELS[item]
 	if HeroGear.get_price(item, _get_count(item)) >= 0:
@@ -462,7 +540,7 @@ func _update_bar() -> void:
 		parts.append("[b][color=#ffffff]%s[/color][/b]" % text if i == _owned[_index] else "[color=#9a9a9e]%s[/color]" % text)
 	var grenade: String = "[color=#ffffff]G Граната[/color]" if _grenade_time <= 0.0 else "[color=#77777b]G Граната %d[/color]" % ceili(_grenade_time)
 	if _nukes > 0:
-		grenade += "     [color=#ffffff]N Ядерный заряд: %d[/color]" % _nukes
+		grenade += "     [color=#ffffff]N Ядерный заряд: %d[/color]" % _nukes if _nuke_time <= 0.0 else "     [color=#77777b]N Ядерный заряд %d[/color]" % ceili(_nuke_time)
 	var is_ready: bool = _hero.abilities.cooldown <= 0.0
 	var ability: String = "[color=%s]Q %s[/color]" % ["#ffffff" if is_ready else "#77777b", _hero.abilities.get_status()]
 	var points: int = waves.get_free_points(_hero)

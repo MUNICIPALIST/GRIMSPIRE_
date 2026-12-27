@@ -23,7 +23,9 @@ func _ready() -> void:
 	hide()
 	# Новые бойцы впереди, прежний робот в конце.
 	for i in HeroSkins.LIST.size():
-		_order.append((i + 1) % HeroSkins.LIST.size())
+		var skin: int = (i + 1) % HeroSkins.LIST.size()
+		if skin not in HeroSkins.HIDDEN:
+			_order.append(skin)
 	%BackButton.pressed.connect(close)
 	%ChooseButton.pressed.connect(_choose)
 	%Previous.pressed.connect(_step.bind(-1))

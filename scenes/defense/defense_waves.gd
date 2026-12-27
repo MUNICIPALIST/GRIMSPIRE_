@@ -40,6 +40,7 @@ const SCENES: Dictionary[String, PackedScene] = {
 	"mender": preload("res://scenes/enemies/mender.tscn"),
 	"reaper": preload("res://scenes/enemies/reaper.tscn"),
 	"wartank": preload("res://scenes/enemies/wartank.tscn"),
+	"carrier": preload("res://scenes/enemies/carrier.tscn"),
 	"gunship": preload("res://scenes/enemies/gunship.tscn"),
 	"flak": preload("res://scenes/enemies/flak.tscn"),
 	"raider": preload("res://scenes/enemies/raider.tscn"),
@@ -71,7 +72,7 @@ const NAMES: Dictionary[String, String] = {
 	"squad": "Отряд", "trooper": "Солдат", "grenadier": "Гранатомётчик", "shielder": "Щитоносец", "heavy": "Пулемётчик",
 	"siege": "Осадная пушка", "jammer": "Глушилка", "arachna": "БОСС АРАХНА", "dread": "БОСС ДРЕДНОУТ",
 	"ravager": "Берсерк", "mender": "Ремонтник", "reaper": "Жнец",
-	"wartank": "Вражеский танк", "gunship": "Боевой вертолёт", "flak": "Зенитка", "raider": "Налётчик", "warjet": "Бомбардировщик",
+	"wartank": "Вражеский танк", "carrier": "Носитель", "gunship": "Боевой вертолёт", "flak": "Зенитка", "raider": "Налётчик", "warjet": "Бомбардировщик",
 }
 ## Боссы всегда поодиночке и выходят первыми.
 const BOSSES: Array[String] = ["boss", "arachna", "dread"]
@@ -92,6 +93,7 @@ const TIPS: Dictionary[String, String] = {
 	"mender": "РЕМОНТНИК: лечит и собирает погибших. Стреляй в баллоны на спине",
 	"reaper": "ЖНЕЦ: схватил лучом — перекат или за стену",
 	"wartank": "ТАНК: уйди из красного круга и бей в двигатель сзади",
+	"carrier": "НОСИТЕЛЬ: из него летят дроны. Бей в голову, пока не выпустил всех",
 	"gunship": "ВЕРТОЛЁТ: целься в хвостовой винт",
 	"flak": "ЗЕНИТКА: не лети прямо, а на земле она слаба",
 	"raider": "НАЛЁТЧИКИ: кружат на багги, стреляй на опережение",
@@ -113,19 +115,19 @@ const TIPS: Dictionary[String, String] = {
 	"spider 14, robot 8, strider 3, drone 6, bomber 4, charger 2, phantom 2, jammer 1, ravager 1, wartank 1, raider 3, squad 1",
 	"dread 1, robot 8, drone 6, bomber 4, sniper 2, phantom 2, reaper 1, gunship 1, flak 1, squad 1",
 	"spider 12, robot 10, strider 3, charger 3, oracle 2, jammer 2, siege 1, wartank 2, warjet 1, flak 1, ravager 1, mender 1, reaper 1, squad 2",
-	"drone 12, robot 10, strider 4, phantom 3, sniper 3, bomber 6, jammer 2, siege 2, wartank 2, gunship 2, warjet 1, raider 4, ravager 2, mender 1, reaper 2, squad 2",
+	"drone 12, robot 10, strider 4, phantom 3, sniper 3, bomber 6, jammer 2, siege 2, wartank 2, gunship 2, warjet 1, raider 4, ravager 2, mender 1, reaper 2, squad 2, carrier 1",
 	"boss 1, strider 3, robot 10, spider 10, drone 8, bomber 5, sniper 2, charger 3, phantom 3, oracle 2, jammer 1, siege 1, wartank 3, gunship 2, warjet 2, flak 2, ravager 1, mender 2, reaper 1, squad 2",
 	# Вторая половина боя: боссов больше с каждой волной, в конце — по боссу на портал.
 	"spider 16, robot 12, drone 10, strider 4, bomber 6, charger 3, phantom 3, sniper 3, oracle 2, siege 2, wartank 3, gunship 2, flak 2, ravager 2, reaper 2, mender 2, squad 2",
-	"arachna 2, spider 16, robot 10, drone 8, strider 4, bomber 6, charger 4, phantom 4, jammer 2, wartank 3, warjet 2, ravager 2, reaper 2, squad 2",
+	"arachna 2, spider 16, robot 10, drone 8, strider 4, bomber 6, charger 4, phantom 4, jammer 2, wartank 3, warjet 2, ravager 2, reaper 2, squad 2, carrier 1",
 	"drone 14, robot 14, strider 5, sniper 4, phantom 4, oracle 3, siege 3, jammer 2, wartank 4, gunship 3, warjet 2, flak 2, raider 5, ravager 3, mender 2, reaper 3, squad 3",
-	"dread 2, boss 1, robot 12, spider 12, drone 10, strider 4, bomber 6, charger 4, sniper 3, wartank 3, gunship 2, flak 2, reaper 2, squad 2",
+	"dread 2, boss 1, robot 12, spider 12, drone 10, strider 4, bomber 6, charger 4, sniper 3, wartank 3, gunship 2, flak 2, reaper 2, squad 2, carrier 1",
 	"spider 20, robot 14, drone 12, strider 6, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, jammer 3, siege 3, wartank 4, gunship 3, warjet 3, flak 3, ravager 3, mender 3, reaper 3, squad 3",
-	"boss 2, arachna 2, robot 14, drone 12, strider 5, bomber 6, phantom 4, sniper 4, siege 2, wartank 4, gunship 3, warjet 2, ravager 3, reaper 3, squad 3",
+	"boss 2, arachna 2, robot 14, drone 12, strider 5, bomber 6, phantom 4, sniper 4, siege 2, wartank 4, gunship 3, warjet 2, ravager 3, reaper 3, squad 3, carrier 2",
 	"drone 16, robot 16, spider 16, strider 6, charger 6, phantom 5, oracle 4, jammer 3, siege 4, wartank 5, gunship 4, warjet 3, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 3",
-	"dread 2, boss 2, arachna 2, robot 14, spider 14, drone 12, strider 6, bomber 8, sniper 4, phantom 4, wartank 4, gunship 3, flak 3, ravager 3, reaper 3, squad 3",
+	"dread 2, boss 2, arachna 2, robot 14, spider 14, drone 12, strider 6, bomber 8, sniper 4, phantom 4, wartank 4, gunship 3, flak 3, ravager 3, reaper 3, squad 3, carrier 2",
 	"spider 22, robot 18, drone 16, strider 8, bomber 10, charger 6, phantom 6, sniper 5, oracle 4, jammer 3, siege 4, wartank 6, gunship 4, warjet 4, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 4",
-	"boss 4, arachna 4, dread 4, strider 8, robot 16, spider 16, drone 14, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, siege 3, wartank 5, gunship 4, warjet 3, flak 3, ravager 4, mender 3, reaper 4, squad 4",
+	"boss 4, arachna 4, dread 4, strider 8, robot 16, spider 16, drone 14, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, siege 3, wartank 5, gunship 4, warjet 3, flak 3, ravager 4, mender 3, reaper 4, squad 4, carrier 3",
 ]
 ## Сколько врагов может быть на карте сразу. Остальные ждут в порталах:
 ## без этого на поздних волнах сервер не успевал считать бой.
@@ -141,7 +143,9 @@ const LIVE_LIMIT: int = 70
 ## Сколько порталов открыто в каждой волне. Сначала шесть на дорогах, потом шесть за зданиями. Последнее число — для всех дальше.
 @export var portals_per_wave: Array[int] = [1, 2, 3, 4, 5, 6, 8, 10, 12]
 ## На какую долю больше мобов за каждого товарища и сколько кредитов он приносит.
-@export var mobs_per_teammate: float = 0.5
+@export var mobs_per_teammate: float = 1.5
+## И на столько же крепче каждый враг за каждого товарища.
+@export var health_per_teammate: float = 0.25
 @export var credits_per_teammate: int = 150
 ## Через сколько секунд погибший герой возвращается.
 @export var hero_respawn_delay: float = 12.0
@@ -699,7 +703,8 @@ func _drop_squad(point: Vector3) -> void:
 func _send_robot(kind: String, point: Vector3) -> Robot:
 	var robot: Robot = _spawn_robot(point, SCENES[kind])
 	robot.goal = core
-	robot.health.maximum = maxi(roundi(robot.health.maximum * (1.0 + health_growth * (wave - 1)) * WaveTwist.get_value(twist, "health", 1.0)), 1)
+	var crowd: float = 1.0 + health_per_teammate * maxi(get_tree().get_nodes_in_group("player").size() - 1, 0)
+	robot.health.maximum = maxi(roundi(robot.health.maximum * (1.0 + health_growth * (wave - 1)) * WaveTwist.get_value(twist, "health", 1.0) * crowd), 1)
 	robot.walk_speed *= WaveTwist.get_value(twist, "speed", 1.0)
 	robot.damage = maxi(roundi(robot.damage * (1.0 + damage_growth * (wave - 1))), 1)
 	Difficulty.apply(robot)
@@ -1092,6 +1097,7 @@ func resume_battle(state: Dictionary) -> void:
 			_add_tower.callv(row)
 	for rover: Node in get_tree().get_nodes_in_group("rovers"):
 		rover.is_owned = rover.is_owned or str(rover.name) in state.rovers
+		rover._stock()
 	var hero: Player = Player.find_local(get_tree())
 	_purchases[hero.peer_id] = state.purchases
 	for id: String in state.skills:

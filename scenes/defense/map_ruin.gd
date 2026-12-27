@@ -11,9 +11,9 @@ const PUFF: Shader = preload("res://scenes/defense/fx_puff.gdshader")
 const PUFFS: Texture2D = preload("res://assets/textures/fx/puffs.png")
 ## Прочность вещей: по слову в названии.
 const TOUGHNESS: Dictionary[String, float] = {
-	"Ridge": 130.0, "Ice": 70.0, "Crystal": 70.0, "Container": 55.0, "Barricade": 35.0, "Habitat": 80.0, "Drill": 100.0,
-	"Watch": 60.0, "Dish": 70.0, "Train": 130.0, "Truck": 65.0, "Boxes": 30.0, "Barrel": 20.0, "House": 110.0,
-	"TerraceWall": 40.0, "Crates": 30.0, "Cover": 45.0,
+	"Ridge": 80.0, "Ice": 40.0, "Crystal": 40.0, "Container": 30.0, "Barricade": 20.0, "Habitat": 45.0, "Drill": 60.0,
+	"Watch": 35.0, "Dish": 40.0, "Train": 80.0, "Truck": 35.0, "Boxes": 16.0, "Barrel": 12.0, "House": 65.0,
+	"TerraceWall": 24.0, "Crates": 16.0, "Cover": 26.0,
 }
 ## Камень крошится, остальное превращается в железный лом.
 const STONES: Array[String] = ["Ridge", "Ice", "Crystal"]
@@ -300,7 +300,7 @@ func _break(index: int, items: PackedInt32Array, stage: int) -> void:
 		return
 	for i in mini(items.size(), 5):
 		var point: Vector3 = house.get_center(items[i])
-		Debris.throw_plates(self, point, 4, 2.4, Color(0.55, 0.54, 0.52), Vector3.UP * 2.0)
+		Debris.throw_plates(self, point, 8, 2.4, Color(0.55, 0.54, 0.52), Vector3.UP * 5.0)
 		if i < 2:
 			_puff(point, 1.5)
 	for item: int in items:
@@ -357,12 +357,16 @@ func _show_props(items: PackedInt32Array, is_broken: bool) -> void:
 			for x in count.x:
 				for z in count.y:
 					var spot := Vector3(((x + 0.5) / count.x - 0.5) * size.x, -size.y * 0.5, ((z + 0.5) / count.y - 0.5) * size.z)
-					var heap: MeshInstance3D = _add_rubble(prop.body.to_global(spot), Vector3(size.x / count.x * 1.35, clampf(size.y * randf_range(1.2, 1.9), 1.6, 5.5), size.z / count.y * 1.35), (i + x + z) % 2 if prop.is_stone else 2, prop.body.global_basis)
+					# Камни встают горой, а железо ложится низкой кучей листов: высокая торчала чёрными шипами.
+					var tall: float = clampf(size.y * randf_range(1.2, 1.9), 1.6, 5.5) if prop.is_stone else clampf(size.y * randf_range(0.3, 0.45), 0.7, 1.7)
+					var heap: MeshInstance3D = _add_rubble(_drop(prop.body.to_global(spot)), Vector3(size.x / count.x * 1.35, tall, size.z / count.y * 1.35), (i + x + z) % 2 if prop.is_stone else 2, prop.body.global_basis)
 					heap.reparent(prop.rubble)
 			for k in clampi(int(size.length() / 5.0), 1, 4):
 				var point: Vector3 = prop.body.to_global(Vector3(randf_range(-0.4, 0.4), 0.0, randf_range(-0.4, 0.4)) * size)
 				_puff(point, clampf(size.length() * 0.28, 1.4, 3.5))
-				Debris.throw_plates(self, point, 5, clampf(size.y * 0.8, 1.4, 3.6), Color(0.45, 0.42, 0.4), Vector3.UP * 3.0)
+				Debris.throw_plates(self, point, 9, clampf(size.y * 0.8, 1.4, 3.6), Color(0.45, 0.42, 0.4), Vector3.UP * 6.0)
+			# Вещь не оседает, а рвётся: вспышка и клуб огня по её размеру.
+			Blast.burst(self, center, clampf(size.length() * 0.16, 0.7, 2.2))
 			_play(FALL_SOUND if prop.full > 100.0 else BREAK_SOUND, center, 0.0, 1.25)
 			CameraShake.add(get_viewport().get_camera_3d(), center, 0.5)
 		else:
@@ -397,6 +401,13 @@ func _hide_prop(prop: Prop) -> void:
 	# Сам блок виден только у некоторых вещей.
 	prop.hidden.append([prop.body, "layers", prop.body.layers])
 	prop.body.layers = 0
+
+
+## Вещь могла стоять на другой или на уступе: обломки падают до опоры, а не висят.
+func _drop(point: Vector3) -> Vector3:
+	var query := PhysicsRayQueryParameters3D.create(point - Vector3.UP * 0.15, point - Vector3.UP * 30.0, 1 | ExactShapes.COARSE_LAYER)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.position if hit else point
 
 
 func _get_middle(thing: Node3D) -> Vector3:

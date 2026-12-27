@@ -85,6 +85,8 @@ static func load_file() -> void:
 	if bool(file.get_value("graphics", "toaster", Toaster.is_needed())):
 		Graphics.set_level(Graphics.TOASTER)
 	skin = clampi(int(file.get_value(SECTION, "skin", skin)), 0, HeroSkins.LIST.size() - 1)
+	if skin in HeroSkins.HIDDEN:
+		skin = HeroSkins.DEFAULT
 	var saved_looks: Variant = file.get_value(SECTION, "looks", [])
 	looks.clear()
 	for i in HeroSkins.LIST.size():

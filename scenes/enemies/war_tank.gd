@@ -12,7 +12,7 @@ var _tracks: TankTracks
 func _add_parts(shown: Node3D) -> void:
 	_tracks = TankTracks.build(shown)
 	for drawn: MultiMeshInstance3D in _tracks.get_children():
-		drawn.material_override = _paint(drawn.multimesh.mesh.surface_get_material(0))
+		drawn.material_override = _paint_any(drawn.multimesh.mesh.surface_get_material(0))
 
 
 func _move_parts(delta: float, speed: float, turned: float) -> void:

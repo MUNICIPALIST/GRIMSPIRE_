@@ -107,7 +107,7 @@ func _measure(root: Node3D) -> AABB:
 			is_shown = is_shown and node.visible
 			place = node.transform * place
 			node = node.get_parent()
-		if not is_shown:
+		if not is_shown or mesh.mesh == null:
 			continue
 		var part: AABB = place * mesh.mesh.get_aabb()
 		box = part if box.size == Vector3.ZERO else box.merge(part)

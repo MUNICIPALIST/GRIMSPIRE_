@@ -60,6 +60,8 @@ func update(local_velocity: Vector3, on_floor: bool, aiming: bool, pitch: float,
 	_aim = lerpf(_aim, float(aiming), weight)
 	_air = lerpf(_air, float(not on_floor), weight)
 	hero_crouch.amount = lerpf(hero_crouch.amount, float(crouching), weight)
+	# Модель повёрнута к герою спиной, поэтому знаки обратные; 0.8 м — одна единица скелета.
+	hero_crouch.walk = Vector3(-ground_velocity.x, 0.0, ground_velocity.y) / 0.8
 	hero_crouch.prone = lerpf(hero_crouch.prone, float(prone), 1.0 - exp(-7.0 * delta))
 	_strafe = _strafe.lerp((ground_velocity / STRAFE_CLIP_SPEED).limit_length(), weight)
 

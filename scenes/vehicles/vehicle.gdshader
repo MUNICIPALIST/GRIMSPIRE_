@@ -7,6 +7,8 @@ shader_type spatial;
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D orm_texture : filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap_anisotropic;
+// Оттенок: вражеская техника темнее и рыжее своей.
+uniform vec3 tint : source_color = vec3(1.0);
 // Насколько машина потрёпана: сколы и царапины.
 uniform float wear : hint_range(0.0, 1.5) = 0.8;
 // Грязь в щелях и пыль на верхних листах.
@@ -30,7 +32,7 @@ float body_noise(vec3 p, vec3 n) {
 }
 
 void fragment() {
-	vec3 color = texture(albedo_texture, UV).rgb;
+	vec3 color = texture(albedo_texture, UV).rgb * tint;
 	vec3 orm = texture(orm_texture, UV).rgb;
 	float away = length(VERTEX);
 	float rough = orm.g;

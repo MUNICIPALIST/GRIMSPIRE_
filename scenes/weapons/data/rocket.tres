@@ -9,13 +9,13 @@
 script = ExtResource("1")
 title = "Молот"
 hint = "ракета сносит стены, скалы и толпу"
-ruin = 8.0
+ruin = 6.0
 shell = 1
 price = 480
-damage = 26
+damage = 60
 head_factor = 1.0
 fire_interval = 1.0
-blast_radius = 5.2
+blast_radius = 6.5
 max_range = 200.0
 spread = 0.8
 aim_spread = 0.1

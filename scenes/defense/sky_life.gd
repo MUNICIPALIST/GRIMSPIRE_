@@ -14,6 +14,10 @@ const RAIL_HEIGHT: float = 13.0
 const TRAIN_SPEED: float = 20.0
 const CARS: int = 9
 const CAR_LENGTH: float = 9.9
+## Поезд сбивает героя, который встал на рельс: бросок вперёд и урон.
+const TRAIN_HIT: int = 4
+const TRAIN_WIDTH: float = 2.4
+const TRAIN_TALL: float = 5.0
 ## Контейнеры на поезде спокойных цветов, как и вся игра.
 const CAR_COLORS: Array[Color] = [Color(0.3, 0.32, 0.35), Color(0.55, 0.57, 0.6), Color(0.12, 0.13, 0.15), Color(0.42, 0.3, 0.2)]
 
@@ -30,6 +34,7 @@ const FLASH_COUNT: int = 4
 
 var _train: Array[Node3D] = []
 var _way: float = 0.0
+var _hit_wait: float = 0.0
 var _ships: Array[Dictionary] = []
 var _ship_wait: float = 5.0
 var _flashes: Array[MeshInstance3D] = []
@@ -63,6 +68,7 @@ func _process(delta: float) -> void:
 	_way = fposmod(_way + TRAIN_SPEED * delta, TAU * RAIL_RADIUS)
 	for i in _train.size():
 		_put_car(_train[i], (_way - i * CAR_LENGTH) / RAIL_RADIUS, i == _train.size() - 1)
+	_hit_hero(delta)
 	_ship_wait -= delta
 	if _ship_wait <= 0.0:
 		_ship_wait = randf_range(SHIP_PAUSE.x, SHIP_PAUSE.y)
@@ -90,6 +96,30 @@ func _build_train() -> void:
 					car.set_surface_override_material(part, look)
 		add_child(car)
 		_train.append(car)
+
+
+## Картинку поезда считает каждый у себя, поэтому и своего героя сбивает сам.
+func _hit_hero(delta: float) -> void:
+	_hit_wait -= delta
+	var hero: Player = Player.find_local(get_tree())
+	if _hit_wait > 0.0 or hero == null or not hero.health.is_alive() or hero.is_inside:
+		return
+	var place: Vector3 = hero.global_position - global_position
+	var flat := Vector2(place.x, place.z)
+	if absf(flat.length() - RAIL_RADIUS) > TRAIN_WIDTH or place.y < RAIL_HEIGHT - 1.0 or place.y > RAIL_HEIGHT + TRAIN_TALL:
+		return
+	# Насколько герой позади носа поезда, в метрах вдоль рельса.
+	var behind: float = fposmod(_way - flat.angle() * RAIL_RADIUS + CAR_LENGTH * 0.5, TAU * RAIL_RADIUS)
+	if behind > CAR_LENGTH * _train.size():
+		return
+	_hit_wait = 1.2
+	var out: Vector3 = Vector3(place.x, 0.0, place.z).normalized()
+	var ahead := Vector3(-out.z, 0.0, out.x)
+	if hero.vehicle:
+		hero.vehicle.toss()
+	hero.launch(ahead * TRAIN_SPEED * 1.2 + out * 9.0 + Vector3.UP * 9.0)
+	hero.take_damage(TRAIN_HIT, Player.Source.OTHER, "Поезд")
+	CameraShake.add(get_viewport().get_camera_3d(), hero.global_position, 1.5)
 
 
 func _put_car(car: Node3D, angle: float, is_last: bool) -> void:

@@ -130,7 +130,13 @@ func _turn() -> void:
 
 func _explode(place: Vector3, hit: Dictionary) -> void:
 	set_physics_process(false)
-	Blast.burst(get_tree().current_scene, place, weapon.blast_radius / 3.2)
+	var size: float = weapon.blast_radius / 2.3
+	Blast.burst(get_tree().current_scene, place, size)
+	if weapon.shell == Kind.ROCKET and Network.mode != Network.Mode.SERVER:
+		# Ракета рвёт землю: огонь уходит вверх вторым клубом, во все стороны летят куски.
+		Blast.burst(get_tree().current_scene, place + Vector3.UP * size * 1.3, size * 0.7)
+		Debris.throw_plates(get_tree().current_scene, place + Vector3.UP * 0.4, 9, 1.6, Color(0.2, 0.19, 0.18), Vector3.UP * 7.0)
+		CameraShake.add(get_viewport().get_camera_3d(), place, 1.2)
 	if is_real and is_instance_valid(blaster):
 		blaster.burst_at(place, weapon, hit.get("collider"), _from)
 	# Дым ещё висит, а снаряда уже нет.

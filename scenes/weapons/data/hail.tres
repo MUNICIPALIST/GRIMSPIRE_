@@ -9,13 +9,13 @@
 script = ExtResource("1")
 title = "Град"
 hint = "шесть гранат по дуге, одна за другой"
-ruin = 6.0
+ruin = 5.0
 shell = 2
 price = 380
-damage = 9
+damage = 20
 head_factor = 1.0
 fire_interval = 0.42
-blast_radius = 3.2
+blast_radius = 4.2
 max_range = 120.0
 spread = 1.6
 aim_spread = 0.5

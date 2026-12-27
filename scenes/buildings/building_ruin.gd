@@ -13,7 +13,7 @@ const SIMPLE: Shader = preload("res://scripts/toaster_ruined.gdshader")
 const PIECE := Vector3(2.0, 1.7, 2.0)
 ## Размер кубика объёмной картинки.
 const CELL: float = 0.5
-const WALL_HEALTH: float = 26.0
+const WALL_HEALTH: float = 15.0
 ## Доля сломанных стен первого этажа, после которой здание не стоит.
 const COLLAPSE_SHARE: float = 0.5
 ## Чем закрашены кубики треснувшего и сломанного куска.

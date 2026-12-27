@@ -287,6 +287,7 @@ static func get_look(of_style: int, id: String) -> Dictionary:
 				look[key] = look[key].lerp(calm[key], 0.4)
 	look["mesas"] = float(of_style == DESERT)
 	look["alien"] = float(of_style == ALIEN)
+	look["cosmos"] = float(of_style)
 	look["lava"] = float(of_style == VOLCANO)
 	look["smoke"] = float(of_style in [WAR, VOLCANO])
 	look["rain"] = look.get("rain", 0.0)

@@ -94,9 +94,9 @@ const GRENADE_RUIN: int = 60
 ## Какую долю урона снимает бруствер площадки на башне.
 const DECK_COVER: float = 0.4
 ## Ядерный заряд из магазина.
-const NUKE_DAMAGE: int = 130
-const NUKE_RUIN: int = 280
-const NUKE_RADIUS: float = 14.0
+const NUKE_DAMAGE: int = 260
+const NUKE_RUIN: int = 400
+const NUKE_RADIUS: float = 18.0
 ## Сколько секунд после выстрела герой ещё смотрит туда, куда целился.
 const COMBAT_STANCE_TIME: float = 0.6
 ## Дальность, на которой ищем точку под прицелом.

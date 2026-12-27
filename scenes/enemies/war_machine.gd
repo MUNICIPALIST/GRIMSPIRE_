@@ -18,8 +18,11 @@ func _dress(model: Node3D) -> void:
 	var red: StandardMaterial3D = null
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		for i in range(1, mesh.mesh.get_surface_count()):
+			var lamp := mesh.mesh.surface_get_material(i) as StandardMaterial3D
+			if lamp == null:
+				continue
 			if red == null:
-				red = mesh.mesh.surface_get_material(i).duplicate() as StandardMaterial3D
+				red = lamp.duplicate()
 				red.albedo_color = RED_GLOW * 0.4
 				red.emission = RED_GLOW
 			mesh.set_surface_override_material(i, red)
