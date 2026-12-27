@@ -12,7 +12,7 @@ enum Mode {
 const MAX_PLAYERS: int = 4
 ## Версия сетевых правил, у сервера и игроков должна совпадать. Меняй её, только
 ## если изменилось то, что передаётся по сети: тогда нужно обновить и сервер.
-const PROTOCOL: String = "0.30.1"
+const PROTOCOL: String = "0.30.2"
 ## Наш сервер в интернете: сюда подключаемся и отсюда берём обновления.
 const SERVER_ADDRESS: String = "grimspire.jeanark.dev"
 const DEFAULT_PORT: int = 7777
