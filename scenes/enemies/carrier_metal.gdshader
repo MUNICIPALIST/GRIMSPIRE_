@@ -45,7 +45,7 @@ void fragment() {
 	// Каждый лист чуть своего оттенка.
 	float shade = hash(vec3(floor(cell), floor(side.x * 2.0 + side.y * 4.0)));
 	float rough_noise = fbm(place * 3.0);
-	float chips = smoothstep(0.62 - wear * 0.12, 0.72, fbm(place * 6.5 + 11.0)) * smoothstep(0.35, 0.6, noise(place * 1.3 + 4.0));
+	float chips = smoothstep(0.68 - wear * 0.08, 0.76, fbm(place * 11.0 + 11.0)) * smoothstep(0.45, 0.7, noise(place * 1.3 + 4.0));
 	// У стыков краска облезает сильнее.
 	chips = max(chips, smoothstep(0.42, 0.49, max(line.x, line.y)) * smoothstep(0.5, 0.75, noise(place * 9.0)) * wear);
 	// Потёки вниз по бортам.

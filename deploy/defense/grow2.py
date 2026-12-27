@@ -85,7 +85,7 @@ for k in range(6):
         taken.append((*polar(lane, r), 5.5))
     middle = (30 + 60 * k) * D
     x, z = polar(middle + (10 if k % 2 else -10) * D, 300)
-    add('Buildings', f'OuterFarGate{k + 1}', 'b_post', x, z, -middle + rng.choice((0, math.pi / 2, -math.pi / 2)), 6.0, '')
+    add('Buildings', f'FarOuterGate{k + 1}', 'b_post', x, z, -middle + rng.choice((0, math.pi / 2, -math.pi / 2)), 6.0, '')
     things = ['f_fuel_tank', 'f_mast', 'f_shelter', 'f_turbine', 'f_pillbox', 'f_shelter', 'f_fuel_tank', 'f_mast', 'f_pillbox', 'f_turbine', 'f_shelter', 'f_pillbox']
     names = {'f_fuel_tank': 'FuelTank', 'f_mast': 'Mast', 'f_shelter': 'Shelter', 'f_turbine': 'Turbine', 'f_pillbox': 'Pillbox'}
     for j, res in enumerate(things):

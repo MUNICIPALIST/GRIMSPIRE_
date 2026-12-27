@@ -60,7 +60,8 @@ func _ready() -> void:
 		_steps.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3.DOWN * 50.0))
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = _steps
-	node.custom_aabb = AABB(Vector3(-190, -5, -190), Vector3(380, 20, 380))
+	var reach: float = Network.get_map_radius() + 10.0
+	node.custom_aabb = AABB(Vector3(-reach, -5, -reach), Vector3(reach * 2.0, 20, reach * 2.0))
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 

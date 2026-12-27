@@ -234,7 +234,8 @@ func paint_model(model: Node3D) -> void:
 			if mesh.get_parent() is JetFlame:
 				continue
 			for surface in mesh.mesh.get_surface_count():
-				var raw: Material = mesh.mesh.surface_get_material(surface)
+				# Своя краска детали (носитель) важнее той, что лежит в модели.
+				var raw: Material = mesh.get_active_material(surface)
 				if raw is ShaderMaterial and tint != Color.WHITE:
 					# Краска техники — свой шейдер, оттенок у него числом.
 					if raw not in shaded:

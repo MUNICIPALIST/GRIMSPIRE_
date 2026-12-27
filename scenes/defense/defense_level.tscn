@@ -6027,27 +6027,27 @@ rotation = Vector3(0, -4.7124, 0)
 position = Vector3(-66.1296, 0, 203.5261)
 rotation = Vector3(0, -4.1888, 0)
 
-[node name="OuterFarGate1" parent="Buildings" instance=ExtResource("b_post")]
+[node name="FarOuterGate1" parent="Buildings" instance=ExtResource("b_post")]
 position = Vector3(102.606, 0, 281.9078)
 rotation = Vector3(0, -2.0944, 0)
 
-[node name="OuterFarGate2" parent="Buildings" instance=ExtResource("b_post")]
+[node name="FarOuterGate2" parent="Buildings" instance=ExtResource("b_post")]
 position = Vector3(295.4423, 0, -52.0945)
 rotation = Vector3(0, -1.5708, 0)
 
-[node name="OuterFarGate3" parent="Buildings" instance=ExtResource("b_post")]
+[node name="FarOuterGate3" parent="Buildings" instance=ExtResource("b_post")]
 position = Vector3(192.8363, 0, -229.8133)
 rotation = Vector3(0, -4.1888, 0)
 
-[node name="OuterFarGate4" parent="Buildings" instance=ExtResource("b_post")]
+[node name="FarOuterGate4" parent="Buildings" instance=ExtResource("b_post")]
 position = Vector3(-192.8363, 0, -229.8133)
 rotation = Vector3(0, -2.0944, 0)
 
-[node name="OuterFarGate5" parent="Buildings" instance=ExtResource("b_post")]
+[node name="FarOuterGate5" parent="Buildings" instance=ExtResource("b_post")]
 position = Vector3(-295.4423, 0, -52.0945)
 rotation = Vector3(0, -3.1416, 0)
 
-[node name="OuterFarGate6" parent="Buildings" instance=ExtResource("b_post")]
+[node name="FarOuterGate6" parent="Buildings" instance=ExtResource("b_post")]
 position = Vector3(-102.606, 0, 281.9078)
 rotation = Vector3(0, -5.7596, 0)
 

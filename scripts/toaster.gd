@@ -13,7 +13,7 @@ const LINES: float = 300.0
 ## Дальше этого мелкие вещи не рисуем: доля от их размера.
 const FAR_PER_METER: float = 26.0
 ## Какой параметр материала считать его цветом.
-const COLOR_NAMES: Array[String] = ["light", "tint", "color", "color_a", "pale", "main_color"]
+const COLOR_NAMES: Array[String] = ["light", "paint", "tint", "color", "color_a", "pale", "main_color"]
 ## Земля и небо для каждого стиля карты.
 const GROUNDS: Array[Color] = [Color(0.8, 0.85, 0.92), Color(0.36, 0.35, 0.31), Color(0.72, 0.45, 0.27), Color(0.27, 0.4, 0.16), Color(0.14, 0.12, 0.12), Color(0.24, 0.4, 0.42)]
 const ROADS: Array[Color] = [Color(0.38, 0.4, 0.44), Color(0.22, 0.22, 0.22), Color(0.5, 0.33, 0.22), Color(0.34, 0.31, 0.26), Color(0.25, 0.23, 0.23), Color(0.36, 0.32, 0.46)]
