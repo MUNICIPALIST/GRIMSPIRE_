@@ -120,7 +120,9 @@ func _nuke(point: Vector3) -> void:
 	for i in _buildings.size():
 		var building: Building = _buildings[i]
 		# Заряд мог упасть на крышу: сравниваем на высоте пола здания.
-		var low := Vector3(point.x, building.global_position.y + 0.5, point.z)
+		var floor_y: float = building.global_position.y
+		var is_level: bool = point.y > floor_y - 1.0 and point.y < floor_y + building.size.y + NUKE_FLATTEN
+		var low := Vector3(point.x, floor_y + 0.5, point.z) if is_level else point
 		if not building.has_inside(low, NUKE_RADIUS + 0.5):
 			continue
 		if building.has_inside(low, NUKE_FLATTEN) and not _get_ruin(i).is_collapsed:
@@ -162,6 +164,7 @@ static func restore(tree: SceneTree, state: Array) -> void:
 	if ruin == null or state.is_empty():
 		return
 	ruin._show_props(state[0], true, true)
+	ruin._hide_again()
 	for i: int in state[1]:
 		var house: BuildingRuin = ruin._get_ruin(i)
 		var row: Array = state[1][i]
@@ -444,6 +447,23 @@ func _show_props(items: PackedInt32Array, is_broken: bool, is_quiet: bool = fals
 
 ## Прячет всё, что видно на месте вещи: и снежный вид, и вид других стилей.
 ## Видимость занята сменой стиля, поэтому убираем вещи из слоёв рисования.
+## Вошедший посреди боя получает список сломанного раньше, чем карта достроена:
+## вид вещи для его стиля карты появлялся позже и оставался на экране, хотя пройти
+## сквозь него уже можно. Когда карта готова, прячем сломанное ещё раз.
+func _hide_again() -> void:
+	if Network.mode == Network.Mode.SERVER:
+		return
+	while is_inside_tree() and not get_tree().get_nodes_in_group(LoadingScreen.PART).is_empty():
+		await get_tree().create_timer(0.5).timeout
+	if not is_inside_tree():
+		return
+	await get_tree().create_timer(1.0).timeout
+	for prop: Prop in _props:
+		if prop.is_broken:
+			_hide_prop(prop)
+			ExactShapes.switch(prop.body, false)
+
+
 func _hide_prop(prop: Prop) -> void:
 	var room := AABB(-prop.body.size * 0.5, prop.body.size).grow(0.9)
 	room.position.y -= 0.6
@@ -455,15 +475,17 @@ func _hide_prop(prop: Prop) -> void:
 			if thing == null or thing is MultiMeshInstance3D or not room.has_point(prop.body.to_local(_get_middle(thing))):
 				continue
 			for item: Node in [thing] + thing.find_children("*", "Node3D", true, false):
-				if item is Light3D:
+				# Уже спрятанное не трогаем: иначе при починке вернули бы ему «ничего не видно».
+				if item is Light3D and item.light_energy > 0.0:
 					prop.hidden.append([item, "light_energy", item.light_energy])
 					item.light_energy = 0.0
-				elif item is VisualInstance3D:
+				elif item is VisualInstance3D and not item is Light3D and item.layers != 0:
 					prop.hidden.append([item, "layers", item.layers])
 					item.layers = 0
 	# Сам блок виден только у некоторых вещей.
-	prop.hidden.append([prop.body, "layers", prop.body.layers])
-	prop.body.layers = 0
+	if prop.body.layers != 0:
+		prop.hidden.append([prop.body, "layers", prop.body.layers])
+		prop.body.layers = 0
 
 
 ## Вещь могла стоять на другой или на уступе: обломки падают до опоры, а не висят.

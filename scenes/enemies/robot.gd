@@ -1231,7 +1231,8 @@ func _hop(delta: float) -> void:
 
 
 func _move(direction: Vector3, delta: float) -> void:
-	if goal:
+	# Без цели давку не разбираем, но счёт «прохожу сквозь своих» довести до конца надо.
+	if goal or _free_time > 0.0:
 		_escape_jam(not direction.is_zero_approx(), delta)
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	horizontal = horizontal.move_toward(direction * walk_speed * _speed_factor * _get_hurry(), acceleration * delta)

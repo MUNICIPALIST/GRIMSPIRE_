@@ -14,6 +14,9 @@ const REFILL_GROUND: float = 1.5
 const REFILL_AIR: float = 0.25
 ## Выше этого над землёй карты тяга пропадает: улететь за край нельзя.
 ## Выше этого сопла не тянут.
+## Выше этой высоты стены карты уже нет, и у края джетпак наружу не тянет.
+const WALL_TOP: float = 60.0
+const EDGE_GAP: float = 6.0
 const CEILING: Array[float] = [0.0, 48.0, 48.0, 68.0, 92.0]
 const MODEL: PackedScene = preload("res://assets/models/hero_gear/jetpack.glb")
 const LOOP: AudioStream = preload("res://assets/audio/jet_loop.wav")
@@ -79,6 +82,10 @@ func advance(delta: float) -> void:
 	var input: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var wish: Vector3 = Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, _hero.get_view_yaw()) * FLY_SPEED[level]
 	var flat: Vector3 = (_hero.velocity * Vector3(1, 0, 1)).move_toward(wish, AIR_CONTROL * delta)
+	# Невидимая стена карты ниже нового потолка: выше неё за край не выпускаем сами.
+	var away := Vector3(_hero.global_position.x, 0.0, _hero.global_position.z)
+	if _hero.global_position.y > WALL_TOP and away.length() > Network.get_map_radius() - EDGE_GAP and flat.dot(away) > 0.0:
+		flat = flat.slide(away.normalized())
 	_hero.velocity = Vector3(flat.x, _hero.velocity.y, flat.z)
 
 

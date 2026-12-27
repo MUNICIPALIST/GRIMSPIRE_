@@ -186,9 +186,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_sell()
 	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 		# Правая кнопка крутит камеру вокруг точки на земле и меняет наклон.
-		rotation.y -= event.relative.x * TURN_SPEED
+		rotation.y += event.relative.x * TURN_SPEED
 		_turned += event.relative.length()
-		_lean = clampf(_lean + event.relative.y * LEAN_SPEED, MIN_LEAN, MAX_LEAN)
+		_lean = clampf(_lean - event.relative.y * LEAN_SPEED, MIN_LEAN, MAX_LEAN)
 	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
 		# Средняя кнопка тащит карту.
 		position -= basis * Vector3(event.relative.x, 0.0, event.relative.y) * _height * 0.0011

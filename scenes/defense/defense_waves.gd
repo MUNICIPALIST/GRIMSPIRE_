@@ -743,7 +743,7 @@ func _send_robot(kind: String, point: Vector3) -> Robot:
 	robot.goal = core
 	var crowd: float = 1.0 + health_per_teammate * maxi(get_tree().get_nodes_in_group("player").size() - 1, 0)
 	robot.health.maximum = maxi(roundi(robot.health.maximum * (1.0 + health_growth * (wave - 1)) * WaveTwist.get_value(twist, "health", 1.0) * crowd), 1)
-	robot.walk_speed *= WaveTwist.get_value(twist, "speed", 1.0) * minf(1.0 + speed_growth * (wave - 1), SPEED_TOP)
+	robot.walk_speed *= WaveTwist.get_value(twist, "speed", 1.0) * minf(1.0 + speed_growth * maxi(wave - 1, 0), SPEED_TOP)
 	robot.damage = maxi(roundi(robot.damage * (1.0 + damage_growth * (wave - 1))), 1)
 	Difficulty.apply(robot)
 	# Элитные появляются со второй волны, и чем дальше, тем чаще.
