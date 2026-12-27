@@ -115,7 +115,21 @@ const TIPS: Dictionary[String, String] = {
 	"spider 12, robot 10, strider 3, charger 3, oracle 2, jammer 2, siege 1, wartank 2, warjet 1, flak 1, ravager 1, mender 1, reaper 1, squad 2",
 	"drone 12, robot 10, strider 4, phantom 3, sniper 3, bomber 6, jammer 2, siege 2, wartank 2, gunship 2, warjet 1, raider 4, ravager 2, mender 1, reaper 2, squad 2",
 	"boss 1, strider 3, robot 10, spider 10, drone 8, bomber 5, sniper 2, charger 3, phantom 3, oracle 2, jammer 1, siege 1, wartank 3, gunship 2, warjet 2, flak 2, ravager 1, mender 2, reaper 1, squad 2",
+	# Вторая половина боя: боссов больше с каждой волной, в конце — по боссу на портал.
+	"spider 16, robot 12, drone 10, strider 4, bomber 6, charger 3, phantom 3, sniper 3, oracle 2, siege 2, wartank 3, gunship 2, flak 2, ravager 2, reaper 2, mender 2, squad 2",
+	"arachna 2, spider 16, robot 10, drone 8, strider 4, bomber 6, charger 4, phantom 4, jammer 2, wartank 3, warjet 2, ravager 2, reaper 2, squad 2",
+	"drone 14, robot 14, strider 5, sniper 4, phantom 4, oracle 3, siege 3, jammer 2, wartank 4, gunship 3, warjet 2, flak 2, raider 5, ravager 3, mender 2, reaper 3, squad 3",
+	"dread 2, boss 1, robot 12, spider 12, drone 10, strider 4, bomber 6, charger 4, sniper 3, wartank 3, gunship 2, flak 2, reaper 2, squad 2",
+	"spider 20, robot 14, drone 12, strider 6, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, jammer 3, siege 3, wartank 4, gunship 3, warjet 3, flak 3, ravager 3, mender 3, reaper 3, squad 3",
+	"boss 2, arachna 2, robot 14, drone 12, strider 5, bomber 6, phantom 4, sniper 4, siege 2, wartank 4, gunship 3, warjet 2, ravager 3, reaper 3, squad 3",
+	"drone 16, robot 16, spider 16, strider 6, charger 6, phantom 5, oracle 4, jammer 3, siege 4, wartank 5, gunship 4, warjet 3, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 3",
+	"dread 2, boss 2, arachna 2, robot 14, spider 14, drone 12, strider 6, bomber 8, sniper 4, phantom 4, wartank 4, gunship 3, flak 3, ravager 3, reaper 3, squad 3",
+	"spider 22, robot 18, drone 16, strider 8, bomber 10, charger 6, phantom 6, sniper 5, oracle 4, jammer 3, siege 4, wartank 6, gunship 4, warjet 4, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 4",
+	"boss 4, arachna 4, dread 4, strider 8, robot 16, spider 16, drone 14, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, siege 3, wartank 5, gunship 4, warjet 3, flak 3, ravager 4, mender 3, reaper 4, squad 4",
 ]
+## Сколько врагов может быть на карте сразу. Остальные ждут в порталах:
+## без этого на поздних волнах сервер не успевал считать бой.
+const LIVE_LIMIT: int = 70
 @export var start_credits: int = 250
 @export var credits_per_wave: int = 140
 ## Пауза между мобами, выходящими из ворот.
@@ -174,6 +188,8 @@ var _first_waves: Array[String] = []
 var _unsent: int = 0
 ## Те же мобы по порядку: [вид, доля здоровья]. Нужны сохранению.
 var _queue: Array = []
+## Группы, которым пора выйти, но на карте пока тесно: [группа, точка портала].
+var _waiting: Array = []
 ## Кто остался от волны, прерванной сохранением: придут только они.
 var _rest: Array = []
 var _check_time: float = 0.0
@@ -293,6 +309,7 @@ func _physics_process(delta: float) -> void:
 		_repair_cores(delta)
 		if not Network.is_bases:
 			_check_wave(delta)
+			_send_waiting()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -491,10 +508,10 @@ func _read_wave(text: String) -> Array[String]:
 		for i in _scale_count(kind, part.get_slice(" ", 1).to_int()):
 			kinds.append(kind)
 	kinds.shuffle()
-	for boss: String in BOSSES:
-		if boss in kinds:
-			kinds.erase(boss)
-			kinds.push_front(boss)
+	# Все боссы идут первыми: каждому достанется свой портал.
+	var bosses: Array[String] = kinds.filter(func(each: String) -> bool: return each in BOSSES)
+	var others: Array[String] = kinds.filter(func(each: String) -> bool: return each not in BOSSES)
+	kinds = bosses + others
 	return kinds
 
 
@@ -567,9 +584,15 @@ func _start_next_wave() -> void:
 		_send_mission(wave)
 	_unsent = _robots_left
 	_timer = create_tween()
+	_waiting.clear()
+	var boss_gate: int = 0
 	for group: Array in groups:
 		var gate: Marker3D = gates.pick_random()
-		_timer.tween_callback(_send_group.bind(group, gate.global_position))
+		# Боссы расходятся по разным порталам: каждому свой.
+		if group[0][0] in BOSSES:
+			gate = gates[boss_gate % gates.size()]
+			boss_gate += 1
+		_timer.tween_callback(_waiting.append.bind([group, gate.global_position]))
 		_timer.tween_interval(spawn_interval)
 
 
@@ -599,6 +622,17 @@ func _group_rest() -> Array:
 		groups.append(soldiers.slice(i, i + SQUAD.size()))
 	_rest = []
 	return groups
+
+
+## Выпускает по одной группе за шаг, пока на карте есть место. Босс выходит всегда.
+func _send_waiting() -> void:
+	if _waiting.is_empty() or not Network.is_host():
+		return
+	var group: Array = _waiting[0][0]
+	if group[0][0] not in BOSSES and get_tree().get_nodes_in_group("enemies").size() >= LIVE_LIMIT:
+		return
+	_send_group(group, _waiting[0][1])
+	_waiting.remove_at(0)
 
 
 func _send_group(group: Array, point: Vector3) -> void:
@@ -719,6 +753,8 @@ func _send_help(count: int) -> void:
 	if outcome != Outcome.NONE:
 		return
 	var gates: Array[Marker3D] = get_open_portals()
+	# На карте и так тесно: подмога не придёт.
+	count = mini(count, maxi(LIVE_LIMIT + 10 - get_tree().get_nodes_in_group("enemies").size(), 0))
 	_robots_left += count
 	for i in count:
 		_send_robot("spider", gates[i % gates.size()].global_position + Vector3(i, 0.0, 0.0))
@@ -961,6 +997,7 @@ func _revive(hero: Player) -> void:
 
 ## Новый сетевой бой: всё с начала, башни и покупки тоже.
 func stop_match() -> void:
+	_waiting.clear()
 	_clear_towers.rpc()
 	_purchases.clear()
 	_portal_order.clear()
@@ -1033,6 +1070,7 @@ func _find_rest() -> Array:
 ## Продолжает сохранённый бой. Перед волной есть время осмотреться.
 func resume_battle(state: Dictionary) -> void:
 	_timer.kill()
+	_waiting.clear()
 	is_endless = state.is_endless
 	_count_waves()
 	while waves.size() <= state.wave:

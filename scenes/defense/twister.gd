@@ -15,6 +15,8 @@ var _layers: Array[ShaderMaterial] = []
 var _dust: GPUParticles3D
 var _junk: GPUParticles3D
 var _sound: AudioStreamPlayer3D
+var _bolt: OmniLight3D
+var _bolt_wait: float = 1.0
 var _power: float = 0.0
 var _wanted: float = 1.0
 
@@ -36,10 +38,18 @@ func _ready() -> void:
 		funnel.custom_aabb = AABB(Vector3(-40, 0, -40), Vector3(80, HEIGHT, 80))
 		add_child(funnel)
 		_layers.append(material)
-	_dust = _make_particles(150, 2.6, 11.0, Color(0.3, 0.27, 0.24, 0.6), null)
+	_dust = _make_particles(260, 3.0, 13.0, Color(0.3, 0.27, 0.24, 0.6), null)
 	var plate := BoxMesh.new()
 	plate.size = Vector3(0.7, 0.08, 0.45)
-	_junk = _make_particles(46, 3.2, 1.0, Color(0.1, 0.1, 0.11), plate)
+	_junk = _make_particles(110, 4.2, 1.0, Color(0.1, 0.1, 0.11), plate)
+	# Вспышки внутри столба: разряды подсвечивают его изнутри.
+	_bolt = OmniLight3D.new()
+	_bolt.light_color = Color(0.75, 0.85, 1.0)
+	_bolt.omni_range = 46.0
+	_bolt.light_energy = 0.0
+	_bolt.shadow_enabled = false
+	_bolt.position.y = 14.0
+	add_child(_bolt)
 	_sound = AudioStreamPlayer3D.new()
 	_sound.stream = WIND
 	_sound.bus = &"SFX"
@@ -65,6 +75,15 @@ func _process(delta: float) -> void:
 	for material: ShaderMaterial in _layers:
 		material.set_shader_parameter("power", _power)
 	_sound.volume_db = lerpf(-30.0, 9.0, _power)
+	_bolt.light_energy = maxf(_bolt.light_energy - delta * 60.0, 0.0)
+	_bolt_wait -= delta
+	if _bolt_wait <= 0.0 and _wanted > 0.0:
+		_bolt_wait = randf_range(0.5, 2.4)
+		_bolt.light_energy = randf_range(8.0, 16.0) * _power
+		_bolt.position.y = randf_range(6.0, 30.0)
+	# Столб покачивается, как живой.
+	rotation.x = sin(Time.get_ticks_msec() * 0.0007) * 0.05
+	rotation.z = cos(Time.get_ticks_msec() * 0.0009) * 0.05
 	# Звук у записи короткий: крутим его по кругу сами.
 	if not _sound.playing and _wanted > 0.0:
 		_sound.play()

@@ -151,6 +151,8 @@ var _crash_wait: float = 0.0
 var _publish_wait: float = 0.0
 var _wait_for_trigger: bool = false
 var _was_in_air: bool = false
+## Сколько секунд машину несёт чужая сила (смерч): колёса в это время скорость не правят.
+var _toss: float = 0.0
 
 ## Готовность тяжёлого оружия от нуля до единицы.
 var heavy_ready: float = 1.0
@@ -692,7 +694,8 @@ func drive(hero: Player, delta: float) -> void:
 	var side := Vector3(cos(yaw), 0.0, -sin(yaw))
 	var speed: float = hero.velocity.dot(forward)
 	var slip: float = hero.velocity.dot(side)
-	if hero.is_on_floor():
+	_toss -= delta
+	if hero.is_on_floor() and _toss <= 0.0:
 		if _was_in_air and hero.get_last_fall() > 7.0:
 			CameraShake.add(hero.get_camera(), hero.global_position, 0.5)
 		_was_in_air = false
@@ -715,6 +718,11 @@ func drive(hero: Player, delta: float) -> void:
 		yaw -= input.x * 0.8 * delta
 	hero.set_body_yaw(yaw)
 	_steer = input.x
+
+
+## Машину подбросило: полсекунды она летит сама по себе.
+func toss() -> void:
+	_toss = 0.5
 
 
 func _spend_boost(wants: bool, delta: float) -> void:

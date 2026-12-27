@@ -167,6 +167,8 @@ var is_hidden: bool = false:
 var is_inside: bool = false
 ## Ветер стихийного бедствия: сносит героя в эту сторону, метров в секунду.
 var wind := Vector3.ZERO
+## Во сколько раз ветер ускоряет машину: её двигатель с ним спорит.
+const VEHICLE_WIND: float = 10.0
 ## Присел: ниже, медленнее, помещается за низким укрытием.
 var is_crouching: bool = false
 ## Лежит: самый низкий, самый точный и почти не двигается.
@@ -415,6 +417,8 @@ func _physics_process(delta: float) -> void:
 ## За рулём герой не ходит и не стреляет сам: этим занята машина.
 func _drive(delta: float) -> void:
 	vehicle.drive(self, delta)
+	# Ветер смерча тащит и машину: чем ближе к столбу, тем сильнее колёса и винты ему проигрывают.
+	velocity += wind * VEHICLE_WIND * delta
 	_turn_wide_body()
 	var before: Vector3 = velocity
 	_last_fall = maxf(-velocity.y, 0.0) if not is_on_floor() else _last_fall

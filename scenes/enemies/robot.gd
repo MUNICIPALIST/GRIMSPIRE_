@@ -77,6 +77,9 @@ const STILL_REPATH: float = 2.5
 ## Поиск дороги по большой карте — около миллисекунды. Больше стольких
 ## поисков за шаг физики не делаем, остальные мобы ждут следующего шага.
 const PATHS_PER_STEP: int = 2
+## Враг дальше этого от героев и от цели думает и шагает через шаг физики, зато вдвое дальше:
+## в толпе процессор сервера не успевал за всеми.
+const FAR_RANGE: float = 55.0
 const WAKE_UP_FRAMES: int = 4
 const EYE_HEIGHT: float = 1.6
 const EYE_GLOW: float = 2.0
@@ -146,6 +149,10 @@ static var _bolt_scene: PackedScene
 var state: State = State.IDLE
 ## Как часто двигается модель.
 var _pace := AnimationPace.new()
+## Далеко ли враг от всех (см. FAR_RANGE), когда проверять снова и отдыхает ли он в этот шаг.
+var _is_far: bool = false
+var _far_wait: float = 0.0
+var _far_rest: bool = false
 ## Летает: стены и земля ему не мешают.
 var is_flying: bool = false
 
@@ -262,6 +269,11 @@ func _ready() -> void:
 	if Network.mode != Network.Mode.SERVER:
 		_prepare_parts()
 	_pace.take(_animation if _animation else _model.find_child("AnimationPlayer") as AnimationMixer)
+	if Network.mode == Network.Mode.SERVER:
+		# Серверу картинка не нужна: движения моделей он не считает. В толпе это четверть его работы.
+		set_process(false)
+		for mixer: AnimationMixer in find_children("*", "AnimationMixer", true, false):
+			mixer.active = false
 	_last_health = health.current
 	health.changed.connect(_on_health_changed)
 	health.died.connect(_die)
@@ -360,6 +372,13 @@ func _physics_process(delta: float) -> void:
 		_animate(_motion.net_flags & FLAG_WARNING)
 		_show_limp(delta)
 		return
+	var stride: float = 1.0
+	if _check_far(delta):
+		_far_rest = not _far_rest
+		if _far_rest:
+			return
+		stride = 2.0
+		delta *= 2.0
 	if not is_flying and not is_on_floor():
 		velocity += get_gravity() * delta
 	if _hop_time > 0.0:
@@ -389,12 +408,33 @@ func _physics_process(delta: float) -> void:
 	else:
 		_watch_aim(delta)
 		_think(delta)
+	# Шаг через раз вдвое длиннее: скорость на карте та же.
+	velocity *= stride
 	move_and_slide()
+	velocity /= stride
 	var is_warning: bool = state == State.ATTACK and _attack_timer <= WARNING_TIME
 	_animate(is_warning)
 	_show_limp(delta)
 	if Network.is_online():
 		_motion.publish(self, _visual.rotation.y, 0.0, _get_flags(is_warning))
+
+
+## Можно ли этому врагу считать бой через шаг: он просто идёт, и рядом никого.
+func _check_far(delta: float) -> bool:
+	_far_wait -= delta
+	if _far_wait > 0.0:
+		return _is_far
+	_far_wait = 0.5
+	_is_far = false
+	if state != State.CHASE or goal == null or _knock_time > 0.0 or _pull_time > 0.0 or _hop_time > 0.0 or _dodge_time > 0.0 or is_piloted():
+		return false
+	if global_position.distance_squared_to(goal.global_position) < FAR_RANGE * FAR_RANGE:
+		return false
+	for hero: Node3D in get_tree().get_nodes_in_group("player"):
+		if global_position.distance_squared_to(hero.global_position) < FAR_RANGE * FAR_RANGE:
+			return false
+	_is_far = true
+	return true
 
 
 ## Этот метод вызывает бластер, как и у мишени.
@@ -1156,6 +1196,8 @@ func _launch_bolt(body_point: Vector3, from: Vector3, target: Vector3, power: in
 
 
 func _animate(is_warning: bool) -> void:
+	if Network.mode == Network.Mode.SERVER:
+		return
 	# Чем быстрее идёт робот, тем заметнее и быстрее шаг.
 	var walk: float = clampf(Vector2(velocity.x, velocity.z).length() / walk_speed, 0.0, 1.0)
 	_animation.set("parameters/Move/blend_amount", walk)

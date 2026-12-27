@@ -36,6 +36,9 @@ const TORNADO_ROBOT_SHARE: float = 0.1
 const TORNADO_TOWER_DAMAGE: int = 3
 const TORNADO_CORE_DAMAGE: int = 2
 const TORNADO_HERO_DAMAGE: int = 3
+## Ближе этого героя и машину отрывает от земли. Машине достаётся сильнее.
+const TORNADO_LIFT: float = 9.0
+const TORNADO_VEHICLE_DAMAGE: int = 9
 const TORNADO_RUIN: float = 40.0
 
 # --- Метеориты ---
@@ -357,21 +360,26 @@ func _spin_robots(eye: Vector3) -> void:
 func _blow_hero(eye: Vector3, delta: float) -> void:
 	var hero: Player = Player.find_local(get_tree())
 	_hero_wait -= delta
-	if hero == null or not hero.health.is_alive() or hero.vehicle or hero.is_inside:
+	if hero == null or not hero.health.is_alive() or hero.is_inside:
 		_set_wind(Vector3.ZERO)
 		return
 	var way: Vector3 = (eye - hero.global_position) * Vector3(1, 0, 1)
 	var far: float = way.length()
-	if far > TORNADO_PULL or absf(hero.global_position.y - eye.y) > 40.0:
+	# Столб высокий: вертолёт и самолёт он достаёт и в небе.
+	if far > TORNADO_PULL or absf(hero.global_position.y - eye.y) > 70.0:
 		_set_wind(Vector3.ZERO)
 		return
-	hero.wind = way.normalized() * TORNADO_WIND * (1.0 - far / TORNADO_PULL)
-	if far < TORNADO_CORE and _hero_wait <= 0.0:
-		_hero_wait = 2.5
-		var around: Vector3 = Vector3.UP.cross(way.normalized())
-		hero.launch(around * 11.0 - way.normalized() * 6.0 + Vector3.UP * 16.0)
-		hero.take_damage(TORNADO_HERO_DAMAGE, Player.Source.OTHER, NAMES[Kind.TORNADO])
-		CameraShake.add(get_viewport().get_camera_3d(), hero.global_position, 1.0)
+	var around: Vector3 = Vector3.UP.cross(way.normalized())
+	# Тянет к столбу и закручивает вокруг него; машину ветер тоже тащит (см. Player).
+	hero.wind = (way.normalized() + around * 0.6) * TORNADO_WIND * (1.0 - far / TORNADO_PULL)
+	if far < TORNADO_LIFT and _hero_wait <= 0.0:
+		_hero_wait = 2.2
+		var is_flying: bool = hero.vehicle is Flyer
+		if hero.vehicle:
+			hero.vehicle.toss()
+		hero.launch(around * (16.0 if hero.vehicle else 12.0) - way.normalized() * 6.0 + Vector3.UP * (9.0 if is_flying else 19.0))
+		hero.take_damage(TORNADO_VEHICLE_DAMAGE if hero.vehicle else TORNADO_HERO_DAMAGE, Player.Source.OTHER, NAMES[Kind.TORNADO])
+		CameraShake.add(get_viewport().get_camera_3d(), hero.global_position, 1.2)
 
 
 func _set_wind(wind: Vector3) -> void:
