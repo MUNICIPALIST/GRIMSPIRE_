@@ -1007,8 +1007,10 @@ func _return_hero(hero: Player) -> void:
 		_revive(hero)
 
 
+## Возвращает и того, кого за время ожидания уже подлечили (начало волны, станция, ремонтник):
+## раньше такой герой оставался лежать с надписью «вернётся через 0 с».
 func _revive(hero: Player) -> void:
-	if outcome != Outcome.NONE or hero.health.is_alive():
+	if outcome != Outcome.NONE:
 		return
 	hero.health.restore()
 	if hero.is_local:
