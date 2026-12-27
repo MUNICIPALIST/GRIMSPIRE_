@@ -34,6 +34,7 @@ func _init() -> void:
 	intro_hint = "Щит держат два светящихся кокона на брюхе. Заходи сзади"
 	phase_shouts = ["ФАЗА 2: ОНА ГЛУШИТ БАШНИ!", "ФАЗА 3: ОНА ПРЫГАЕТ — ОТБЕГАЙ!"]
 	parts = [Vector3(-1.17, 3.06, 2.88), Vector3(1.17, 3.06, 2.88), Vector3(-0.85, 3.6, -1.7), Vector3(0.85, 3.6, -1.7)]
+	arrival = Arrival.BURROW
 	part_names = ["EggL", "EggR", "GunL", "GunR"]
 	part_radius = 0.8
 

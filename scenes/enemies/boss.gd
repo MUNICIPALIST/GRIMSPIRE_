@@ -14,9 +14,9 @@ const SHIELD_FACTOR: float = 0.6
 ## На какой доле здоровья начинаются вторая и третья фазы.
 const PHASES: Array[float] = [0.66, 0.33]
 const FLAG_INTRO: int = 1 << 8
-const INTRO_TIME: float = 4.2
-const FALL_TIME: float = 0.9
-const FALL_DELAY: float = 0.9
+const INTRO_TIME: float = 4.6
+const FALL_TIME: float = 1.0
+const FALL_DELAY: float = 1.3
 ## Ошеломлён, когда отстрелили деталь или сменилась фаза.
 const STUN_TIME: float = 2.2
 const WAVE_INTERVAL: float = 7.0
@@ -42,6 +42,10 @@ var phase_shouts: Array[String] = ["ФАЗА 2: ПРЫГАЙ ЧЕРЕЗ ВОЛН
 
 ## Идёт появление: титан ещё не дерётся, и ранить его нельзя.
 var _intro_time: float = INTRO_TIME
+## Как босс приходит на поле: падает с орбиты, роется из-под земли или спускается из туч.
+enum Arrival { DROP, BURROW, DESCEND }
+var arrival: Arrival = Arrival.DROP
+var _base_scale := Vector3.ONE
 var _has_shown_intro: bool = false
 var _phase: int = 1
 var _wave_wait: float = 3.0
@@ -249,23 +253,98 @@ func _stomp(_delta: float) -> void:
 
 # --- Появление, фазы и гибель ---
 
-## Титан падает с неба прямо в снег.
+## Появление. У каждого босса своё: см. `arrival`.
 func _show_intro() -> void:
-	_visual.position.y = 60.0
+	_base_scale = _visual.scale
+	match arrival:
+		Arrival.BURROW:
+			_show_burrow()
+		Arrival.DESCEND:
+			_show_descent()
+		_:
+			_show_drop()
+
+
+## Титан падает с орбиты: столб света, огненный след, удар и волна по земле.
+func _show_drop() -> void:
+	_visual.position.y = 150.0
 	_visual.reset_physics_interpolation()
-	DangerZone.show_at(get_parent(), global_position, 6.0, FALL_DELAY + FALL_TIME)
+	DangerZone.show_at(get_parent(), global_position, 7.0, FALL_DELAY + FALL_TIME)
+	BossArrival.show_beam(get_parent(), global_position, BossArrival.RED, FALL_DELAY + FALL_TIME)
+	var trail: Node3D = BossArrival.add_trail(_visual, 3.2)
 	var tween: Tween = create_tween()
 	tween.tween_interval(FALL_DELAY)
 	tween.tween_property(_visual, "position:y", 0.0, FALL_TIME).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	tween.tween_callback(_land)
+	tween.tween_callback(func() -> void:
+		if trail:
+			trail.queue_free()
+		_land(1.0))
 	tween.tween_interval(0.8)
 	tween.tween_callback(_roar)
 
 
-func _land() -> void:
-	Blast.burst(get_parent(), global_position, 3.4)
-	Debris.throw_plates(get_parent(), global_position, 12, 1.6, Color(0.75, 0.8, 0.9), Vector3.UP * 5.0)
-	CameraShake.add(get_viewport().get_camera_3d(), global_position, 1.0)
+## Арахна прорывается из-под земли: сперва трещит и дымит земля, потом рывок вверх.
+func _show_burrow() -> void:
+	_visual.position.y = -9.0
+	_visual.reset_physics_interpolation()
+	DangerZone.show_at(get_parent(), global_position, 7.0, 1.7)
+	var tween: Tween = create_tween()
+	for i in 5:
+		tween.tween_callback(func() -> void:
+			BossArrival.kick_dust(get_parent(), global_position, 1.5 + i, 3, 0.7 + i * 0.12)
+			Debris.throw_plates(get_parent(), global_position, 4, 1.0, Color(0.3, 0.26, 0.22), Vector3.UP * (3.0 + i))
+			CameraShake.add(get_viewport().get_camera_3d(), global_position, 0.25 + i * 0.12))
+		tween.tween_interval(0.34)
+	tween.tween_callback(_land.bind(0.8))
+	tween.tween_property(_visual, "position:y", 2.4, 0.32).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tween.tween_property(_visual, "position:y", 0.0, 0.3).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.tween_callback(func() -> void:
+		BossArrival.send_ring(get_parent(), global_position, 14.0, Color(0.7, 1.0, 0.3), 0.5)
+		CameraShake.add(get_viewport().get_camera_3d(), global_position, 0.8))
+	tween.tween_interval(0.4)
+	tween.tween_callback(_roar)
+
+
+## Дредноут выходит из туч: вспышки в небе, прожектор ищет цель, корабль медленно снижается.
+func _show_descent() -> void:
+	_visual.position.y = 95.0
+	_visual.reset_physics_interpolation()
+	var ground: Vector3 = global_position * Vector3(1, 0, 1)
+	BossArrival.show_beam(get_parent(), ground, Color(0.5, 0.75, 1.0), 3.2, 2.4)
+	var tween: Tween = create_tween()
+	for i in 3:
+		tween.tween_callback(func() -> void:
+			BossArrival.flash(get_parent(), global_position + Vector3(randf_range(-14, 14), 60.0 - i * 18.0, randf_range(-14, 14)), Color(0.7, 0.85, 1.0), 120.0, 0.35)
+			CameraShake.add(get_viewport().get_camera_3d(), global_position, 0.3))
+		tween.tween_interval(0.22)
+	tween.tween_property(_visual, "position:y", 0.0, 2.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUART)
+	tween.tween_callback(func() -> void:
+		BossArrival.send_ring(get_parent(), ground, 34.0, Color(0.5, 0.8, 1.0), 0.9)
+		BossArrival.kick_dust(get_parent(), ground, 7.0, 8, 0.9)
+		BossArrival.shove_hero(get_tree(), ground, 16.0, 14.0)
+		CameraShake.add(get_viewport().get_camera_3d(), global_position, 0.9))
+	tween.tween_interval(0.2)
+	tween.tween_callback(_roar)
+
+
+## Удар о землю: взрыв, волна, воронка, пыль, обломки. Тело приседает и распрямляется.
+func _land(power: float) -> void:
+	var parent: Node = get_parent()
+	Blast.burst(parent, global_position, 5.0 * power)
+	Blast.burst(parent, global_position + Vector3.UP * 3.0, 3.0 * power)
+	BossArrival.send_ring(parent, global_position, 30.0 * power, BossArrival.HOT)
+	BossArrival.send_ring(parent, global_position, 17.0 * power, Color(1.0, 0.9, 0.7), 0.45)
+	BossArrival.flash(parent, global_position, BossArrival.HOT, 60.0)
+	BossArrival.kick_dust(parent, global_position, 7.5, 9, 1.3 * power)
+	BossArrival.shove_hero(get_tree(), global_position, 18.0, 22.0 * power)
+	GroundMarks.add_crater(self, global_position, 7.0 * power)
+	Debris.throw_plates(parent, global_position, 26, 1.8, Color(0.75, 0.8, 0.9), Vector3.UP * 8.0)
+	CameraShake.add(get_viewport().get_camera_3d(), global_position, 1.8 * power)
+	if Network.is_host():
+		get_tree().call_group("map_ruin", "hurt_at", global_position, 9.0, 40.0)
+	_visual.scale = _base_scale * Vector3(1.18, 0.7, 1.18)
+	var squash: Tween = create_tween()
+	squash.tween_property(_visual, "scale", _base_scale, 0.75).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_ELASTIC)
 
 
 func _roar() -> void:

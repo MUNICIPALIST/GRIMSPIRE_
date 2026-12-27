@@ -32,6 +32,7 @@ func _init() -> void:
 	intro_hint = "Бей по двум двигателям по бокам: без них нет щита и он снизится"
 	phase_shouts = ["ФАЗА 2: БОМБЫ — УХОДИ ВБОК!", "ФАЗА 3: ОН ВЫСАЖИВАЕТ ДЕСАНТ!"]
 	parts = [Vector3(-3.24, 0.3, 0.7), Vector3(3.24, 0.3, 0.7), Vector3(-1.9, -0.4, -1.2), Vector3(1.9, -0.4, -1.2)]
+	arrival = Arrival.DESCEND
 	part_names = ["EngL", "EngR", "GunL", "GunR"]
 	part_radius = 1.15
 
@@ -42,11 +43,6 @@ func _stomp(_delta: float) -> void:
 
 func _crush() -> void:
 	pass
-
-
-## Не падает на землю, а зависает: встряски хватит.
-func _land() -> void:
-	CameraShake.add(get_viewport().get_camera_3d(), global_position, 0.6)
 
 
 func _show_broken(bits: int) -> void:
