@@ -9,10 +9,7 @@ uniform int mode = 0;
 uniform float speed = 1.0;
 
 varying vec3 world_point;
-
-void vertex() {
-	world_point = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
+varying float fallen;
 
 float hash(vec2 p) {
 	p = fract(p * vec2(0.1031, 0.103));
@@ -29,6 +26,18 @@ float noise(vec2 p) {
 
 float fbm(vec2 p) {
 	return noise(p) * 0.55 + noise(p * 2.1 + 3.7) * 0.28 + noise(p * 4.3 + 9.1) * 0.17;
+}
+
+void vertex() {
+	fallen = UV.y;
+	if (mode == 0) {
+		// Струя не труба: она дрожит, а книзу распухает и рвётся.
+		vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		float low = smoothstep(0.0, 2.0, UV.y);
+		float shake = fbm(vec2(at.x * 0.9 + at.z * 0.7, at.y * 0.35 + TIME * 3.2 * speed)) - 0.5;
+		VERTEX += NORMAL * (shake * (0.3 + low * 1.3) + low * 0.3);
+	}
+	world_point = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
@@ -58,11 +67,15 @@ void fragment() {
 		float strands = fbm(vec2(across * 6.0, fall * 0.06));
 		float lumps = fbm(vec2(across * 2.6, fall * 0.2 + 4.0));
 		float spray = noise(vec2(across * 14.0, fall * 0.45));
-		float foam = smoothstep(0.38, 0.72, strands * 0.55 + lumps * 0.35 + spray * 0.2);
-		vec3 body = mix(vec3(0.16, 0.34, 0.42), vec3(0.42, 0.6, 0.66), lumps);
-		ALBEDO = mix(body, vec3(0.95, 0.98, 1.0), foam);
-		ALPHA = clamp(0.7 + foam * 0.3, 0.0, 1.0);
-		ROUGHNESS = mix(0.15, 0.7, foam);
+		float low = smoothstep(0.0, 1.7, fallen);
+		float foam = smoothstep(0.5 - low * 0.25, 0.74, strands * 0.6 + lumps * 0.3 + spray * 0.25);
+		// Сверху вода плотная и зеленоватая, книзу разбивается в белую пыль с просветами.
+		vec3 body = mix(vec3(0.1, 0.26, 0.32), vec3(0.34, 0.52, 0.58), lumps);
+		float edge = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.0);
+		ALBEDO = mix(body, vec3(0.9, 0.95, 0.98), clamp(foam * 0.85 + low * 0.25, 0.0, 1.0));
+		float tear = smoothstep(0.42, 0.6, noise(vec2(across * 4.5, fall * 0.09)) * 0.55 + strands * 0.55);
+		ALPHA = clamp((0.62 + foam * 0.38) * mix(1.0, tear, 0.25 + low * 0.75) * (1.0 - edge * 0.55), 0.0, 1.0);
+		ROUGHNESS = mix(0.12, 0.75, foam);
 		SPECULAR = 0.5;
 		BACKLIGHT = vec3(0.2, 0.26, 0.28);
 	} else {
@@ -70,7 +83,8 @@ void fragment() {
 		vec2 q = world_point.xz * 0.6;
 		float foam = smoothstep(0.35, 0.7, fbm(q + TIME * vec2(0.5, 0.3)) * 0.6 + fbm(q * 2.3 - TIME * vec2(0.4, 0.7)) * 0.55);
 		ALBEDO = mix(vec3(0.2, 0.36, 0.42), vec3(0.93, 0.97, 0.99), foam);
-		ALPHA = clamp(0.55 + foam * 0.45, 0.0, 1.0);
+		float rim = smoothstep(0.5, 0.2, max(abs(UV.x - 0.5), abs(UV.y - 0.5)) + (fbm(q * 1.7 + TIME * 0.3) - 0.5) * 0.25);
+		ALPHA = clamp((0.35 + foam * 0.65) * rim, 0.0, 1.0);
 		ROUGHNESS = 0.4;
 		SPECULAR = 0.5;
 		BACKLIGHT = vec3(0.15, 0.2, 0.22);
