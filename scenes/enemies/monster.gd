@@ -178,8 +178,13 @@ func _launch_barrage(points: PackedVector3Array, power: int) -> void:
 		shell.flight_time = SHELL_TIME + i * 0.18
 		shell.arc_height = 13.0
 		get_parent().add_child(shell)
-		shell.launch(get_aim_point() + Vector3.UP * aim_height * 0.6, points[i], 0)
+		shell.launch(_get_barrage_point(i), points[i], 0)
 		DangerZone.show_at(get_parent(), points[i], SHELL_RADIUS, shell.flight_time)
+
+
+## Откуда вылетает снаряд залпа. У боссов — из ракетниц на спине.
+func _get_barrage_point(_index: int) -> Vector3:
+	return get_aim_point() + Vector3.UP * aim_height * 0.6
 
 
 func _can_strafe() -> bool:

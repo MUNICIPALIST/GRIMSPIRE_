@@ -83,6 +83,29 @@ func _grow() -> void:
 		boss_name = giant_name
 
 
+## Энергощит есть у каждого босса: включается сам, режет урон вдвое (как щит оракула)
+## и бьёт током тех, кто подошёл вплотную. Цифры предложил агент.
+const ENERGY_TIME: float = 6.0
+const ENERGY_PAUSE: float = 13.0
+const SHOCK_REACH: float = 2.5
+const SHOCK_INTERVAL: float = 1.0
+const SHOCK_DAMAGE: int = 1
+const ENERGY_SHADER: Shader = preload("res://scenes/enemies/electric_shield.gdshader")
+
+## Цвет разрядов щита.
+@export var energy_color := Color(0.35, 0.75, 1.0)
+
+var _energy_wait: float = 7.0
+var _shock_wait: float = 0.0
+var _energy_ball: MeshInstance3D
+var _energy_look: ShaderMaterial
+var _energy_lamp: OmniLight3D
+var _energy_power: float = 0.0
+var _energy_reach: float = 5.0
+## Дула ракетниц на спине, в месте узла Visual.
+var _pods: Array[Node3D] = []
+
+
 func _physics_process(delta: float) -> void:
 	if Network.is_host():
 		_intro_time -= delta
@@ -145,6 +168,10 @@ func _think(delta: float) -> void:
 	if _intro_time > 0.0:
 		_move(Vector3.ZERO, delta)
 		return
+	_energy_wait -= delta
+	if _energy_wait <= 0.0:
+		_energy_wait = ENERGY_TIME + ENERGY_PAUSE / Difficulty.get_value("rate")
+		ward(ENERGY_TIME)
 	_use_powers(delta)
 	super(delta)
 
@@ -418,3 +445,142 @@ func _show_death() -> void:
 	_visual.hide()
 	Debris.throw_plates(get_parent(), get_aim_point(), 16, 3.0, Color(0.4, 0.2, 0.18), Vector3.UP * 5.0)
 	Blast.burst(get_parent(), global_position + Vector3.UP * 2.0, 4.5)
+
+
+# --- Энергощит и ракетницы ---
+
+func _process(delta: float) -> void:
+	super(delta)
+	if Network.mode != Network.Mode.SERVER:
+		if _pods.is_empty() and barrage > 0 and is_ready_to_fight() and _visual.visible:
+			_add_pods()
+		_show_energy(delta)
+
+
+## Размер тела по его видимым деталям, в месте узла Visual. Так щит и ракетницы
+## подходят любому боссу и гиганту без чисел в сценах.
+func _measure_body() -> AABB:
+	var box := AABB()
+	var is_first: bool = true
+	var to_visual: Transform3D = _visual.global_transform.affine_inverse()
+	for mesh: MeshInstance3D in _visual.find_children("*", "MeshInstance3D", true, false):
+		if not mesh.is_visible_in_tree() or mesh == _energy_ball or mesh.get_parent() is JetFlame or mesh.mesh == null:
+			continue
+		var part: AABB = (to_visual * mesh.global_transform) * mesh.get_aabb()
+		# Вспышки и лучи бывают огромными: их не считаем.
+		if part.size.length() * _visual.global_basis.get_scale().x > 40.0 * giant:
+			continue
+		box = part if is_first else box.merge(part)
+		is_first = false
+	return box
+
+
+## Шар с разрядами вокруг тела. Он же бьёт током своего героя: попал ли удар,
+## решает компьютер самого героя.
+func _show_energy(delta: float) -> void:
+	var is_on: bool = is_warded and state != State.DEAD and _visual.visible
+	if _energy_ball == null:
+		if not is_on:
+			return
+		var body: AABB = _measure_body()
+		_energy_look = ShaderMaterial.new()
+		_energy_look.shader = ENERGY_SHADER
+		_energy_look.set_shader_parameter("tint", energy_color)
+		var ball := SphereMesh.new()
+		ball.radius = 1.0
+		ball.height = 2.0
+		ball.material = _energy_look
+		_energy_ball = MeshInstance3D.new()
+		_energy_ball.mesh = ball
+		_energy_ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_energy_ball.set_meta(Toaster.KEEP, true)
+		var across: float = maxf(body.size.x, body.size.z) * 0.62
+		_energy_ball.scale = Vector3(across, maxf(body.size.y * 0.62, across * 0.6), across)
+		_energy_ball.position = body.get_center()
+		_visual.add_child(_energy_ball)
+		_energy_reach = across * _visual.global_basis.get_scale().x
+		_energy_lamp = OmniLight3D.new()
+		_energy_lamp.light_color = energy_color.lerp(Color.WHITE, 0.2)
+		_energy_lamp.omni_range = _energy_reach * 3.0
+		_energy_lamp.position = body.get_center()
+		_visual.add_child(_energy_lamp)
+	if is_on and _energy_power <= 0.0:
+		_announce("ЩИТ ПОД ТОКОМ: НЕ ПОДХОДИ!")
+	_energy_power = move_toward(_energy_power, 1.0 if is_on else 0.0, delta * 3.0)
+	_energy_ball.visible = _energy_power > 0.0
+	_energy_look.set_shader_parameter("power", _energy_power)
+	_energy_lamp.light_energy = _energy_power * randf_range(2.0, 4.0)
+	_shock_wait -= delta
+	if not is_on or _shock_wait > 0.0:
+		return
+	_shock_wait = SHOCK_INTERVAL
+	var hero: Player = Player.find_local(get_tree())
+	if hero and hero.team != team and hero.health.is_alive() and not hero.is_inside \
+			and hero.get_aim_point().distance_to(_energy_ball.global_position) < _energy_reach + SHOCK_REACH:
+		hero.take_damage(SHOCK_DAMAGE, Player.Source.OTHER, boss_name)
+		Impact.burst(get_tree(), hero.get_aim_point(), Vector3.UP, 1.4)
+
+
+## Две ракетницы на спине: из них летит залп (`barrage`). Только вид, на сервере их нет.
+func _add_pods() -> void:
+	if barrage <= 0 or Network.mode == Network.Mode.SERVER or not _pods.is_empty():
+		return
+	var body: AABB = _measure_body()
+	if body.size == Vector3.ZERO:
+		return
+	var size: float = maxf(body.size.x, body.size.z) * 0.11
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.11, 0.12, 0.13)
+	metal.metallic = 0.7
+	metal.roughness = 0.45
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.02, 0.02, 0.02)
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color(1.0, 0.35, 0.1)
+	glow.emission_enabled = true
+	glow.emission = Color(1.0, 0.3, 0.05)
+	glow.emission_energy_multiplier = 2.5
+	for side: float in [-1.0, 1.0]:
+		var pod := Node3D.new()
+		pod.position = Vector3(body.get_center().x + side * body.size.x * 0.24, body.end.y - size * 0.15, body.get_center().z)
+		# Ракетница задрана вверх и чуть развёрнута наружу.
+		pod.rotation = Vector3(deg_to_rad(38.0), deg_to_rad(-12.0 * side), 0.0)
+		_visual.add_child(pod)
+		var stand := MeshInstance3D.new()
+		var post := CylinderMesh.new()
+		post.top_radius = size * 0.28
+		post.bottom_radius = size * 0.4
+		post.height = size * 1.2
+		post.material = metal
+		stand.mesh = post
+		stand.rotation.x = -pod.rotation.x
+		stand.position = Vector3(0.0, -size * 0.6, 0.0)
+		pod.add_child(stand)
+		var case := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(size * 1.5, size * 1.05, size * 2.4)
+		box.material = metal
+		case.mesh = box
+		pod.add_child(case)
+		for row in 2:
+			for column in 3:
+				var tube := MeshInstance3D.new()
+				var hole := CylinderMesh.new()
+				hole.top_radius = size * 0.19
+				hole.bottom_radius = size * 0.19
+				hole.height = size * 0.12
+				hole.material = dark if (row + column) % 2 else glow
+				tube.mesh = hole
+				tube.rotation.x = PI * 0.5
+				tube.position = Vector3((column - 1) * size * 0.46, (row - 0.5) * size * 0.46, -size * 1.21)
+				pod.add_child(tube)
+		var muzzle := Node3D.new()
+		muzzle.position = Vector3(0.0, 0.0, -size * 1.4)
+		pod.add_child(muzzle)
+		_pods.append(muzzle)
+
+
+func _get_barrage_point(index: int) -> Vector3:
+	if _pods.is_empty():
+		return super(index)
+	return _pods[index % _pods.size()].global_position
