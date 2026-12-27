@@ -87,6 +87,9 @@ enum Slot { GUN, HEAVY, MISSILE }
 @export var shot_damage: int = 2
 @export var shot_range: float = 110.0
 @export var shot_heat: float = 0.036
+## Круг, в котором снаряд пушки ранит врагов вокруг места попадания. Ноль — обычная пуля.
+## С воздуха в мелкого врага пулей не попасть, поэтому у вертолёта и самолёта снаряды разрывные.
+@export var shot_blast: float = 0.0
 ## Точка, вокруг которой он крутится, и половина расстояния между стволами.
 @export var gun_place := Vector3(0.0, 1.9, 0.42)
 @export var barrel_gap: float = 0.1
@@ -1090,13 +1093,17 @@ func _shoot(is_real: bool) -> void:
 	var hit: Dictionary = Team.cast_ray(get_world_3d(), from, end, HIT_LAYERS, [_hero.get_rid()], _hero.team)
 	if hit:
 		end = hit.position
-		Impact.burst(get_tree(), hit.position, hit.normal)
+		Impact.burst(get_tree(), hit.position, hit.normal, 2.2 if shot_blast > 0.0 else 1.0)
+		var struck: Robot = null
 		if is_real and hit.collider.has_method("take_damage") and not hit.collider is Player:
 			var robot: Robot = hit.collider.get("robot")
 			var is_kill: bool = robot != null and robot.health.is_alive() and robot.health.current <= shot_damage
 			hit.collider.take_damage(shot_damage)
+			struck = robot
 			if robot:
 				_hero.hit_confirmed.emit(is_kill, false)
+		if is_real and shot_blast > 0.0:
+			_splash(hit.position, struck)
 	_barrel = 1 - _barrel
 	_recoil = 1.0
 	var beam: LaserBeam = BEAM.instantiate()
@@ -1107,6 +1114,20 @@ func _shoot(is_real: bool) -> void:
 	$Shot.play()
 	if is_real:
 		CameraShake.add(_hero.get_camera(), global_position, 0.07)
+
+
+## Разрывной снаряд: осколки достают врагов рядом с местом попадания.
+func _splash(point: Vector3, struck: Robot) -> void:
+	var is_hit: bool = false
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		var robot := node as Robot
+		if robot == null or robot == struck or robot.team == _hero.team or not robot.health.is_alive():
+			continue
+		if robot.get_aim_point().distance_to(point) < shot_blast + robot.aim_height * 0.5:
+			robot.take_damage(shot_damage)
+			is_hit = true
+	if is_hit and struck == null:
+		_hero.hit_confirmed.emit(false, false)
 
 
 # --- Тяжёлое оружие ---
