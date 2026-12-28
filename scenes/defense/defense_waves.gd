@@ -159,6 +159,12 @@ const TIPS: Dictionary[String, String] = {
 ## Сколько врагов может быть на карте сразу. Остальные ждут в порталах:
 ## без этого на поздних волнах сервер не успевал считать бой.
 const LIVE_LIMIT: int = 200
+## Выделенный сервер следит за собой: если шаг боя занимает больше BUSY_HIGH
+## миллисекунд (из 16,6), новые враги ждут в воротах, пока не станет легче BUSY_LOW.
+## Так бой не превращается в замедленное кино на слабом процессоре.
+const BUSY_HIGH: float = 13.5
+const BUSY_LOW: float = 11.0
+const LIVE_FLOOR: int = 60
 const SPEED_TOP: float = 1.2
 const VETERAN_WAVE: int = 10
 const VETERAN_HEALTH: float = 1.5
@@ -227,6 +233,12 @@ var _unsent: int = 0
 var _queue: Array = []
 ## Группы, которым пора выйти, но на карте пока тесно: [группа, точка портала].
 var _waiting: Array = []
+## Сглаженное время шага боя на выделенном сервере, мс.
+var busy: float = 0.0
+var _live_limit: int = LIVE_LIMIT
+var _live_grow: int = 0
+var _step_start: int = 0
+var _load_note: int = 0
 ## Кто остался от волны, прерванной сохранением: придут только они.
 var _rest: Array = []
 var _check_time: float = 0.0
@@ -274,6 +286,7 @@ func _allow_mobs() -> void:
 
 func _ready() -> void:
 	_allow_mobs()
+	_watch_load()
 	start_credits = roundi(start_credits * Network.money_factor)
 	credits = start_credits
 	_first_waves = waves.duplicate()
@@ -710,10 +723,48 @@ func _send_waiting() -> void:
 	if _waiting.is_empty() or not Network.is_host():
 		return
 	var group: Array = _waiting[0][0]
-	if group[0][0] not in BOSSES and get_tree().get_nodes_in_group("enemies").size() >= LIVE_LIMIT:
+	if group[0][0] not in BOSSES and get_tree().get_nodes_in_group("enemies").size() >= _live_limit:
 		return
 	_send_group(group, _waiting[0][1])
 	_waiting.remove_at(0)
+
+
+## Сколько врагов сейчас можно держать на карте.
+func get_live_limit() -> int:
+	return _live_limit
+
+
+## Замеряет, сколько времени сервер тратит на шаг боя: от начала шага физики
+## до начала кадра (скрипты врагов и сама физика).
+func _watch_load() -> void:
+	if Network.mode != Network.Mode.SERVER:
+		return
+	get_tree().physics_frame.connect(func() -> void: _step_start = Time.get_ticks_usec())
+	get_tree().process_frame.connect(_note_load)
+
+
+func _note_load() -> void:
+	if _step_start == 0:
+		return
+	var took: float = (Time.get_ticks_usec() - _step_start) / 1000.0
+	_step_start = 0
+	# Сглаживаем примерно за секунду: один долгий шаг ничего не решает.
+	busy = lerpf(busy, took, 0.03)
+	_load_note += 1
+	if _load_note >= 1800:
+		# Раз в полминуты пишем в журнал сервера, чтобы потом видеть запас мощности.
+		_load_note = 0
+		var count: int = get_tree().get_nodes_in_group("enemies").size()
+		if count > 0:
+			print("Нагрузка: шаг %.1f мс из 16.6, врагов %d, предел %d, волна %d" % [busy, count, _live_limit, wave])
+	if busy > BUSY_HIGH:
+		_live_limit = clampi(get_tree().get_nodes_in_group("enemies").size(), LIVE_FLOOR, LIVE_LIMIT)
+	elif busy < BUSY_LOW and _live_limit < LIVE_LIMIT:
+		_live_grow += 1
+		# Прибавляем понемногу: по врагу раз в четверть секунды.
+		if _live_grow >= 15:
+			_live_grow = 0
+			_live_limit += 1
 
 
 func _send_group(group: Array, point: Vector3) -> void:
@@ -841,7 +892,7 @@ func _send_help(count: int) -> void:
 		return
 	var gates: Array[Marker3D] = get_open_portals()
 	# На карте и так тесно: подмога не придёт.
-	count = mini(count, maxi(LIVE_LIMIT + 10 - get_tree().get_nodes_in_group("enemies").size(), 0))
+	count = mini(count, maxi(_live_limit + 10 - get_tree().get_nodes_in_group("enemies").size(), 0))
 	_robots_left += count
 	for i in count:
 		_send_robot("spider", gates[i % gates.size()].global_position + Vector3(i, 0.0, 0.0))
@@ -1090,7 +1141,7 @@ func _send_escort(kinds: Array[String], point: Vector3) -> void:
 		return
 	var map: RID = get_world_3d().navigation_map
 	for i in kinds.size():
-		if not SCENES.has(kinds[i]) or get_tree().get_nodes_in_group("enemies").size() >= LIVE_LIMIT:
+		if not SCENES.has(kinds[i]) or get_tree().get_nodes_in_group("enemies").size() >= _live_limit:
 			continue
 		var angle: float = TAU * i / kinds.size()
 		var place: Vector3 = NavigationServer3D.map_get_closest_point(map, point + Vector3(cos(angle), 0, sin(angle)) * 6.0)

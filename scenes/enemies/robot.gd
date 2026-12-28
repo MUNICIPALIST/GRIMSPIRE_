@@ -434,8 +434,11 @@ func _physics_process(delta: float) -> void:
 	_step_off()
 	velocity /= stride
 	var is_warning: bool = state == State.ATTACK and _attack_timer <= WARNING_TIME
-	_animate(is_warning)
-	_show_limp(delta)
+	# Выделенному серверу показывать нечего: звуки шагов и наклоны моделей там
+	# только отнимали время (около 1 мс за шаг на 200 врагов).
+	if Network.mode != Network.Mode.SERVER:
+		_animate(is_warning)
+		_show_limp(delta)
 	if Network.is_online():
 		_motion.publish(self, _visual.rotation.y, 0.0, _get_flags(is_warning))
 
