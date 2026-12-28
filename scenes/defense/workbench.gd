@@ -74,6 +74,9 @@ func open() -> void:
 	if _hero == null or waves.outcome != WaveManager.Outcome.NONE:
 		return
 	_weapon = arsenal.get_selected()
+	# Клинку обвесы не нужны: показываем первую пушку.
+	if HeroGear.WEAPONS[_weapon].is_blade:
+		_weapon = 0
 	_stage = STAGE.instantiate()
 	_stage.start_yaw = START_YAW
 	_stage.is_spinning = false
@@ -220,6 +223,7 @@ func _show_stat(title: String, now: float, then: float, format: String, more_is_
 func _add_tab(index: int) -> void:
 	var tab := Button.new()
 	tab.text = HeroGear.WEAPONS[index].title
+	tab.visible = not HeroGear.WEAPONS[index].is_blade
 	tab.toggle_mode = true
 	tab.focus_mode = Control.FOCUS_NONE
 	tab.custom_minimum_size = Vector2(108, 34)

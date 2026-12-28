@@ -706,6 +706,20 @@ func _request_chill(factor: float, time: float) -> void:
 		chill_by_hero(clampf(factor, 0.25, 1.0), clampf(time, 0.0, 6.0))
 
 
+## Клинок героя отбрасывает врага. Решает сервер, игрок только просит.
+func hurl_by_hero(push: Vector3) -> void:
+	if not Network.is_host():
+		_request_hurl.rpc_id(1, push)
+		return
+	hurl(push.limit_length(30.0), 0.6)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_hurl(push: Vector3) -> void:
+	if Network.is_host() and push.is_finite() and HitGuard.find_shooter(self, team):
+		hurl_by_hero(push)
+
+
 ## Чёрная дыра тянет к себе. Зовут каждый кадр, пока тянет.
 func pull(point: Vector3) -> void:
 	_pull_point = point

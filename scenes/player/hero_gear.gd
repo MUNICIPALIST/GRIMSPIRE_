@@ -15,8 +15,9 @@ const WEAPONS: Array[WeaponData] = [
 	preload("res://scenes/weapons/data/judge.tres"),
 	preload("res://scenes/weapons/data/rocket.tres"),
 	preload("res://scenes/weapons/data/hail.tres"),
+	preload("res://scenes/weapons/data/blade.tres"),
 ]
-const WEAPON_IDS: Array[String] = ["blaster", "shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail"]
+const WEAPON_IDS: Array[String] = ["blaster", "shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "blade"]
 ## Цены улучшений по ступеням.
 const PRICES: Dictionary[String, Array] = {
 	"armor": [100, 175, 250],
@@ -59,6 +60,11 @@ const PLACES: Dictionary[String, Array] = {
 	"speed2": ["speed", 2, "hips"],
 	"speed3": ["speed", 3, "hips"],
 }
+
+
+## Клавиша оружия по его номеру: 1–9, 0 и минус.
+static func get_key(weapon: int) -> String:
+	return "-" if weapon >= 10 else str((weapon + 1) % 10)
 
 
 ## Цена следующей покупки. Минус один — покупать больше нечего.

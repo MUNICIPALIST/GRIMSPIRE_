@@ -252,6 +252,8 @@ var _burst_left: int = 0
 @onready var climb: HeroClimb = $Climb
 @onready var jet: HeroJet = $Jet
 @onready var moves: HeroMoves = $Moves
+## Энергоклинок: удары, блок и приёмы. Создаётся в _ready.
+var blade: HeroBlade
 @onready var boons: HeroBoons = $Boons
 @onready var _sounds: HeroSounds = $Sounds
 @onready var _view_model: ViewModel = $CameraPivot/SpringArm3D/Camera3D/ViewModel
@@ -263,6 +265,9 @@ var _burst_left: int = 0
 ## Вызывается один раз, когда герой появился в игре.
 func _ready() -> void:
 	is_local = not Network.is_online() or peer_id == multiplayer.get_unique_id()
+	blade = HeroBlade.new()
+	blade.name = "Blade"
+	add_child(blade)
 	HeroSkins.is_enabled = Network.mode != Network.Mode.SERVER
 	PARTS.apply($Visual/Model)
 	if is_local:
@@ -332,7 +337,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		is_first_person = not is_first_person
 		_apply_view()
 	elif event.is_action_pressed("reload") and _is_controlled and vehicle == null:
-		gun.reload()
+		if blade.is_held():
+			blade.throw()
+		else:
+			gun.reload()
 
 
 ## Вызывается каждый кадр (на твоём мониторе до 180 раз в секунду).
@@ -377,7 +385,7 @@ func _physics_process(delta: float) -> void:
 		_drive(delta)
 		return
 	is_gun_down = _is_facing_wall()
-	_is_aiming = _is_controlled and Input.is_action_pressed("aim") and not climb.is_active and not is_gun_down
+	_is_aiming = _is_controlled and Input.is_action_pressed("aim") and not climb.is_active and not is_gun_down and not blade.is_held()
 	_stance_time_left -= delta
 	gun.update(delta, _is_aiming, Vector2(velocity.x, velocity.z).length(), not is_on_floor(), is_crouching, _is_controlled and Input.is_action_pressed("sprint"), is_prone)
 	_measure_shoulder_space()
@@ -619,6 +627,10 @@ func feel_threat(from: Vector3) -> void:
 func take_damage(amount: int, source: Source = Source.OTHER, by: String = "") -> void:
 	if moves.is_dodging():
 		return
+	if blade.is_guarding:
+		amount = blade.guard(amount, source)
+		if amount <= 0:
+			return
 	if Network.is_host():
 		_hurt(amount, source, by)
 	else:
@@ -719,12 +731,26 @@ func apply_skills() -> void:
 func _update_fire_speed() -> void:
 	var id: String = HeroGear.WEAPON_IDS[HeroGear.unpack_weapon(_gear)]
 	var shop: float = 1.0 + HeroGear.FIRE_SPEED_STEP * HeroGear.unpack_levels(_gear).speed
-	set_fire_speed(shop * (1.0 + HeroSkills.get_bonus(skills, "rate_" + id)) * (HeroAbilities.RAGE_SPEED if abilities.is_raging() else 1.0))
+	set_fire_speed(shop * (1.0 + (HeroSkills.get_bonus(skills, "rate_" + id) if HeroSkills.SKILLS.has("rate_" + id) else 0.0)) * (HeroAbilities.RAGE_SPEED if abilities.is_raging() else 1.0))
 
 
 ## За что держится левая рука. INF — ни за что.
 func _get_grip() -> Vector3:
 	return climb.ledge if climb.is_active else Vector3.INF
+
+
+## Разворачивает тело туда, куда смотрит камера: перед ударом клинком.
+func face_view() -> void:
+	_visual.rotation.y = _camera_pivot.rotation.y
+	_stance_time_left = COMBAT_STANCE_TIME
+
+
+func get_hero_aim() -> HeroAim:
+	return _animation.hero_aim
+
+
+func get_view_model() -> ViewModel:
+	return _view_model
 
 
 func dash(dash_velocity: Vector3, time: float) -> void:
@@ -1016,6 +1042,14 @@ func _update_weapon(delta: float) -> void:
 	var is_pulled: bool = (Input.is_action_pressed("shoot") or _trigger_memory > 0.0) and not WeaponWheel.is_open(get_tree())
 	if not is_pulled:
 		_wait_for_trigger_release = false
+	if blade.is_held():
+		# Клинком не стреляют: нажатие начинает удар.
+		_burst_left = 0
+		if _is_controlled and _trigger_memory > 0.0 and not WeaponWheel.is_open(get_tree()) and blade.attack():
+			_trigger_memory = 0.0
+		if blade.move != HeroBlade.Move.NONE or blade.is_guarding:
+			_stance_time_left = COMBAT_STANCE_TIME
+		return
 	if is_gun_down:
 		_burst_left = 0
 		_stance_time_left = 0.0

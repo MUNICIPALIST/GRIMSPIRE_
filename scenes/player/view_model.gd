@@ -58,6 +58,13 @@ var _reload: float = 0.0
 var is_climbing: bool = false
 ## Перед лицом стена: пушка смотрит вниз.
 var is_lowered: bool = false
+## В руках клинок: поза приходит от HeroBlade в осях скелета героя.
+var is_blade: bool = false
+var blade_way := Vector3(0.38, 0.8, 0.46)
+var blade_place := Vector3(0.12, -0.36, 0.3)
+## Где правое плечо относительно глаз и во сколько раз короче взмах на экране.
+const BLADE_SHOULDER := Vector3(0.26, -0.2, -0.3)
+const BLADE_REACH: float = 0.62
 ## Герой едет в подкате.
 var is_sliding: bool = false
 var _low: float = 0.0
@@ -118,6 +125,12 @@ func set_weapon(weapon: WeaponData) -> void:
 	# Новая пушка поднимается снизу.
 	_switch = 1.0
 	_since_shot = 10.0
+
+
+## Прячет пушку в руке: брошенный клинок летит отдельно.
+func set_gun_shown(value: bool) -> void:
+	if _model:
+		_model.visible = value
 
 
 ## Точка у конца ствола в мире. Пушка нарисована с другим углом обзора,
@@ -261,6 +274,13 @@ func _place_gun() -> void:
 	turn += Vector3(-0.75, 0.45, 0.1) * _low
 	turn += Vector3(0.05, 0.1, 0.42) * _slide * (1.0 - _aim)
 	rotation = turn
+	if is_blade:
+		# Оси скелета: вперёд плюс Z, вправо минус X. У камеры наоборот.
+		var way := Vector3(-blade_way.x, blade_way.y, -blade_way.z).normalized()
+		var up: Vector3 = Vector3.BACK if absf(way.y) > 0.96 else Vector3.UP
+		var hilt: Vector3 = BLADE_SHOULDER + Vector3(-blade_place.x, blade_place.y, -blade_place.z) * BLADE_REACH
+		transform = Transform3D(Basis.looking_at(way, up), hilt + Vector3(0.0, -_switch * 0.4, 0.0))
+		return
 	if _weapon.zoom > 0.0:
 		# Прицел закреплён на линии глаза: от мыши и отдачи пушка только
 		# отъезжает назад и чуть кренится вокруг прицела. Иначе метка и окно

@@ -141,7 +141,7 @@ func _draw() -> void:
 		var side: float = clampf(step * (outer + inner) * 0.5 * 0.8, 64.0, 110.0)
 		if icon:
 			draw_texture_rect(icon, Rect2(place - Vector2(side, side) * 0.5 - Vector2(0, 8), Vector2(side, side)), false, Color(1, 1, 1, _show))
-		var key: String = str((owned[i] + 1) % 10)
+		var key: String = HeroGear.get_key(owned[i])
 		var key_at: Vector2 = center + Vector2.from_angle(mid) * (inner + 15.0)
 		draw_string(font, key_at + Vector2(-20, 5), key, HORIZONTAL_ALIGNMENT_CENTER, 40, 13, ink * Color(1, 1, 1, 0.7))
 		if count <= 6:

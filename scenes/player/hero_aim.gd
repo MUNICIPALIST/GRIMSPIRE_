@@ -60,6 +60,12 @@ var _left: Arm
 ## Тяжёлая труба (ракетница, гранатомёт): её держат стволом вперёд и без прицела.
 const SHOULDERED: float = 0.86
 var is_shouldered: bool = false
+## В руках клинок: куда он смотрит и где рукоять, решает HeroBlade.
+var is_blade: bool = false
+var blade_way := Vector3(0.38, 0.8, 0.46)
+var blade_place := Vector3(0.12, -0.36, 0.3)
+## Насколько взмах доворачивает корпус.
+var blade_twist: float = 0.0
 
 var _shoulder: Vector3
 var _scale: float = 1.0
@@ -99,7 +105,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		_kick += _kick_speed * step
 	if is_head_hidden:
 		_skeleton.set_bone_pose_scale(_neck, Vector3.ONE * 0.001)
-	_turn(_chest, Quaternion(Vector3.UP, -TWIST - _kick * 0.12) * Quaternion(Vector3.RIGHT, -_kick * 0.07))
+	_turn(_chest, Quaternion(Vector3.UP, -TWIST - _kick * 0.12 + (blade_twist + TWIST * 0.5 if is_blade else 0.0)) * Quaternion(Vector3.RIGHT, -_kick * 0.07))
 	# Модель смотрит вдоль плюс Z, поэтому «вверх» — это минус вокруг X.
 	_turn(_neck, Quaternion(Vector3.UP, TWIST) * Quaternion(Vector3.RIGHT, -pitch * HEAD_FOLLOW * weight))
 	_shoulder = _skeleton.get_bone_global_pose(_right.upper).origin
@@ -129,12 +135,30 @@ func get_barrel_tip() -> Vector3:
 	return _skeleton.global_transform * (_get_gun_pose() * barrel_tip)
 
 
+## Точка на пушке (в её осях, метры) в мире. Для следа клинка.
+func get_gun_point(local: Vector3) -> Vector3:
+	return _skeleton.global_transform * (_get_gun_pose() * local)
+
+
+## Прячет пушку в руке: брошенный клинок летит отдельно.
+func set_gun_shown(value: bool) -> void:
+	var mount: Node3D = _skeleton.get_node_or_null("WeaponMount")
+	if mount:
+		mount.visible = value
+
+
 ## Где пушка относительно кисти: сюда её вешает HeroGear.
 func get_gun_in_hand() -> Transform3D:
 	return _right.hold.affine_inverse()
 
 
 func _get_gun_pose() -> Transform3D:
+	if is_blade:
+		# Клинок наклоняется вместе со взглядом, но слабее пушки.
+		var tilt := Basis(Vector3.RIGHT, -pitch * 0.6)
+		var way: Vector3 = blade_way.normalized()
+		var up: Vector3 = Vector3.BACK if absf(way.y) > 0.96 else Vector3.UP
+		return Transform3D((tilt * Basis.looking_at(way, up)).scaled_local(Vector3.ONE / _scale), _shoulder + tilt * blade_place)
 	var lifted: float = pitch + _kick * 0.2
 	var aimed := Basis.looking_at(Vector3(0.0, sin(lifted), cos(lifted)))
 	var carried := Basis.looking_at(CARRY_DIRECTION)

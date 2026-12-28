@@ -36,6 +36,8 @@ extends Resource
 @export_enum("Луч", "Ракета", "Граната") var shell: int = 0
 ## Убивает с одного попадания в тело. Великанов ранит обычным уроном.
 @export var is_one_shot: bool = false
+## Не стреляет: это клинок, им машут (HeroBlade).
+@export var is_blade: bool = false
 ## Скольких врагов подряд пробивает луч.
 @export var pierce: int = 1
 ## Сколько разброса добавляет ходьба, каждый выстрел и сколько всего.

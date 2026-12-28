@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3]
+
+[ext_resource type="Script" path="res://scenes/weapons/weapon_data.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/blade.glb" id="2"]
+[ext_resource type="Material" path="res://scenes/weapons/data/beam_teal.tres" id="3"]
+[ext_resource type="AudioStream" path="res://assets/audio/hero_melee.wav" id="4"]
+
+[resource]
+script = ExtResource("1")
+title = "Дуга"
+hint = "энергоклинок: серия ударов, блок отражает выстрелы, рывок, удар сверху, бросок и ударная волна"
+price = 450
+damage = 9
+is_blade = true
+fire_interval = 0.4
+max_range = 4.0
+magazine = 1
+reload_time = 0.1
+barrel_tip = Vector3(0, 0, -1.38)
+hand_mount = Vector3(0, 0, -0.2)
+optic_mount = Vector3(0, 0.04, -0.1)
+grip_mount = Vector3(0, -0.03, -0.1)
+cell_mount = Vector3(0, 0, 0.1)
+side_mount = Vector3(0, 0.03, -0.2)
+bolt_travel = 0.0
+model = ExtResource("2")
+beam_material = ExtResource("3")
+sound = ExtResource("4")

@@ -102,7 +102,7 @@ func _process(_delta: float) -> void:
 	if arsenal:
 		_score_label.visible = HudLayout.is_full and not Network.is_bases
 		$Back/ScorePanel.offset_bottom = 90.0 if _score_label.visible or Network.is_bases else 54.0
-	label.text = "Перезарядка" if _hero.gun.is_reloading() else "%d / %d" % [ammo, magazine]
+	label.text = "" if _hero.blade.is_held() else "Перезарядка" if _hero.gun.is_reloading() else "%d / %d" % [ammo, magazine]
 	label.modulate = Color(1.0, 0.4, 0.3) if ammo <= magazine / 4 and not _hero.gun.is_reloading() else Color.WHITE
 
 

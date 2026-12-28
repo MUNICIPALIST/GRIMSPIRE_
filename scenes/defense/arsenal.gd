@@ -17,13 +17,13 @@ const HERO_MODEL: PackedScene = preload("res://assets/models/hero/hero.glb")
 const CORE_MODEL: PackedScene = preload("res://assets/models/center_base/fort.glb")
 const SKELETON: NodePath = ^"Robot_Skeleton/Skeleton3D"
 ## Порядок карточек в магазине.
-const ITEMS: Array[String] = ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "nuke", "jetpack", "armor", "speed", "regen", "shield", "guards", "wave", "train", "core"] + VEHICLES
+const ITEMS: Array[String] = ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "blade", "nuke", "jetpack", "armor", "speed", "regen", "shield", "guards", "wave", "train", "core"] + VEHICLES
 ## Техника: названия сцен из scenes/vehicles. Стоит в гараже, пока не купят.
 const VEHICLES: Array[String] = ["rover", "hoverbike", "tank", "artillery", "helicopter", "jet"]
 ## Разделы магазина: название и что в нём лежит. Пустой список — всё подряд.
 const TABS: Array[Array] = [
 	["Всё", []],
-	["Оружие", ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "nuke"]],
+	["Оружие", ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "blade", "nuke"]],
 	["Снаряжение", ["jetpack", "armor", "speed", "regen"]],
 	["База", ["shield", "guards", "wave", "train", "core"]],
 	["Техника", VEHICLES],
@@ -623,7 +623,7 @@ func _get_state(item: String) -> String:
 	if HeroGear.get_price(item, _get_count(item)) >= 0:
 		return ""
 	var weapon: int = HeroGear.WEAPON_IDS.find(item)
-	return "куплено, клавиша %d" % ((weapon + 1) % 10) if weapon > 0 else "куплено всё"
+	return "куплено, клавиша %s" % HeroGear.get_key(weapon) if weapon > 0 else "куплено всё"
 
 
 func _start_big(text: String) -> String:
@@ -645,7 +645,7 @@ func _update_bar() -> void:
 		return
 	var parts: PackedStringArray = []
 	for i in _owned:
-		var text: String = "%d %s" % [(i + 1) % 10, HeroGear.WEAPONS[i].title] if _owned.size() < 5 or i == _owned[_index] else str((i + 1) % 10)
+		var text: String = "%s %s" % [HeroGear.get_key(i), HeroGear.WEAPONS[i].title] if _owned.size() < 5 or i == _owned[_index] else HeroGear.get_key(i)
 		parts.append("[b][color=#ffffff]%s[/color][/b]" % text if i == _owned[_index] else "[color=#9a9a9e]%s[/color]" % text)
 	var kind_name: String = MortarShell.KIND_NAMES[grenade_kind]
 	var grenade: String = "[color=#ffffff]G Граната: %s[/color]" % kind_name if _grenade_time <= 0.0 else "[color=#77777b]G Граната: %s %d[/color]" % [kind_name, ceili(_grenade_time)]
@@ -656,7 +656,10 @@ func _update_bar() -> void:
 	var ability: String = "[color=%s]Q %s[/color]" % ["#ffffff" if is_ready else "#77777b", _hero.abilities.get_status()]
 	var points: int = waves.get_free_points(_hero)
 	var skills: String = "[color=%s]T Прокачка%s[/color]" % ["#ffffff" if points > 0 else "#c8c8cc", " (%d)" % points if points > 0 else ""]
-	%Weapons.text = "[right]%s\n%s     %s\n[color=#c8c8cc]R Перезарядка     F Верстак[/color]\n%s     [color=#c8c8cc]B Магазин[/color][/right]" % ["   ".join(parts), ability, grenade, skills]
+	if _hero.blade.is_held():
+		%Weapons.text = "[right]%s\n%s     %s\n[color=#c8c8cc]ЛКМ серия   ПКМ блок   R бросок   Shift+ЛКМ рывок   ПКМ+ЛКМ волна[/color]\n%s     [color=#c8c8cc]B Магазин[/color][/right]" % ["   ".join(parts), ability, grenade, skills]
+	else:
+		%Weapons.text = "[right]%s\n%s     %s\n[color=#c8c8cc]R Перезарядка     F Верстак[/color]\n%s     [color=#c8c8cc]B Магазин[/color][/right]" % ["   ".join(parts), ability, grenade, skills]
 
 
 ## Ширина надписей об оружии: по ней экран боя растягивает подложку.
