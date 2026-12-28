@@ -180,3 +180,4 @@ func _hurt_ground() -> void:
 	if is_inside_tree():
 		Cover.hurt_all(get_tree(), global_position * Vector3(1, 0, 1), 8.0 * sqrt(giant), 1000)
 		BossHusk.block(get_parent(), global_position * Vector3(1, 0, 1), 3.2 * pow(giant, 0.8))
+		get_tree().call_group("wave_manager", "leave_salvage", global_position * Vector3(1, 0, 1), bounty)

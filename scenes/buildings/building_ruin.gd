@@ -40,6 +40,8 @@ var _others: Array[CollisionShape3D] = []
 var _base_count: int = 0
 ## Номера соседних кусков для каждого куска. Заполняется при первом обвале.
 var _near: Array[PackedInt32Array] = []
+## На какую высоту над пропавшим перекрытием пропадает то, что на нём стояло.
+const LOAD_HEIGHT: float = 2.4
 var _origin: Vector3
 var _cells: Vector3i
 var _bytes: PackedByteArray
@@ -212,6 +214,7 @@ func set_stage(items: PackedInt32Array, stage: int) -> void:
 		if stage == 0:
 			piece.left = WALL_HEALTH
 		_mark(piece.box, [0, CRACKED, GONE][stage])
+		_mark_load(i, stage)
 	if stage < 2 and _texture:
 		# Соседняя дыра могла закраситься вместе с починенным куском.
 		for piece: Piece in pieces:
@@ -244,9 +247,10 @@ func collapse(value: bool) -> void:
 				elif i / _cells.x % _cells.y == low - 1:
 					_bytes[i] = 120
 		else:
-			for piece: Piece in pieces:
-				if piece.stage > 0:
-					_mark(piece.box, [0, CRACKED, GONE][piece.stage])
+			for i in pieces.size():
+				if pieces[i].stage > 0:
+					_mark(pieces[i].box, [0, CRACKED, GONE][pieces[i].stage])
+					_mark_load(i, pieces[i].stage)
 	_send_map()
 
 
@@ -339,6 +343,22 @@ func _mark(box: AABB, value: int) -> void:
 		for y in range(from.y, to.y + 1):
 			for x in range(from.x, to.x + 1):
 				_bytes[(z * _cells.y + y) * _cells.x + x] = value
+
+
+## То, что стояло на перекрытии: мебель, ящики, вентиляция на крыше. Перекрытия
+## нет — пропадает и это, иначе вещи висят в воздухе. Стены, которые рядом ещё
+## держатся, рисуем заново: столб над дырой задевает и их.
+func _mark_load(index: int, stage: int) -> void:
+	var box: AABB = pieces[index].box
+	if _texture == null or stage == 1 or box.size.y > 0.5:
+		return
+	_mark(AABB(box.position + Vector3.UP * box.size.y, Vector3(box.size.x, LOAD_HEIGHT, box.size.z)), GONE if stage == 2 else 0)
+	if _near.is_empty():
+		_find_neighbours()
+	for k: int in _near[index]:
+		var other: Piece = pieces[k]
+		if other.box.size.y > 0.5 and (other.stage < 2 or stage == 0):
+			_mark(other.box, [0, CRACKED, GONE][other.stage])
 
 
 ## Игрок сменил качество: дыры те же, краска другая.

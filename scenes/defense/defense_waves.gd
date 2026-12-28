@@ -63,6 +63,8 @@ const STRIKE_COST: int = 150
 const STRIKE_COOLDOWN: float = 25.0
 const MAX_TOWERS: int = 40
 const SUPPLY_REWARD: int = 360
+## Какую долю награды за босса дают его обломки.
+const SALVAGE_SHARE: float = 0.4
 ## Аванпосты обороны: где стоят и сколько кредитов в секунду дают на первом уровне.
 const FIELD_POSTS: Array[Vector3] = [Vector3(74, 0, 43), Vector3(-74, 0, 43), Vector3(0, 0, -86)]
 const POST_INCOME: float = 1.0
@@ -248,6 +250,7 @@ var _repair: Array[float] = [0.0, 0.0]
 var _towers: Dictionary[int, TowerPad] = {}
 var _last_tower_id: int = 0
 var _supplies_sent: int = 0
+var _salvages_sent: int = 0
 var _missions_sent: int = 0
 ## Здания, где задания ещё не было: повторяемся, когда обойдём все.
 var _sites: Array[String] = []
@@ -1021,6 +1024,48 @@ func take_supply(reward: int) -> void:
 	earned += reward
 
 
+## Босс погиб: его обломки можно собрать за кредиты. Зовёт тот, кто ведёт бой.
+func leave_salvage(point: Vector3, bounty: int) -> void:
+	if not Network.is_host() or Network.is_bases or outcome != Outcome.NONE:
+		return
+	_salvages_sent += 1
+	_drop_salvage.rpc(_salvages_sent, point, roundi(bounty * SALVAGE_SHARE / 10.0) * 10)
+
+
+@rpc("authority", "call_local", "reliable")
+func _drop_salvage(id: int, point: Vector3, reward: int) -> void:
+	Salvage.create(self, id, point, reward)
+	var timer: SceneTreeTimer = get_tree().create_timer(BossHusk.LIFE, false)
+	timer.timeout.connect(func() -> void:
+		var salvage: Node = get_node_or_null("Salvage%d" % id)
+		if salvage:
+			salvage.queue_free())
+
+
+func request_salvage(id: int) -> void:
+	_ask_salvage.rpc_id(1, id)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _ask_salvage(id: int) -> void:
+	var peer: int = _get_asker()
+	var salvage := get_node_or_null("Salvage%d" % id) as Salvage
+	if peer == 0 or salvage == null or salvage.is_queued_for_deletion():
+		return
+	var hero: Player = _find_hero(peer)
+	if hero.health.is_alive() and salvage.is_near(hero.global_position):
+		take_supply(salvage.reward)
+		_take_salvage.rpc(id, salvage.reward)
+
+
+@rpc("authority", "call_local", "reliable")
+func _take_salvage(id: int, reward: int) -> void:
+	var salvage := get_node_or_null("Salvage%d" % id) as Salvage
+	if salvage:
+		salvage.take()
+	get_tree().call_group("hud", "show_news", tr("Обломки собраны: +%d кредитов") % reward, Salvage.COLOR)
+
+
 ## Волна началась, и в одном из зданий появляется задание.
 func _send_mission(number: int) -> void:
 	await get_tree().create_timer(MISSION_DELAY, false).timeout
@@ -1292,6 +1337,7 @@ func stop_match() -> void:
 		post.reset()
 	get_tree().call_group("rovers", "reset")
 	get_tree().call_group("supplies", "queue_free")
+	get_tree().call_group("salvages", "queue_free")
 	get_tree().call_group("missions", "queue_free")
 	get_tree().call_group("boss_husks", "queue_free")
 	for home: Structure in get_cores():

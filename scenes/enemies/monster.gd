@@ -437,10 +437,22 @@ func _play_once(clip: String) -> void:
 func _show_death() -> void:
 	var is_thrown: bool = Vector2(velocity.x, velocity.z).length() > 6.5
 	await _fly_away()
-	if not is_thrown and not is_flying and _player.has_animation("TurnOff"):
+	var is_down: bool = false
+	if is_flying:
+		await _fall_from_sky()
+		is_down = true
+	elif not is_thrown and _player.has_animation("TurnOff"):
 		# Сначала падает, потом взрывается.
 		_player.play("TurnOff", 0.05, 1.6)
 		await get_tree().create_timer(0.55, false).timeout
+		is_down = true
+	if not is_inside_tree():
+		return
+	if leaves_husk and death_blast <= 0.0 and MobHusk.is_shown() and has_node("Visual/Model"):
+		# Тело остаётся на поле. Модель больше не наша: плёнку вспышки на неё не надеваем.
+		_meshes.clear()
+		_flash_material.next_pass = null
+		MobHusk.leave($Visual/Model, get_parent(), clampf(aim_height * 1.4, 0.6, 5.0), not is_down)
 	_visual.hide()
 	Debris.throw_plates(get_parent(), _visual.global_position + Vector3.UP * aim_height * 0.7, 4, clampf(aim_height, 0.7, 2.6), tint * Color(0.5, 0.5, 0.55))
 	Blast.burst(get_parent(), _visual.global_position, blast_size)

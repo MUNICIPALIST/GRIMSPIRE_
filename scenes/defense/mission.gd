@@ -60,6 +60,7 @@ const BOMB_HARM: float = 0.12
 const BOMB_TIME: float = 75.0
 const MODEL: PackedScene = preload("res://assets/models/shared/mission_kit.glb")
 const RING: Shader = preload("res://scenes/defense/mission_ring.gdshader")
+const WALL: Shader = preload("res://scenes/defense/mission_wall.gdshader")
 const ALARM: AudioStream = preload("res://assets/audio/alarm.wav")
 const DONE_SOUND: AudioStream = preload("res://assets/audio/tower_upgrade.wav")
 
@@ -101,6 +102,8 @@ var _pick_wait: float = 0.0
 var _model: Node3D
 var _glow: StandardMaterial3D
 var _ring: MeshInstance3D
+var _wall: MeshInstance3D
+var _shown_progress: float = 0.0
 var _siren: AudioStreamPlayer3D
 ## Какое состояние уже показали на экране.
 var _shown: State = State.WAIT
@@ -245,7 +248,13 @@ func _physics_process(delta: float) -> void:
 			rotation.y = atan2(back.x, back.z)
 	if _ring:
 		_ring.visible = state != State.CARRY
-		_ring.scale = Vector3.ONE * WORK_RADII.get(kind, PICK_RADIUS) * (1.0 - (0.0 if kind == Kind.HOLD else 0.5) * progress)
+		_ring.scale = Vector3.ONE * WORK_RADII.get(kind, PICK_RADIUS)
+		(_ring.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("progress", progress)
+	if _wall:
+		_wall.visible = state != State.CARRY
+		_shown_progress = move_toward(_shown_progress, progress, delta * 0.8)
+		_wall.scale.y = 0.35 + 2.4 * _shown_progress
+		(_wall.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("progress", _shown_progress)
 
 
 # --- Решает сервер ---
@@ -553,6 +562,8 @@ func _finish(result: State) -> void:
 		building.set_alarm(false)
 	if _ring:
 		_ring.hide()
+	if _wall:
+		_wall.hide()
 	if Network.mode != Network.Mode.SERVER and _waves.outcome == WaveManager.Outcome.NONE:
 		if result == State.DONE:
 			_siren.stream = DONE_SOUND
@@ -584,9 +595,33 @@ func _add_model(id: String) -> void:
 		for i in mesh.mesh.get_surface_count():
 			var look: String = mesh.mesh.surface_get_material(i).resource_name
 			mesh.set_surface_override_material(i, _glow if look == "glow" else MapDressing.make_worn(look, 0, Color.BLACK, 0.0))
+	if id == "Console":
+		_add_body()
 	# Пульт стоит лицом ко входу.
 	if kind == Kind.LAUNCH and building:
 		rotation.y = building.global_rotation.y
+
+
+## Пульт твёрдый для героя: короб по размеру модели. Врагам и пулям он не мешает.
+func _add_body() -> void:
+	var box := AABB()
+	var is_first: bool = true
+	for mesh: MeshInstance3D in _model.find_children("Console*", "MeshInstance3D", true, false):
+		var own: AABB = _model.global_transform.affine_inverse() * mesh.global_transform * mesh.get_aabb()
+		box = own if is_first else box.merge(own)
+		is_first = false
+	if is_first:
+		return
+	var body := StaticBody3D.new()
+	body.collision_layer = 16
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var form := BoxShape3D.new()
+	form.size = box.size
+	shape.shape = form
+	shape.position = box.get_center()
+	body.add_child(shape)
+	_model.add_child(body)
 
 
 ## Столб света над зоной: её видно издалека.
@@ -624,9 +659,31 @@ func _add_ring() -> void:
 	_ring.position.y = 0.08
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ring)
+	if not WORK_RADII.has(kind):
+		return
+	# Световая стенка по краю: растёт, пока идёт работа.
+	_wall = MeshInstance3D.new()
+	var tube := CylinderMesh.new()
+	tube.top_radius = WORK_RADII[kind]
+	tube.bottom_radius = WORK_RADII[kind]
+	tube.height = 1.0
+	tube.radial_segments = 48
+	tube.rings = 1
+	tube.cap_top = false
+	tube.cap_bottom = false
+	var glow := ShaderMaterial.new()
+	glow.shader = WALL
+	tube.material = glow
+	_wall.mesh = tube
+	# Низ стенки остаётся на земле, когда она растёт.
+	_wall.position.y = 0.05
+	_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_wall)
 
 
 func _paint(color: Color) -> void:
 	_glow.emission = color
 	if _ring:
 		(_ring.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("color", color)
+	if _wall:
+		(_wall.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("color", color)

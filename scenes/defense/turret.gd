@@ -539,7 +539,8 @@ func _fire() -> void:
 	$ShotSound.play()
 
 
-## Аннигилятор: толстый луч на всю длину. Стены его не держат, ранит всех рядом с линией.
+## Аннигилятор: толстый луч. Стены его не держат, а враг держит: луч упирается
+## в первого, кто пережил удар. Убитого прожигает насквозь, и остаток силы идёт дальше.
 func _annihilate() -> void:
 	var from: Vector3 = _model.get_muzzle()
 	var way: Vector3 = _get_way()
@@ -547,7 +548,7 @@ func _annihilate() -> void:
 		way = from.direction_to(_target.get_aim_point())
 	var end: Vector3 = from + way * DOOM_LENGTH
 	var power: int = _get_damage(DAMAGE[kind])
-	var shown: int = 0
+	var struck: Array[Array] = []
 	for body: Node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("player"):
 		if body.team == team or not body.health.is_alive():
 			continue
@@ -555,11 +556,23 @@ func _annihilate() -> void:
 		var near: Vector3 = Geometry3D.get_closest_point_to_segment(point, from, end)
 		if point.distance_to(near) > DOOM_WIDTH + (body.aim_height * 0.4 if body is Robot else 0.0):
 			continue
-		if _is_real():
-			_hurt(body, power)
+		struck.append([from.distance_to(near), body, near])
+	struck.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var left: int = power
+	var shown: int = 0
+	for row: Array in struck:
+		var body: Node = row[1]
+		var life: int = body.health.current
 		if shown < 6 and Network.mode != Network.Mode.SERVER:
 			shown += 1
-			Blast.burst(get_tree().current_scene, point, 1.6, Blast.Look.PLASMA)
+			Blast.burst(get_tree().current_scene, body.get_aim_point(), 1.6, Blast.Look.PLASMA)
+		if _is_real():
+			_hurt(body, left)
+		if left <= life:
+			# Не добил: дальше луч не идёт.
+			end = row[2]
+			break
+		left -= life
 	if _is_real():
 		Team.hurt_others(get_tree(), end, 4.0, team, HERO_DAMAGE[kind], power, 0)
 	if Network.mode == Network.Mode.SERVER:

@@ -44,6 +44,8 @@ const FURY_RATE: float = 1.4
 @export var attack_range: float = 11.0
 ## Пауза между выстрелами в секундах.
 @export var attack_interval: float = 1.5
+## После гибели тело остаётся лежать на поле (MobHusk). У тех, кто взрывается целиком, — нет.
+@export var leaves_husk: bool = true
 @export var damage: int = 2
 ## С какого расстояния в обороне бросает базу и идёт на героя.
 @export var hunt_range: float = AGGRO_RANGE
@@ -166,6 +168,8 @@ var _path_age: float = 0.0
 var _path_from := Vector3(INF, INF, INF)
 ## Зазор между телом и куполом и скорость, с которой купол выталкивает.
 const DOME_GAP: float = 0.6
+## Дольше этого сбитый в небе не падает, секунды.
+const SKY_FALL_MAX: float = 1.5
 const DOME_PUSH: float = 7.0
 var _dome_wait: float = 0.0
 ## Считать каждого врага через шаг с двойным шагом. Включает выделенный сервер.
@@ -387,6 +391,9 @@ func _stay_out_of_domes(delta: float) -> void:
 			continue
 		var center: Vector3 = dome.global_position
 		var height: float = global_position.y + 0.8 - center.y
+		if is_flying:
+			# Перелететь купол нельзя: для летающих он столб от земли до неба.
+			height = -dome.position.y
 		if absf(height) >= dome.radius:
 			continue
 		# Купол — шар: на высоте врага его круг уже, чем у земли.
@@ -403,7 +410,7 @@ func _stay_out_of_domes(delta: float) -> void:
 			velocity += out * inward
 		if _dome_wait <= 0.0 and distance > edge - 1.5:
 			_dome_wait = attack_interval
-			_strike_dome(dome, center + out * (edge - DOME_GAP) + Vector3.UP * (global_position.y + 0.8 - center.y))
+			_strike_dome(dome, center + out * (edge - DOME_GAP) + Vector3.UP * height)
 		return
 
 
@@ -1410,7 +1417,8 @@ func _die() -> void:
 	if not Network.is_host():
 		return
 	var tween: Tween = create_tween()
-	tween.tween_interval(1.5)
+	# Сбитый в воздухе ещё падает: его держим дольше.
+	tween.tween_interval(1.5 + (SKY_FALL_MAX if is_flying else 0.0))
 	tween.tween_callback(queue_free)
 
 
@@ -1432,13 +1440,54 @@ func _blow_up() -> void:
 ## Взрыв и обломки.
 func _show_death() -> void:
 	await _fly_away()
-	_visual.hide()
 	_animation.active = false
+	if leaves_husk and MobHusk.is_shown() and has_node("Visual/Model"):
+		# Тело остаётся лежать. Модель больше не наша: плёнку вспышки на неё не надеваем.
+		_meshes.clear()
+		_flash_material.next_pass = null
+		MobHusk.leave($Visual/Model, get_parent(), clampf(aim_height * 1.4, 0.6, 5.0), true)
+	_visual.hide()
 	var wreck: RobotWreck = WRECK.instantiate()
 	wreck.transform = Transform3D(Basis(Vector3.UP, _visual.rotation.y).scaled(_visual.scale), _visual.global_position)
 	# Обломки живут отдельно: сам робот сразу исчезает.
 	get_parent().add_child(wreck)
 	wreck.reset_physics_interpolation()
+
+
+## Сбитый в воздухе не взрывается на месте: горит, крутится и падает на землю.
+## Возвращает точку удара. Только вид: счёт и урон уже посчитаны.
+func _fall_from_sky() -> Vector3:
+	var from: Vector3 = _visual.global_position
+	var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 200.0, 1)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(ray)
+	var height: float = from.y - (hit.position.y if hit else 0.0)
+	if height < 2.5 or Network.mode == Network.Mode.SERVER or Toaster.is_on:
+		return from
+	var time: float = clampf(sqrt(height) * 0.26, 0.5, SKY_FALL_MAX)
+	var drift: Vector3 = (velocity * Vector3(1, 0, 1)).limit_length(9.0) * time * 0.7
+	var size: float = clampf(aim_height, 0.8, 3.0)
+	BossArrival.add_trail(_visual, size * 0.55)
+	MobSmoke.attach(_visual, aim_height * 0.5, size)
+	var side: float = [-1.0, 1.0].pick_random()
+	var turn: Vector3 = _visual.rotation
+	_visual.top_level = true
+	_visual.global_position = from
+	var tween: Tween = create_tween().set_parallel()
+	tween.tween_property(_visual, "global_position:x", from.x + drift.x, time)
+	tween.tween_property(_visual, "global_position:z", from.z + drift.z, time)
+	tween.tween_property(_visual, "global_position:y", from.y - height + size * 0.2, time).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	# Штопор: вращение всё быстрее, нос вниз, крен на борт.
+	tween.tween_property(_visual, "rotation:y", turn.y + side * TAU * (1.0 + time), time).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(_visual, "rotation:z", turn.z + side * 0.9, time)
+	tween.tween_property(_visual, "rotation:x", turn.x - 0.45, time)
+	await tween.finished
+	if not is_inside_tree():
+		return from
+	var point: Vector3 = _visual.global_position
+	BossArrival.send_ring(get_parent(), point, 5.0 * size, BossArrival.HOT, 0.5)
+	CameraShake.add(get_viewport().get_camera_3d(), point, 0.3 + size * 0.15)
+	GroundMarks.add_crater(self, point * Vector3(1, 0, 1) + Vector3.UP * (point.y - size * 0.2), 1.2 * size)
+	return point
 
 
 ## Сбитый взрывом сначала летит кувырком и только потом разваливается.

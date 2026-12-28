@@ -745,6 +745,7 @@ func _hurt_ground() -> void:
 		# Летающий падает на землю, она на этой карте на нуле.
 		BossHusk.block(get_parent(), Vector3(global_position.x, 0.0 if is_flying else global_position.y, global_position.z), 2.6 * pow(giant, 0.8))
 		get_tree().call_group("map_ruin", "hurt_at", global_position, 7.0 * sqrt(giant), 120.0)
+		get_tree().call_group("wave_manager", "leave_salvage", Vector3(global_position.x, 0.0 if is_flying else global_position.y, global_position.z), bounty)
 
 
 ## Взрывы по корпусу, броня сыплется, потом туша рушится и остаётся на поле.
@@ -806,6 +807,9 @@ func _show_crash() -> void:
 	CameraShake.add(get_viewport().get_camera_3d(), point, 1.6)
 	for pod: Node3D in _pods:
 		pod.get_parent().hide()
+	# Модель больше не наша: иначе плёнка вспышки или подсветки ляжет поверх копоти и останется.
+	_meshes.clear()
+	_flash_material.next_pass = null
 	BossHusk.leave(_model, parent, _base_scale.y)
 
 
