@@ -295,6 +295,8 @@ func _ready() -> void:
 		home.add_guard()
 		home.add_town(self)
 	enemies.child_entered_tree.connect(_on_robot_entered)
+	if Network.is_host() and not SpaceBlocks.get_spots().is_empty():
+		get_parent().add_child.call_deferred(SpaceBlocks.new())
 	if not Network.is_bases:
 		_raids = Raids.new(self)
 		add_child(_raids)

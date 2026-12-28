@@ -178,6 +178,8 @@ var _crystal_lights: Array[Light3D] = []
 var _crystal_from: Color
 var _crystal_power: Array[float] = []
 var _random := RandomNumberGenerator.new()
+## Запись мест построек (deploy/bake_space.gd): ставим по-старому, случайно.
+static var is_baking: bool = false
 var _dressing: MapDressing
 var _solids: Dictionary[Mesh, Shape3D] = {}
 var _soils: Dictionary[String, Array] = {}
@@ -198,6 +200,8 @@ class Thing:
 	## Взорвали: до следующей волны на этом месте пусто.
 	var is_broken: bool = false
 	var is_fragile: bool = false
+	## Номер космической постройки в SpaceSpots или -1.
+	var space: int = -1
 
 
 func _ready() -> void:
@@ -284,6 +288,9 @@ func shake_at(point: Vector3, size: float) -> void:
 
 ## Обломки вещи: от большой постройки их больше и летят они выше.
 func _shatter(thing: Thing) -> void:
+	# В своей игре враги сразу идут через развалины. По сети короба держит сервер.
+	if thing.space >= 0:
+		get_tree().call_group("space_blocks", "set_open", thing.space, true)
 	var room: float = float(thing.node.get_meta("room", 1.5))
 	Debris.throw_plates(self, thing.place.origin + Vector3.UP * (1.0 + room * 0.25), 7 + int(room * 2.0), 1.8 + room * 0.35, Color(0.4, 0.37, 0.33), Vector3.UP * (3.0 + room * 0.5))
 	if room >= 2.4 and Graphics.values.detail >= 1:
@@ -300,12 +307,16 @@ func nuke_at(point: Vector3, radius: float) -> void:
 			thing.is_broken = true
 			thing.size = 0.01
 			thrown += 1
+			if thing.space >= 0:
+				get_tree().call_group("space_blocks", "set_open", thing.space, true)
 			if thrown <= 6:
 				_shatter(thing)
 
 
 func _repair_things() -> void:
 	for thing in _things:
+		if thing.is_broken and thing.space >= 0:
+			get_tree().call_group("space_blocks", "set_open", thing.space, false)
 		thing.is_broken = false
 
 
@@ -448,6 +459,19 @@ func _add_lamp(parent: Node3D, spot: Vector3, color: Color, reach: float) -> voi
 ## Крупные вещи ставит у края, где не ходят враги и не строят.
 ## Космические постройки стоят при любом виде карты и ломаются от взрывов.
 func _place_space() -> void:
+	var spots: PackedFloat32Array = PackedFloat32Array() if is_baking else SpaceBlocks.get_spots()
+	# Места записаны заранее: те же, что у коробов для врагов (SpaceBlocks).
+	for i in spots.size() / SpaceBlocks.STEP:
+		var at: int = i * SpaceBlocks.STEP
+		var row: Array = SPACE[int(spots[at + 5])]
+		var spot := Vector3(spots[at], spots[at + 1], spots[at + 2])
+		_taken.append(Vector3(spot.x, row[2], spot.z))
+		var node: MeshInstance3D = _add(row[0], Transform3D(Basis(Vector3.UP, spots[at + 3]) * Basis.from_scale(Vector3.ONE * spots[at + 4]), spot), style)
+		_things.back().styles = ORDER
+		_things.back().space = i
+		_finish_thing(node, row[2] * spots[at + 4])
+	if not spots.is_empty():
+		return
 	var share: float = 0.4 if Network.is_dam else 1.0 if Network.get_map_radius() > 200.0 else 0.5
 	for row: Array in SPACE:
 		for i in roundi(row[1] * share):
@@ -458,6 +482,7 @@ func _place_space() -> void:
 			var size: float = _random.randf_range(1.3, 1.9)
 			var node: MeshInstance3D = _add(row[0], Transform3D(Basis(Vector3.UP, _random.randf() * TAU) * Basis.from_scale(Vector3.ONE * size), spot), style)
 			_things.back().styles = ORDER
+			node.set_meta("space", SPACE.find(row))
 			_finish_thing(node, row[2] * size)
 
 

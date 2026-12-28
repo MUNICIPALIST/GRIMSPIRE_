@@ -9,7 +9,12 @@ const RING: Shader = preload("res://scenes/defense/range_ring.gdshader")
 const LAND_SOUND: AudioStream = preload("res://assets/audio/cover_break.wav")
 const RADIUS: float = 3.0
 const OPEN_TIME: float = 3.0
-const FALL_TIME: float = 1.6
+## Сколько секунд груз летит с неба: сначала падает с огненным хвостом, потом тормозит двигателем.
+const FALL_TIME: float = 3.4
+const FALL_HEIGHT: float = 150.0
+## С какой высоты и на какой доле пути включается торможение.
+const BRAKE_HEIGHT: float = 24.0
+const BRAKE_PART: float = 0.42
 const LIFE_TIME: float = 40.0
 ## Дальний груз ждёт дольше: до него ещё добежать.
 const EXTRA_TIME: float = 30.0
@@ -24,6 +29,10 @@ var _is_over: bool = false
 var _pod: Node3D
 var _title: Label3D
 var _ring: MeshInstance3D
+var _trail: Node3D
+var _flame: JetFlame
+## На сколько земля под грузом выше его точки.
+var _ground: float = 0.0
 
 
 static func launch(parent: Node, id: int, point: Vector3, value: int) -> void:
@@ -44,7 +53,15 @@ func _ready() -> void:
 		return
 	_pod = MODEL.instantiate()
 	add_child(_pod)
-	_pod.position.y = 60.0
+	_pod.position.y = FALL_HEIGHT
+	_trail = BossArrival.add_trail(_pod, 1.5)
+	_flame = JetFlame.create(0.5, 3.4, Color(1.0, 0.6, 0.2))
+	# Струя смотрит вдоль +Z, а тормозить надо вниз.
+	_flame.rotation.x = PI / 2.0
+	_flame.position.y = 0.15
+	_flame.set_power(0.0)
+	_pod.add_child(_flame)
+	_find_ground.call_deferred()
 	_title = Label3D.new()
 	_title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_title.fixed_size = true
@@ -99,9 +116,9 @@ func _physics_process(delta: float) -> void:
 	_time += delta
 	if was_falling:
 		if _pod:
-			_pod.position.y = 60.0 * (1.0 - minf(_time / FALL_TIME, 1.0))
+			_show_fall(minf(_time / FALL_TIME, 1.0))
 		if _time >= FALL_TIME and _pod:
-			Blast.burst(get_parent(), global_position + Vector3.UP * 0.3, 0.8)
+			_show_landing()
 		return
 	var is_near: bool = get_tree().get_nodes_in_group("player").any(func(hero: Player) -> bool:
 		return hero.health.is_alive() and hero.global_position.distance_to(global_position) < RADIUS)
@@ -121,6 +138,59 @@ func _physics_process(delta: float) -> void:
 	elif _time > _life_time and not is_near:
 		_is_over = true
 		_finish.rpc(false)
+
+
+## Земля под грузом: уступ или плита могут быть выше его точки.
+func _find_ground() -> void:
+	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 2.5, global_position + Vector3.DOWN * 3.0, 1)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit and hit.normal.y > 0.7:
+		_ground = hit.position.y - global_position.y
+		_ring.position.y = _ground + 0.06
+		_title.position.y = _ground + 2.6
+
+
+## share — пройденная доля пути. Сначала груз падает с хвостом пламени,
+## у земли включает двигатель и садится мягко.
+func _show_fall(share: float) -> void:
+	var fall_part: float = 1.0 - BRAKE_PART
+	var height: float
+	if share < fall_part:
+		height = lerpf(FALL_HEIGHT, BRAKE_HEIGHT, share / fall_part)
+		_pod.rotation = Vector3(0.22, share * 5.0, 0.12)
+	else:
+		var braked: float = (share - fall_part) / BRAKE_PART
+		height = BRAKE_HEIGHT * pow(1.0 - braked, 2.0)
+		_pod.rotation = Vector3(0.22, fall_part * 5.0, 0.12) * (1.0 - smoothstep(0.0, 0.6, braked))
+		if _trail:
+			_trail.queue_free()
+			_trail = null
+		_flame.set_power(1.7 - braked * 0.6)
+	_pod.position.y = _ground + height
+
+
+func _show_landing() -> void:
+	var point: Vector3 = global_position + Vector3.UP * _ground
+	_pod.position.y = _ground
+	_pod.rotation = Vector3.ZERO
+	_flame.set_power(0.0)
+	BossArrival.send_ring(get_parent(), point, 7.0, COLOR, 0.6)
+	# Вспышки мелкие: посадка мягкая, груз должен остаться на виду.
+	BossArrival.kick_dust(get_parent(), point, 2.2, 4, 0.28)
+	BossArrival.flash(get_parent(), point + Vector3.UP, COLOR, 9.0, 0.5)
+	CameraShake.add(get_viewport().get_camera_3d(), point, 0.45)
+	# Груз чуть проседает и встаёт.
+	var tween: Tween = create_tween()
+	tween.tween_property(_pod, "scale", Vector3(1.12, 0.82, 1.12), 0.07)
+	tween.tween_property(_pod, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var sound := AudioStreamPlayer3D.new()
+	sound.stream = LAND_SOUND
+	sound.bus = &"SFX"
+	sound.unit_size = 16.0
+	sound.max_distance = 120.0
+	sound.finished.connect(sound.queue_free)
+	add_child(sound)
+	sound.play()
 
 
 @rpc("authority", "call_local", "reliable")
