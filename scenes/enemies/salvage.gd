@@ -79,7 +79,7 @@ func _find_taker() -> Player:
 
 
 func is_near(point: Vector3) -> bool:
-	return (point - global_position).length() < RANGE + 1.0
+	return ((point - global_position) * Vector3(1, 0, 1)).length() < RANGE + 1.0 and absf(point.y - global_position.y) < 30.0
 
 
 ## Обломки забрали: метка пропадает, ближний остов уходит в землю.

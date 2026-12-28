@@ -254,6 +254,7 @@ func _physics_process(delta: float) -> void:
 		_wall.visible = state != State.CARRY
 		_shown_progress = move_toward(_shown_progress, progress, delta * 0.8)
 		_wall.scale.y = 0.35 + 2.4 * _shown_progress
+		_wall.position.y = 0.05 + _wall.scale.y * 0.5
 		(_wall.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("progress", _shown_progress)
 
 

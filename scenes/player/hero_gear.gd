@@ -37,6 +37,7 @@ const FIRE_SPEED_STEP: float = 0.2
 ## Джетпак — отдельная модель: он висит за спиной, пока ничего не мешает.
 const JETPACK: PackedScene = preload("res://assets/models/hero_gear/jetpack.glb")
 const JETPACK_POINT := Vector3(0, 1.28, -0.17)
+const JETPACK_SUIT_SHIFT := Vector3(0, 0.0, 0.09)
 const PARTS: PackedScene = preload("res://assets/models/hero_gear/armor.glb")
 ## Какая деталь на какой кости и с какой ступени видна.
 const PLACES: Dictionary[String, Array] = {
@@ -153,7 +154,9 @@ static func _wear_jetpack(skeleton: Skeleton3D, is_needed: bool) -> void:
 		mount.add_child(model)
 		skeleton.add_child(mount)
 		var pose: Transform3D = get_bind_pose(skeleton, "chest")
-		model.transform = pose.scaled_local(Vector3.ONE / pose.basis.get_scale().x) * Transform3D(Basis(Vector3.UP, PI), JETPACK_POINT)
+		# У бойцов в костюме спина тоньше, чем у робота: ранец придвигаем, иначе он висит в воздухе.
+		var place: Vector3 = JETPACK_POINT + (JETPACK_SUIT_SHIFT if skeleton.get_node_or_null(HeroSkins.SUIT) else Vector3.ZERO)
+		model.transform = pose.scaled_local(Vector3.ONE / pose.basis.get_scale().x) * Transform3D(Basis(Vector3.UP, PI), place)
 
 
 ## Пушка в руках. Держит её HeroAim: он же ставит на неё левую ладонь.

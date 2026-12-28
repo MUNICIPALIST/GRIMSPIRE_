@@ -363,6 +363,10 @@ func _move(direction: Vector3, delta: float) -> void:
 
 
 ## Ближний бой: до базы не дотянуться, бьём по щиту. Подрывник взрывается об него.
+func _get_flight_height() -> float:
+	return hover_height
+
+
 func _strike_dome(dome: EnergyDome, point: Vector3) -> void:
 	if not is_melee or state == State.DEAD:
 		return

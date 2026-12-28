@@ -43,5 +43,5 @@ func _init() -> void:
 ## Постройку взорвали или починили: проход открыт или закрыт.
 func set_open(index: int, is_open: bool) -> void:
 	if index >= 0 and index < _shapes.size() and _shapes[index].disabled != is_open:
-		_shapes[index].set_deferred("disabled", is_open)
-		get_tree().call_group("navigation_area", "rebuild_later")
+		_shapes[index].disabled = is_open
+		get_tree().call_group.call_deferred("navigation_area", "rebuild_later")

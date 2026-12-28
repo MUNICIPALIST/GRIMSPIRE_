@@ -168,6 +168,8 @@ var _path_age: float = 0.0
 var _path_from := Vector3(INF, INF, INF)
 ## Зазор между телом и куполом и скорость, с которой купол выталкивает.
 const DOME_GAP: float = 0.6
+## Кто летит на такой высоте и выше, проходит над куполом, метры.
+const HIGH_FLIGHT: float = 16.0
 ## Дольше этого сбитый в небе не падает, секунды.
 const SKY_FALL_MAX: float = 1.5
 const DOME_PUSH: float = 7.0
@@ -391,6 +393,9 @@ func _stay_out_of_domes(delta: float) -> void:
 			continue
 		var center: Vector3 = dome.global_position
 		var height: float = global_position.y + 0.8 - center.y
+		if is_flying and _get_flight_height() >= HIGH_FLIGHT:
+			# Бомбардировщики идут выше купола: им он не мешает.
+			continue
 		if is_flying:
 			# Перелететь купол нельзя: для летающих он столб от земли до неба.
 			height = -dome.position.y
@@ -404,7 +409,11 @@ func _stay_out_of_domes(delta: float) -> void:
 			continue
 		out = out / distance if distance > 0.01 else Vector3.FORWARD
 		# Выталкиваем плавно: щит мог подняться, когда враг уже был внутри.
-		global_position += out * minf(edge - distance, DOME_PUSH * delta)
+		# Не медленнее, чем враг идёт сам: иначе быстрые продавливали купол.
+		global_position += out * minf(edge - distance, maxf(DOME_PUSH, velocity.length() * 1.5) * delta)
+		if is_instance_valid(goal) and Vector2(goal.global_position.x - center.x, goal.global_position.z - center.z).length() < dome.radius + 2.0:
+			# Цель под этим куполом: враг не заблудился, он упёрся. Прыжок на дорогу не нужен.
+			_lost_time = 0.0
 		var inward: float = velocity.dot(-out)
 		if inward > 0.0:
 			velocity += out * inward
@@ -412,6 +421,11 @@ func _stay_out_of_domes(delta: float) -> void:
 			_dome_wait = attack_interval
 			_strike_dome(dome, center + out * (edge - DOME_GAP) + Vector3.UP * height)
 		return
+
+
+## На какой высоте летит. У ходячих ноль.
+func _get_flight_height() -> float:
+	return 0.0
 
 
 ## Удар по куполу в упор. У стрелков его нет: их заряды купол ловит сам.
@@ -477,7 +491,7 @@ func _physics_process(delta: float) -> void:
 	velocity *= stride
 	move_and_slide()
 	_step_off()
-	_stay_out_of_domes(delta * stride)
+	_stay_out_of_domes(delta)
 	velocity /= stride
 	var is_warning: bool = state == State.ATTACK and _attack_timer <= WARNING_TIME
 	# Выделенному серверу показывать нечего: звуки шагов и наклоны моделей там

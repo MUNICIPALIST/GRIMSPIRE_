@@ -5,6 +5,8 @@ extends Node3D
 
 const LIFE: float = 150.0
 const LIMIT: int = 4
+## Больше коробов на один остов не ставим.
+const BODY_LIMIT: int = 40
 const COOL_TIME: float = 35.0
 const SHADER: Shader = preload("res://scenes/enemies/husk.gdshader")
 
@@ -65,6 +67,7 @@ func _dress(model: Node3D, size: float) -> void:
 			# Светящиеся детали гаснут, броня покрывается копотью.
 			node.material_overlay = _soot
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_add_body(model)
 	var middle: Vector3 = model.global_position
 	_light = OmniLight3D.new()
 	_light.light_color = Color(1.0, 0.45, 0.15)
@@ -86,6 +89,33 @@ func _dress(model: Node3D, size: float) -> void:
 	tween.tween_method(_cool, 1.0, 0.0, COOL_TIME)
 	tween.tween_interval(LIFE - COOL_TIME)
 	tween.tween_callback(fade)
+
+
+## Остов твёрдый для героя: короб на каждую крупную деталь, как она легла.
+## Врагам место закрывает block, пули остов пролетают.
+func _add_body(model: Node3D) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 16
+	body.collision_mask = 0
+	add_child(body)
+	body.global_transform = Transform3D.IDENTITY
+	var count: int = 0
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null or not mesh.is_visible_in_tree() or count >= BODY_LIMIT:
+			continue
+		var box: AABB = mesh.get_aabb()
+		var frame: Transform3D = mesh.global_transform
+		var size: Vector3 = box.size * frame.basis.get_scale()
+		# Мелочь и тонкие пластины не мешают ходить.
+		if size.x * size.y * size.z < 0.4 or maxf(size.x, maxf(size.y, size.z)) < 1.0:
+			continue
+		var shape := CollisionShape3D.new()
+		var form := BoxShape3D.new()
+		form.size = size * 0.92
+		shape.shape = form
+		body.add_child(shape)
+		shape.global_transform = Transform3D(frame.basis.orthonormalized(), frame * box.get_center())
+		count += 1
 
 
 func _cool(heat: float) -> void:

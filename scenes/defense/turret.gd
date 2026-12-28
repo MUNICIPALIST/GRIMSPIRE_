@@ -568,7 +568,11 @@ func _annihilate() -> void:
 			Blast.burst(get_tree().current_scene, body.get_aim_point(), 1.6, Blast.Look.PLASMA)
 		if _is_real():
 			_hurt(body, left)
-		if left <= life:
+			# Щит или броня могли срезать урон: считаем по тому, жив ли враг на самом деле.
+			if body.health.is_alive():
+				end = row[2]
+				break
+		elif left <= life:
 			# Не добил: дальше луч не идёт.
 			end = row[2]
 			break

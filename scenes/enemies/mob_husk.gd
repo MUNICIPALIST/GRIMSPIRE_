@@ -30,6 +30,7 @@ static func leave(model: Node3D, parent: Node, size: float, tips_over: bool) -> 
 	husk.add_to_group("mob_husks")
 	parent.add_child(husk)
 	husk.global_position = model.global_position
+	husk.reset_physics_interpolation()
 	model.reparent(husk, true)
 	husk._dress(model)
 	husk._fall(model, size, tips_over)
@@ -46,6 +47,7 @@ func _dress(model: Node3D) -> void:
 	for node: Node in model.find_children("*", "", true, false):
 		if node is AnimationPlayer:
 			node.pause()
+			node.active = false
 		elif node is AnimationTree:
 			node.active = false
 		elif node is GPUParticles3D or node is Light3D or node is AudioStreamPlayer3D or node is JetFlame or node is CollisionObject3D:
@@ -59,10 +61,19 @@ func _dress(model: Node3D) -> void:
 
 ## Валится на бок или вперёд и ложится на землю под собой.
 func _fall(model: Node3D, size: float, tips_over: bool) -> void:
-	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.0, global_position + Vector3.DOWN * 80.0, 1)
+	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.0, global_position + Vector3.DOWN * 200.0, 1)
 	if not tips_over:
-		# Уже лежит: только уходит в землю, когда придёт срок.
+		# Уже лежит. Если модель осталась выше земли (у летающих она поднята), опускаем.
+		var low: float = INF
+		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			if mesh.mesh and mesh.visible:
+				var box: AABB = mesh.global_transform * mesh.get_aabb()
+				low = minf(low, box.position.y)
+		var floor_hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(ray)
+		var floor_y: float = floor_hit.position.y if floor_hit else 0.0
 		var wait: Tween = create_tween()
+		if low < INF and low - floor_y > 0.4:
+			wait.tween_property(self, "position:y", position.y - (low - floor_y), 0.25).set_ease(Tween.EASE_IN)
 		wait.tween_interval(LIFE)
 		wait.tween_callback(fade)
 		return
@@ -87,5 +98,5 @@ func fade() -> void:
 		return
 	_is_leaving = true
 	var tween: Tween = create_tween()
-	tween.tween_property(self, "position:y", position.y - 2.5, 3.0).set_ease(Tween.EASE_IN)
+	tween.tween_property(self, "position:y", -3.0, 3.0).as_relative().set_ease(Tween.EASE_IN)
 	tween.tween_callback(queue_free)
