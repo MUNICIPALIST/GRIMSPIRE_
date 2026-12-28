@@ -1,0 +1,13 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/models/monsters/bastion_albedo.jpg" id="1_qrw7y"]
+[ext_resource type="Texture2D" path="res://assets/models/monsters/bastion_normal.jpg" id="2_j2pk4"]
+[ext_resource type="Texture2D" path="res://assets/models/monsters/bastion_orm.jpg" id="3_b037m"]
+
+[resource]
+albedo_texture = ExtResource("1_qrw7y")
+orm_texture = ExtResource("3_b037m")
+normal_enabled = true
+normal_texture = ExtResource("2_j2pk4")
+ao_enabled = true
+texture_filter = 5

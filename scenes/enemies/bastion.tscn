@@ -2,9 +2,12 @@
 
 [ext_resource type="PackedScene" path="res://scenes/enemies/strider.tscn" id="1"]
 [ext_resource type="Script" path="res://scenes/enemies/bulwark.gd" id="2"]
+[ext_resource type="Resource" path="res://assets/models/monsters/bastion_parts.res" id="9"]
 
 [node name="Bastion" instance=ExtResource("1")]
 script = ExtResource("2")
+rigid = ExtResource("9")
+tint = Color(1, 1, 1, 1)
 size = 1.45
 walk_speed = 2.3
 damage = 6
@@ -12,7 +15,6 @@ bounty = 350
 aura_range = 14.0
 is_mirror = false
 aura_color = Color(0.2, 0.75, 1, 1)
-tint = Color(0.62, 0.75, 0.95, 1)
 glow = Color(0.2, 0.75, 1, 1)
 ring = Color(0.2, 0.75, 1, 1)
 

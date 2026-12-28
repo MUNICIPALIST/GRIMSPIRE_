@@ -2,7 +2,9 @@ extends SceneTree
 ## Собирает RigidParts и материалы для паука, дрона и шагателя из out/<имя>_rig.bin.
 ## Запуск: godot_console --headless --path . --script mkrig.gd -- папка_out имена...
 const DIR := "res://assets/models/monsters/"
-const GLOWS := {"spider": Color(1, 0.16, 0.04), "drone": Color(1, 0.12, 0.04), "strider": Color(1, 0.4, 0.06)}
+const GLOWS := {"spider": Color(1, 0.16, 0.04), "drone": Color(1, 0.12, 0.04), "strider": Color(1, 0.4, 0.06), "scarab": Color(1, 0.5, 0.05), "mirror": Color(0.7, 0.9, 1), "bastion": Color(0.2, 0.75, 1)}
+## Новый враг на прежнем скелете: чей скелет он берёт.
+const BASES := {"scarab": "spider", "mirror": "strider", "bastion": "strider"}
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -19,7 +21,7 @@ func _make(folder: String, n: String) -> void:
 	var lamp := StandardMaterial3D.new()
 	lamp.albedo_color = GLOWS[n] * 0.3; lamp.emission_enabled = true; lamp.emission = GLOWS[n]; lamp.emission_energy_multiplier = 4.0
 	ResourceSaver.save(lamp, DIR + n + "_glow.tres"); lamp = load(DIR + n + "_glow.tres")
-	var model: Node3D = load(DIR + n + ".gltf").instantiate()
+	var model: Node3D = load(DIR + BASES.get(n, n) + ".gltf").instantiate()
 	var titles: Array[String] = []
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		titles.append(mesh.name)

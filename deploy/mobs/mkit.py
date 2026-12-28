@@ -2,7 +2,7 @@
 Каждый узел собирается из простых форм; швы, болты и решётки ложатся сами по развёртке граней."""
 import json,pickle,sys,time
 from sdf import *
-RIG=json.load(open('rig.json'))
+RIG=json.load(open('rig.json')); ALIAS=dict(scarab='spider',mirror='strider',bastion='strider',surgeon='mender',breaker='charger'); RIG.update({k:RIG[v] for k,v in ALIAS.items()})
 #        плита/металл, вставка, темнота
 PLATE=(1.,0.,0.); PLATE2=(1.,0.,.5); METAL=(.5,0.,0.); DARK=(0.,0.,0.); ACC=(1.,1.,0.); CHROME=(.5,1.,0.); GLOW='glow'
 class Fr:

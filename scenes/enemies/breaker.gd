@@ -100,7 +100,7 @@ func _warn(point: Vector3) -> void:
 @rpc("authority", "call_local", "reliable")
 func _take_off() -> void:
 	_in_air = true
-	_player.play("Run", 0.1)
+	_player.play("Leap", 0.1)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -117,7 +117,7 @@ func _animate(is_warning: bool) -> void:
 @rpc("authority", "call_local", "reliable")
 func _slam(point: Vector3, power: int) -> void:
 	_in_air = false
-	_play_once("Look")
+	_play_once("Slam")
 	# Оглушение башен видят все: каждый считает его у себя.
 	for turret: Turret in get_tree().get_nodes_in_group("turrets"):
 		if turret.team != team and not turret.is_mounted and turret.get_foot().distance_to(point) < SLAM_RADIUS:

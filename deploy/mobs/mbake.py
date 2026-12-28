@@ -4,7 +4,7 @@ import numpy as np
 from mathutils import Matrix
 a=sys.argv[sys.argv.index('--')+1:]; name=a[0]; size=int(a[1]); budget=int(a[2]); DST=a[3]; thr=int(a[4]); T0=time.time(); sys.path.insert(0,os.getcwd())
 def log(*x): print('BK %4.0f'%(time.time()-T0),name,*x,flush=True)
-D=pickle.load(open('out/%s.pkl'%name,'rb')); vox=D['vox']; RIG=json.load(open('rig.json'))[name]; NODES={q['name']:q for q in RIG['nodes']}
+D=pickle.load(open('out/%s.pkl'%name,'rb')); vox=D['vox']; import mkit; RIG=mkit.RIG[name]; NODES={q['name']:q for q in RIG['nodes']}
 SK=bool(RIG['bones']); bpy.ops.wm.read_factory_settings(use_empty=True); s=bpy.context.scene
 def mesh(nm,V,Q):
     m=bpy.data.meshes.new(nm); P=np.stack([V[:,0],-V[:,2],V[:,1]],1).astype(np.float32); m.vertices.add(len(P)); m.vertices.foreach_set('co',P.ravel()); m.loops.add(Q.size); m.loops.foreach_set('vertex_index',Q.astype(np.int32).ravel()); m.polygons.add(len(Q)); m.polygons.foreach_set('loop_start',np.arange(len(Q),dtype=np.int32)*Q.shape[1]); m.polygons.foreach_set('use_smooth',np.ones(len(Q),bool)); m.update(calc_edges=True); m.validate(); o=bpy.data.objects.new(nm,m); s.collection.objects.link(o); return o

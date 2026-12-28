@@ -1,6 +1,6 @@
 import sys,importlib
 for n in sys.argv[1:]:
-    for m in('mobs_a','mobs_b','mobs_c','mobs_d'):
+    for m in('mobs_a','mobs_b','mobs_c','mobs_d','mobs_e'):
         try: q=importlib.import_module(m)
         except ModuleNotFoundError as e:
             if e.name!=m: raise

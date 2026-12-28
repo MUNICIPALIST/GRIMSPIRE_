@@ -2,14 +2,16 @@
 
 [ext_resource type="PackedScene" path="res://scenes/enemies/spider.tscn" id="1"]
 
+[ext_resource type="Resource" path="res://assets/models/monsters/scarab_parts.res" id="9"]
 
 [node name="Swarmer" instance=ExtResource("1")]
+rigid = ExtResource("9")
+tint = Color(1, 1, 1, 1)
 
 size = 0.55
 walk_speed = 8.6
 leap_range = 6.0
 bounty = 2
-tint = Color(0.95, 0.75, 0.3, 1)
 
 [node name="Health" parent="."]
 maximum = 2

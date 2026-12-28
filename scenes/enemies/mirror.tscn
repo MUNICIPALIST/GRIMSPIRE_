@@ -2,9 +2,12 @@
 
 [ext_resource type="PackedScene" path="res://scenes/enemies/strider.tscn" id="1"]
 [ext_resource type="Script" path="res://scenes/enemies/bulwark.gd" id="2"]
+[ext_resource type="Resource" path="res://assets/models/monsters/mirror_parts.res" id="9"]
 
 [node name="Mirror" instance=ExtResource("1")]
 script = ExtResource("2")
+rigid = ExtResource("9")
+tint = Color(1, 1, 1, 1)
 size = 0.8
 walk_speed = 3.0
 barrage = 0
@@ -13,7 +16,6 @@ bounty = 70
 aura_range = 11.0
 is_mirror = true
 aura_color = Color(0.85, 0.92, 1, 1)
-tint = Color(1.5, 1.6, 1.8, 1)
 polish = 0.9
 glow = Color(0.7, 0.9, 1, 1)
 
