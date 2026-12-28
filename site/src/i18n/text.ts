@@ -2,7 +2,7 @@
 export type Lang = 'en' | 'ru';
 
 /** Версия и размер на случай, если latest.json не ответит. Свежие числа страница берёт сама. */
-export const RELEASE = { version: '0.43.1', size: 690 };
+export const RELEASE = { version: '0.44.0', size: 690 };
 export const DOWNLOAD = '/GrimSpire.zip';
 export const REPO = 'https://github.com/MUNICIPALIST/AIzen';
 
@@ -56,7 +56,7 @@ const en = {
     list: {
       'titan-fight': 'Titan, phase one', 'dam-fight': 'On the canyon floor', 'forest-fight': 'Holding the road in the forest', helicopter: 'Helicopter over the volcano',
       command: 'Commander view', 'alien-eyes': 'First person on the alien planet', titan: 'Titan arrives', tank: 'Tank on the military base',
-      menu: 'Choosing a fighter', 'desert-fight': 'Close combat in the desert', rocket: 'The rocket lifts off', reactor: 'Fusion reactor in the outer ring', dreadnought: 'The new Dreadnought', 'space-outpost': 'A space outpost among giant mushrooms', 'alien-base': 'The base from above', flood: 'The floodgate is open', dam: 'The Dam from the cliffs',
+      menu: 'Choosing a fighter', 'desert-fight': 'Close combat in the desert', rocket: 'The rocket lifts off', reactor: 'Fusion reactor in the outer ring', dreadnought: 'The new Dreadnought', terminal: 'Spaceport terminal hall', factory: 'Assembly plant', research: 'The core of the research complex', 'space-outpost': 'A space outpost among giant mushrooms', 'alien-base': 'The base from above', flood: 'The floodgate is open', dam: 'The Dam from the cliffs',
     },
   },
   inside: {
@@ -78,6 +78,7 @@ const en = {
     get: 'Download {v}',
     older: 'Earlier versions',
     list: [
+      ['0.44.0', '29 Dec 2026', 'Big buildings with rooms', ['Three large buildings in the outer ring of the defence map: a spaceport terminal, an assembly plant and a research complex. Two floors, halls, galleries, ramps and a dozen rooms each.', 'Each one has its own mission with a higher reward, and enemies go inside too.', 'Walls break like in the other buildings.']],
       ['0.43.1', '28 Dec 2026', 'The server keeps its pace', ['The server watches its own load: when a battle step no longer fits in time, new enemies wait at the gates instead of slowing the whole battle down.', 'The server no longer spends time on enemy sounds and model tilts that nobody sees there.']],
       ['0.43.0', '28 Dec 2026', 'Bosses die properly, a new Dreadnought, a map full of space outposts', ['The Dreadnought is a new model: a wedge-shaped warship with a bridge, a twin-barrel turret and armoured engines.', 'A dying boss staggers under a chain of explosions, collapses and leaves a smoking wreck on the field.', 'Reactor overload: below 14% health a boss speeds up and blows itself up in 22 seconds. Finish it first.', 'The Titan rams, Arachna spits a ring of acid, and every boss calls an escort when it changes phase.', 'New boss sounds: the roar, the gate, the landing, the phase change and the death.', 'The map is full of space structures: habitat domes, landers, shuttles, fuel tanks, dishes, relay masts, power pylons, crashed pods and monoliths.', 'Groves on every map look: pines, dead trees, burnt trunks or giant mushrooms. Explosions knock all of it down.']],
       ['0.42.0', '28 Dec 2026', 'Four huge structures in the outer ring, the rocket really launches', ['The outer ring of the defence map is no longer empty: a fusion reactor, a radar dish, a rocket on its launch pad and a drilling rig. Each one can be climbed.', 'Each has its own mission: start the reactor, point the radar, launch the rocket, carry the fuel rods out of the rig. When the rocket mission is done, the rocket lifts off for real.', 'A new battle now starts with a repaired map: destruction no longer carries over.']],
@@ -187,7 +188,7 @@ const ru: typeof en = {
     list: {
       'titan-fight': 'Титан, первая фаза', 'dam-fight': 'На дне каньона', 'forest-fight': 'Держим дорогу в лесу', helicopter: 'Вертолёт над вулканом',
       command: 'Вид командира', 'alien-eyes': 'От первого лица на чужой планете', titan: 'Появление Титана', tank: 'Танк на военной базе',
-      menu: 'Выбор бойца', 'desert-fight': 'Ближний бой в пустыне', rocket: 'Ракета стартует', reactor: 'Термоядерный реактор во внешнем кольце', dreadnought: 'Новый Дредноут', 'space-outpost': 'Космический аванпост среди гигантских грибов', 'alien-base': 'База сверху', flood: 'Шлюз открыт', dam: 'Плотина со скал',
+      menu: 'Выбор бойца', 'desert-fight': 'Ближний бой в пустыне', rocket: 'Ракета стартует', reactor: 'Термоядерный реактор во внешнем кольце', dreadnought: 'Новый Дредноут', terminal: 'Зал терминала космопорта', factory: 'Сборочный цех', research: 'Ядро исследовательского комплекса', 'space-outpost': 'Космический аванпост среди гигантских грибов', 'alien-base': 'База сверху', flood: 'Шлюз открыт', dam: 'Плотина со скал',
     },
   },
   inside: {
@@ -209,6 +210,7 @@ const ru: typeof en = {
     get: 'Скачать {v}',
     older: 'Прошлые версии',
     list: [
+      ['0.44.0', '29 декабря 2026', 'Большие здания с помещениями', ['Три больших здания во внешнем кольце карты обороны: терминал космопорта, сборочный цех и исследовательский комплекс. В каждом два этажа, залы, галереи, подъёмы и десяток комнат.', 'В каждом своё задание с повышенной наградой, враги тоже заходят внутрь.', 'Стены ломаются, как у остальных зданий.']],
       ['0.43.1', '28 декабря 2026', 'Сервер держит темп', ['Сервер следит за своей нагрузкой: если шаг боя перестаёт укладываться во время, новые враги ждут в воротах, а бой не замедляется.', 'Сервер больше не тратит время на звуки и наклоны моделей врагов, которых там никто не видит.']],
       ['0.43.0', '28 декабря 2026', 'Боссы гибнут по-настоящему, новый Дредноут, карта в космических постройках', ['Дредноут — новая модель: боевой корабль-клин с рубкой, двуствольной башней и бронированными двигателями.', 'Погибая, босс шатается под цепью взрывов, падает и оставляет на поле дымящийся остов.', 'Перегрузка реактора: ниже 14% здоровья босс ускоряется и через 22 секунды взрывается сам. Успей добить.', 'Титан идёт на таран, Арахна плюёт кольцом кислоты, и каждый босс при смене фазы зовёт охрану.', 'Новые звуки боссов: рёв, ворота, удар о землю, смена фазы и гибель.', 'Карта заполнена космическими постройками: жилые купола, посадочные модули, челноки, баки, тарелки связи, вышки, энергопилоны, упавшие капсулы и монолиты.', 'Рощи при любом виде карты: сосны, сухие деревья, горелые стволы или гигантские грибы. Всё это валит взрывом.']],
       ['0.42.0', '28 декабря 2026', 'Четыре огромных сооружения во внешнем кольце, ракета взлетает по-настоящему', ['Внешнее кольцо карты обороны больше не пустое: термоядерный реактор, радар с тарелкой, ракета на стартовом столе и буровая. На каждое можно забраться.', 'У каждого своё задание: запустить реактор, навести радар, запустить ракету, вынести топливные стержни с буровой. После задания у ракеты она взлетает по-настоящему.', 'Новый бой начинается с целой карты: разрушения больше не переходят в следующий бой.']],
