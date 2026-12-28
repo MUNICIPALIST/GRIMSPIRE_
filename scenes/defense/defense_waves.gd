@@ -1228,7 +1228,6 @@ func stop_match() -> void:
 	power_time = 0.0
 	ammo_time = 0.0
 	_sites.clear()
-	get_tree().call_group("boss_husks", "queue_free")
 	# Башни и враги уходят в конце кадра: чиним после них.
 	get_tree().call_group_flags(SceneTree.GROUP_CALL_DEFERRED, "map_ruin", "reset")
 	if _raids:
@@ -1240,6 +1239,7 @@ func stop_match() -> void:
 	get_tree().call_group("rovers", "reset")
 	get_tree().call_group("supplies", "queue_free")
 	get_tree().call_group("missions", "queue_free")
+	get_tree().call_group("boss_husks", "queue_free")
 	for home: Structure in get_cores():
 		home.guard.reset()
 		home.town.reset()

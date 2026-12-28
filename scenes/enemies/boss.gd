@@ -38,11 +38,13 @@ const MELT_SHARE: float = 0.14
 const MELT_TIME: float = 22.0
 const MELT_RADIUS: float = 20.0
 const MELT_DAMAGE: int = 25
+const MELT_CORE_DAMAGE: int = 6
 ## Таран: разбег по прямой и удар волной в конце.
 const DASH_INTERVAL: float = 13.0
 const DASH_WARNING: float = 1.0
 const DASH_TIME: float = 1.5
 const DASH_SPEED: float = 21.0
+const DASH_HIT: float = 8.0
 ## Гибель: сколько босс шатается под взрывами и сколько падает.
 const DEATH_SHAKE: float = 1.9
 const DEATH_FALL: float = 1.15
@@ -158,13 +160,17 @@ func _physics_process(delta: float) -> void:
 		_has_shown_intro = true
 		if health.current == health.maximum and (Network.is_host() or _motion.net_flags & FLAG_INTRO):
 			_show_intro()
+	# Отсчёт до взрыва не останавливают ни оглушение, ни прыжок, ни заморозка.
+	if Network.is_host() and _is_melting and health.is_alive():
+		_melt_left -= delta
+		if _melt_left <= 0.0:
+			_blow_reactor.rpc()
+			health.take_damage(health.current)
 	if Network.is_host() and is_ready_to_fight():
-		# Отсчёт до взрыва не останавливают ни оглушение, ни заморозка.
-		if _is_melting and health.is_alive():
-			_melt_left -= delta
-			if _melt_left <= 0.0:
-				_blow_reactor.rpc()
-				health.take_damage(health.current)
+		# Оглушили посреди тарана: он сорван, а не продолжится потом в старую сторону.
+		if (_dash_left > 0.0 or _dash_delay > 0.0) and (_stagger_time > 0.5 or _knock_time > 0.0):
+			_dash_left = 0.0
+			_dash_delay = 0.0
 		_hunt_time -= delta
 		_wave_wait -= delta
 		_laser_wait -= delta
@@ -248,13 +254,23 @@ func _dash(delta: float) -> void:
 	if _dash_left <= 0.0:
 		_dash_left = 0.0
 		_stagger_time = 0.8
-		_launch_wave.rpc(global_position, _get_power(4))
+		_slam.rpc(global_position, _get_power(4))
+
+
+## Удар в конце тарана: волна поменьше обычной, как и круг предупреждения.
+@rpc("authority", "call_local", "reliable")
+func _slam(point: Vector3, power: int) -> void:
+	_play_once("Hit")
+	_shout(LAND_SOUND)
+	ShockWave.start(get_parent(), point, DASH_HIT * 1.6, power, team, get_title())
+	BossArrival.kick_dust(get_parent(), point, 5.0, 7, 1.2)
+	CameraShake.add(get_viewport().get_camera_3d(), point, 1.1)
 
 
 @rpc("authority", "call_local", "reliable")
 func _warn_dash(to: Vector3) -> void:
 	_roar()
-	DangerZone.show_at(get_parent(), to, 6.5, DASH_WARNING + DASH_TIME)
+	DangerZone.show_at(get_parent(), to, DASH_HIT, DASH_WARNING + DASH_TIME)
 	var hero: Player = Player.find_local(get_tree())
 	if hero and hero.global_position.distance_to(to) < 30.0:
 		_announce("%s ИДЁТ НА ТАРАН — В СТОРОНУ!" % boss_name)
@@ -275,7 +291,8 @@ func _blow_reactor() -> void:
 		CameraShake.add(get_viewport().get_camera_3d(), point, 2.4)
 		_announce("РЕАКТОР ВЗОРВАЛСЯ")
 	if Network.is_host():
-		Team.hurt_by_mob(get_tree(), global_position, reach, team, _get_power(MELT_DAMAGE), get_title())
+		# Базе достаётся немного: иначе дюжина боссов последней волны сносила бы её взрывами.
+		Team.hurt_by_mob(get_tree(), global_position, reach, team, _get_power(MELT_DAMAGE), get_title(), MELT_CORE_DAMAGE)
 		get_tree().call_group("map_ruin", "hurt_at", global_position, reach * 0.7, 400.0)
 
 
@@ -607,8 +624,13 @@ func _roar() -> void:
 ## Здоровье приходит всем, поэтому фазу каждый компьютер считает сам.
 func _check_phase() -> void:
 	var share: float = float(health.current) / health.maximum
-	if share <= MELT_SHARE and not _is_melting and health.is_alive() and _intro_time <= 0.0:
+	var is_melt_due: bool = share <= MELT_SHARE and not _is_melting and health.is_alive() and _intro_time <= 0.0
+	_check_stage(share)
+	if is_melt_due:
 		_start_meltdown()
+
+
+func _check_stage(share: float) -> void:
 	var now: int = 1 + int(share <= PHASES[0]) + int(share <= PHASES[1])
 	if now <= _phase or not health.is_alive():
 		return
@@ -782,7 +804,7 @@ func _show_crash() -> void:
 	CameraShake.add(get_viewport().get_camera_3d(), point, 1.6)
 	for pod: Node3D in _pods:
 		pod.get_parent().hide()
-	BossHusk.leave(_model, parent, _visual.scale.y)
+	BossHusk.leave(_model, parent, _base_scale.y)
 
 
 # --- Энергощит и ракетницы ---
@@ -799,9 +821,9 @@ func _process(delta: float) -> void:
 		if _melt_light:
 			# Мигает всё чаще к взрыву.
 			_melt_light.light_energy = 3.0 + 5.0 * absf(sin(Time.get_ticks_msec() * 0.004 * (1.0 + (MELT_TIME - _melt_left) * 0.15)))
+		_show_energy(delta)
 	if _is_melting and not Network.is_host():
 		_melt_left -= delta
-		_show_energy(delta)
 
 
 ## Размер тела по его видимым деталям, в месте узла Visual. Так щит и ракетницы

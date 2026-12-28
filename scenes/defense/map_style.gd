@@ -21,7 +21,7 @@ const SECONDS_PER_STYLE: float = 150.0
 const FRONT_SPEED: float = 40.0
 const FRONT_END: float = 262.0
 const GROW_TIME: float = 1.1
-const KITS: Array[PackedScene] = [preload("res://assets/models/style/style_kit.glb"), preload("res://assets/models/style/style_kit2.glb")]
+const KITS: Array[PackedScene] = [preload("res://assets/models/style/style_kit.glb"), preload("res://assets/models/style/style_kit2.glb"), preload("res://assets/models/style/style_kit3.glb")]
 const FOLIAGE: Shader = preload("res://scenes/defense/foliage.gdshader")
 const LAVA: Shader = preload("res://scenes/defense/lava.gdshader")
 const STONE: Material = preload("res://scenes/defense/rock_cliff.tres")
@@ -128,6 +128,25 @@ const LANDMARKS: Dictionary[int, Array] = {
 	VOLCANO: [["Vent", 3, 4.2], ["Basalt", 5, 3.4], ["Obsidian", 9, 1.6], ["Burnt", 9, 0.9]],
 	ALIEN: [["Shroom", 5, 2.6], ["ShroomB", 7, 1.9], ["Tentacle", 7, 2.0], ["Pods", 7, 1.8]],
 }
+## Космические постройки: стоят при любом виде карты. Что, сколько, сколько места нужно.
+## Модели делает deploy/landmarks/space_kit.py.
+const SPACE: Array[Array] = [
+	["Habitat", 14, 6.5], ["Lander", 6, 6.5], ["Shuttle", 5, 7.0], ["Tanks", 12, 4.2], ["Dish", 10, 4.0],
+	["Relay", 10, 2.6], ["Pylon", 14, 2.4], ["Pod", 12, 3.0], ["Monolith", 8, 3.0],
+]
+## Рощи: у каждого вида карты свои деревья. Сколько рощ и что в них растёт.
+const GROVES: Dictionary[int, Array] = {
+	SNOW: [16, ["Pine", "PineB"]],
+	WAR: [12, ["DeadTree", "Pine", "DeadTree"]],
+	DESERT: [9, ["DeadTree"]],
+	FOREST: [26, ["Tree", "Pine", "PineB", "Pine"]],
+	VOLCANO: [14, ["Burnt"]],
+	ALIEN: [16, ["ShroomB", "Tentacle", "Pods", "Shroom"]],
+}
+const GROVE_RADIUS: float = 11.0
+const GROVE_TREES: int = 13
+## Дальше этого постройки и рощи не рисуются: карта большая, а видеокарта одна.
+const FAR_SIGHT: float = 250.0
 ## Что растёт за краем карты, где ходить нельзя: что, сколько, размер.
 const BACKDROP: Dictionary[int, Array] = {
 	FOREST: [["Pine", 110, 1.5], ["PineB", 60, 1.6]],
@@ -162,6 +181,8 @@ var _random := RandomNumberGenerator.new()
 var _dressing: MapDressing
 var _solids: Dictionary[Mesh, Shape3D] = {}
 var _soils: Dictionary[String, Array] = {}
+## Места космических построек: их не занимают вещи ни одного вида карты.
+var _taken: Array[Vector3] = []
 
 
 ## Вещь, которая есть не в каждом стиле. Вырастает и уходит под землю.
@@ -210,6 +231,8 @@ func _ready() -> void:
 	if not is_inside_tree():
 		return
 	_swap_decor()
+	_place_space()
+	_place_groves()
 	_place_landmarks()
 	_place_litter()
 	_place_backdrop()
@@ -256,7 +279,15 @@ func shake_at(point: Vector3, size: float) -> void:
 		if Vector2(thing.place.origin.x - point.x, thing.place.origin.z - point.z).length() < size * 3.0 + 0.8:
 			thing.is_broken = true
 			thing.size = 0.01
-			Debris.throw_plates(self, thing.place.origin + Vector3.UP, 7, 1.8, Color(0.4, 0.37, 0.33), Vector3.UP * 3.0)
+			_shatter(thing)
+
+
+## Обломки вещи: от большой постройки их больше и летят они выше.
+func _shatter(thing: Thing) -> void:
+	var room: float = float(thing.node.get_meta("room", 1.5))
+	Debris.throw_plates(self, thing.place.origin + Vector3.UP * (1.0 + room * 0.25), 7 + int(room * 2.0), 1.8 + room * 0.35, Color(0.4, 0.37, 0.33), Vector3.UP * (3.0 + room * 0.5))
+	if room >= 2.4 and Graphics.values.detail >= 1:
+		BossArrival.kick_dust(self, thing.place.origin, room * 0.8, 5, room * 0.45)
 
 
 ## Ядерный заряд сносит в круге всё, а не только хрупкое. К новой волне вещи вернутся.
@@ -270,7 +301,7 @@ func nuke_at(point: Vector3, radius: float) -> void:
 			thing.size = 0.01
 			thrown += 1
 			if thrown <= 6:
-				Debris.throw_plates(self, thing.place.origin + Vector3.UP, 7, 1.8, Color(0.4, 0.37, 0.33), Vector3.UP * 3.0)
+				_shatter(thing)
 
 
 func _repair_things() -> void:
@@ -415,9 +446,59 @@ func _add_lamp(parent: Node3D, spot: Vector3, color: Color, reach: float) -> voi
 
 
 ## Крупные вещи ставит у края, где не ходят враги и не строят.
+## Космические постройки стоят при любом виде карты и ломаются от взрывов.
+func _place_space() -> void:
+	var share: float = 0.4 if Network.is_dam else 1.0 if Network.get_map_radius() > 200.0 else 0.5
+	for row: Array in SPACE:
+		for i in roundi(row[1] * share):
+			var spot: Vector3 = _find_spot(row[2], _taken)
+			if spot == Vector3.INF:
+				continue
+			_taken.append(Vector3(spot.x, row[2], spot.z))
+			var size: float = _random.randf_range(1.3, 1.9)
+			var node: MeshInstance3D = _add(row[0], Transform3D(Basis(Vector3.UP, _random.randf() * TAU) * Basis.from_scale(Vector3.ONE * size), spot), style)
+			_things.back().styles = ORDER
+			_finish_thing(node, row[2] * size)
+
+
+## Рощи: кучки деревьев своего вида карты. Деревья тоже валит взрывом.
+func _place_groves() -> void:
+	var share: float = 0.35 if Network.is_dam else 1.0 if Network.get_map_radius() > 200.0 else 0.5
+	for id: int in GROVES:
+		var kinds: Array = GROVES[id][1]
+		var centers: Array[Vector3] = _taken.duplicate()
+		for i in roundi(GROVES[id][0] * share):
+			var center: Vector3 = _find_spot(GROVE_RADIUS * 0.6, centers)
+			if center == Vector3.INF:
+				continue
+			centers.append(Vector3(center.x, GROVE_RADIUS * 0.6, center.z))
+			var trees: Array[Vector3] = []
+			for j in GROVE_TREES * 3:
+				if trees.size() >= GROVE_TREES:
+					break
+				var spot: Vector3 = center + Vector3(sqrt(_random.randf()) * GROVE_RADIUS, 0, 0).rotated(Vector3.UP, _random.randf() * TAU)
+				if spot.length() > Network.get_map_radius() - 6.0 or _is_landing(spot, 1.2) or not _dressing.is_free(spot, 0.9):
+					continue
+				if trees.any(func(other: Vector3) -> bool: return other.distance_to(spot) < 2.3):
+					continue
+				trees.append(spot)
+				var node: MeshInstance3D = _add(kinds[_random.randi() % kinds.size()], Transform3D(Basis(Vector3.UP, _random.randf() * TAU) * Basis.from_scale(Vector3.ONE * _random.randf_range(0.8, 1.35)), spot), id)
+				_finish_thing(node, 1.4)
+
+
+## Твёрдая для героя, хрупкая для взрывов и не рисуется издалека.
+func _finish_thing(node: MeshInstance3D, room: float) -> void:
+	node.set_meta("room", room)
+	node.visibility_range_end = FAR_SIGHT
+	node.visibility_range_end_margin = 20.0
+	node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	_block_hero(_things.back(), node)
+	_things.back().is_fragile = true
+
+
 func _place_landmarks() -> void:
 	for id: int in LANDMARKS:
-		var taken: Array[Vector3] = []
+		var taken: Array[Vector3] = _taken.duplicate()
 		for row: Array in LANDMARKS[id]:
 			# Круглая карта вчетверо больше длинной: и вещей на ней больше.
 			for i in int(row[1] * (2.0 if Network.is_dam else 3.6)):
@@ -625,6 +706,13 @@ func _get_material(id: String) -> Material:
 			material = _make_foliage(id)
 		"petal", "petal2", "moss", "obsidian", "stem", "stem2", "cap", "gill", "spot":
 			material = _make_plain(id)
+		"glow_blue", "glow_warm", "glow_red", "glow_violet":
+			material = StandardMaterial3D.new()
+			var glow: Color = {"glow_blue": Color(0.25, 0.75, 1.0), "glow_warm": Color(1.0, 0.66, 0.3), "glow_red": Color(1.0, 0.12, 0.06), "glow_violet": Color(0.62, 0.28, 1.0)}[id]
+			material.albedo_color = glow.darkened(0.6)
+			material.emission_enabled = true
+			material.emission = glow
+			material.emission_energy_multiplier = 2.4
 		"grass", "dry", "dark", "panel":
 			material = StandardMaterial3D.new()
 			material.albedo_color = {"grass": Color(0.24, 0.2, 0.1), "dry": Color(0.4, 0.25, 0.13), "dark": Color(0.02, 0.015, 0.01), "panel": Color(0.02, 0.04, 0.11)}[id]
