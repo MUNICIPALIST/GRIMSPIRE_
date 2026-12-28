@@ -106,6 +106,9 @@ func _take_off() -> void:
 @rpc("authority", "call_local", "reliable")
 func _cancel() -> void:
 	_in_air = false
+	# «Leap» зациклен: сам он не кончится, и враг застыл бы в позе полёта.
+	if _player and _player.current_animation == "Leap":
+		_player.play("Idle", 0.15)
 
 
 func _animate(is_warning: bool) -> void:
