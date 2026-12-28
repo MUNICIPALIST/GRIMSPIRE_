@@ -685,6 +685,9 @@ func get_aim_point() -> Vector3:
 
 ## Замораживает на время. factor: какая доля скорости останется.
 func chill(factor: float, time: float) -> void:
+	# Слабый мороз не снимает сильный, пока тот действует.
+	if _chill_time > 0.0 and factor > _speed_factor:
+		return
 	_speed_factor = factor
 	_chill_time = time
 	# Иней поверх модели.

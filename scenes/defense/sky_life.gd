@@ -123,12 +123,16 @@ func _hit_hero(delta: float) -> void:
 	var behind: float = fposmod(_way - flat.angle() * RAIL_RADIUS + CAR_LENGTH * 0.5, TAU * RAIL_RADIUS)
 	if behind > CAR_LENGTH * _train.size():
 		return
+	# Стоящий поезд никого не сбивает, задний ход бросает назад.
+	var pace: float = _armored.speed if _armored else TRAIN_SPEED
+	if absf(pace) < 3.0:
+		return
 	_hit_wait = 0.5
 	var out: Vector3 = Vector3(place.x, 0.0, place.z).normalized()
 	var ahead := Vector3(-out.z, 0.0, out.x)
 	if hero.vehicle:
 		hero.vehicle.toss()
-	hero.launch(ahead * TRAIN_SPEED * 1.2 + out * 9.0 + Vector3.UP * 9.0)
+	hero.launch(ahead * pace * 1.2 + out * 9.0 + Vector3.UP * 9.0)
 	hero.take_damage(TRAIN_HIT, Player.Source.OTHER, "Поезд")
 	CameraShake.add(get_viewport().get_camera_3d(), hero.global_position, 1.5)
 
