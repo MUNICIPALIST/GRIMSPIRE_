@@ -362,6 +362,17 @@ func _move(direction: Vector3, delta: float) -> void:
 		velocity.z = drift.z
 
 
+## Ближний бой: до базы не дотянуться, бьём по щиту. Подрывник взрывается об него.
+func _strike_dome(dome: EnergyDome, point: Vector3) -> void:
+	if not is_melee or state == State.DEAD:
+		return
+	_show_attack.rpc()
+	if death_blast > 0.0:
+		health.take_damage(health.maximum)
+		return
+	dome.strike(damage, point)
+
+
 func _shoot() -> void:
 	_show_attack.rpc()
 	if is_melee and death_blast > 0.0:

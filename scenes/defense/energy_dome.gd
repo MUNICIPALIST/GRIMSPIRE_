@@ -8,6 +8,9 @@ const SHADER: Shader = preload("res://scenes/defense/energy_dome.gdshader")
 const HIT_SOUND: AudioStream = preload("res://assets/audio/shield_hit.wav")
 const BREAK_SOUND: AudioStream = preload("res://assets/audio/shield_break.wav")
 
+## По куполу ударили в упор: хозяин щита сбрасывает отсчёт тишины.
+signal struck
+
 var radius: float = 5.0
 var team: int = Team.BLUE
 var color: Color = Color(0.3, 0.75, 1.0)
@@ -92,6 +95,22 @@ func absorb(amount: int) -> int:
 	var taken: int = mini(amount, power)
 	power -= taken
 	return amount - taken
+
+
+## Враг упёрся в купол и бьёт по нему в упор. Только у ведущего бой.
+func strike(amount: int, point: Vector3) -> void:
+	absorb(amount)
+	struck.emit()
+	# Купол способности у каждого игрока называется по-своему: по сети его не найти.
+	if max_power > 0 and Network.is_online():
+		_show_strike.rpc(point)
+	else:
+		show_hit(point)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _show_strike(point: Vector3) -> void:
+	show_hit(point)
 
 
 ## В купол попал чужой герой.

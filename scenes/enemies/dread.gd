@@ -56,6 +56,8 @@ func _show_broken(bits: int) -> void:
 
 func _animate(is_warning: bool) -> void:
 	super(is_warning)
+	if not health.is_alive():
+		return
 	# Кренится в поворотах, подбитый — на сторону мёртвого двигателя.
 	var side: Vector3 = _visual.global_basis.inverse() * Vector3(velocity.x, 0, velocity.z)
 	var lean: float = 0.12 * (int(broken & 1) - int(broken >> 1 & 1))
@@ -161,14 +163,20 @@ func _drop_bombs(from: Vector3, way: Vector3, power: int) -> void:
 		DangerZone.show_at(get_parent(), point, BOMB_RADIUS, time)
 
 
-## Двигатели глохнут: корабль заваливается на нос и на борт и падает на землю.
-func _collapse(_body: AABB, side: float) -> void:
+## Двигатели глохнут: корабль чуть кренится и ложится на землю брюхом.
+## Сильный крен ставил его на ребро: клин втыкался углом и торчал.
+func _collapse(body: AABB, side: float) -> void:
 	var fall: Tween = create_tween().set_parallel()
-	fall.tween_property(_visual, "position:y", -global_position.y + 1.3 * _visual.scale.y, DEATH_FALL).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	fall.tween_property(_visual, "rotation:z", side * 0.42, DEATH_FALL)
-	fall.tween_property(_visual, "rotation:x", -0.2, DEATH_FALL)
+	# Низ корпуса встаёт на землю и немного в неё уходит.
+	var rest: float = -global_position.y - body.position.y * _visual.scale.y * 0.88
+	fall.tween_property(_visual, "position:y", rest, DEATH_FALL).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	fall.tween_property(_visual, "rotation:z", side * 0.13, DEATH_FALL)
+	fall.tween_property(_visual, "rotation:x", -0.07, DEATH_FALL)
+	# Крен от манёвра убираем: с ним корабль ложился боком.
+	fall.tween_property(_model, "rotation:z", 0.0, DEATH_FALL * 0.6)
 
 
 func _hurt_ground() -> void:
 	if is_inside_tree():
 		Cover.hurt_all(get_tree(), global_position * Vector3(1, 0, 1), 8.0 * sqrt(giant), 1000)
+		BossHusk.block(get_parent(), global_position * Vector3(1, 0, 1), 3.2 * pow(giant, 0.8))

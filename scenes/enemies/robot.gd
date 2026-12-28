@@ -164,6 +164,10 @@ var _path_wish := Vector3(INF, INF, INF)
 var _path_version: int = 0
 var _path_age: float = 0.0
 var _path_from := Vector3(INF, INF, INF)
+## Зазор между телом и куполом и скорость, с которой купол выталкивает.
+const DOME_GAP: float = 0.6
+const DOME_PUSH: float = 7.0
+var _dome_wait: float = 0.0
 ## Считать каждого врага через шаг с двойным шагом. Включает выделенный сервер.
 static var half_steps: bool = false
 ## Летает: стены и земля ему не мешают.
@@ -374,6 +378,40 @@ func _lighten_model() -> void:
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+## Чужой энергощит, пока держит, не пускает внутрь: враг упирается в купол
+## и бьёт по нему, а не проходит насквозь к базе.
+func _stay_out_of_domes(delta: float) -> void:
+	_dome_wait -= delta
+	for dome: EnergyDome in get_tree().get_nodes_in_group("domes"):
+		if dome.team == team or not dome.is_up() or not dome.is_inside_tree():
+			continue
+		var center: Vector3 = dome.global_position
+		var height: float = global_position.y + 0.8 - center.y
+		if absf(height) >= dome.radius:
+			continue
+		# Купол — шар: на высоте врага его круг уже, чем у земли.
+		var edge: float = sqrt(dome.radius * dome.radius - height * height) + DOME_GAP
+		var out := Vector3(global_position.x - center.x, 0.0, global_position.z - center.z)
+		var distance: float = out.length()
+		if distance >= edge:
+			continue
+		out = out / distance if distance > 0.01 else Vector3.FORWARD
+		# Выталкиваем плавно: щит мог подняться, когда враг уже был внутри.
+		global_position += out * minf(edge - distance, DOME_PUSH * delta)
+		var inward: float = velocity.dot(-out)
+		if inward > 0.0:
+			velocity += out * inward
+		if _dome_wait <= 0.0 and distance > edge - 1.5:
+			_dome_wait = attack_interval
+			_strike_dome(dome, center + out * (edge - DOME_GAP) + Vector3.UP * (global_position.y + 0.8 - center.y))
+		return
+
+
+## Удар по куполу в упор. У стрелков его нет: их заряды купол ловит сам.
+func _strike_dome(_dome: EnergyDome, _point: Vector3) -> void:
+	pass
+
+
 func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
 		return
@@ -432,6 +470,7 @@ func _physics_process(delta: float) -> void:
 	velocity *= stride
 	move_and_slide()
 	_step_off()
+	_stay_out_of_domes(delta * stride)
 	velocity /= stride
 	var is_warning: bool = state == State.ATTACK and _attack_timer <= WARNING_TIME
 	# Выделенному серверу показывать нечего: звуки шагов и наклоны моделей там

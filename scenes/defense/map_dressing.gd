@@ -53,6 +53,8 @@ const PAINTS: Array[Color] = [
 	Color(0.6, 0.63, 0.65), Color(0.32, 0.42, 0.49), Color(0.53, 0.49, 0.39),
 ]
 ## Вещи, которые крутятся: рисунок по миру на них поплыл бы.
+## Хлам, сквозь который герой не проходит.
+const SOLID: Array[String] = ["Barrel", "Crate", "Compressor", "Pipes", "Pallet", "Toolbox", "Jerrycan"]
 const MOVING: Array[String] = ["Ring", "Spin", "Field", "Dish"]
 const FAR: float = 55.0
 
@@ -362,7 +364,32 @@ func _flush() -> void:
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			instance.set_meta("center", Vector2(key[1] + 0.5, key[2] + 0.5) * 24.0)
 		add_child(instance)
+		if kind in SOLID:
+			_add_solid(multi.mesh.get_aabb(), places, kind == "Barrel")
 	_batches.clear()
+
+
+## Бочки, ящики и прочий хлам твёрдые для героя (слой 5): раньше он шёл сквозь них.
+## Врагам и пулям они не мешают: вещи мелкие, а у каждого игрока стоят одинаково.
+func _add_solid(box: AABB, places: Array[Transform3D], is_round: bool) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 16
+	body.collision_mask = 0
+	for place: Transform3D in places:
+		var size: Vector3 = box.size * place.basis.get_scale()
+		var shape := CollisionShape3D.new()
+		if is_round:
+			var tube := CylinderShape3D.new()
+			tube.radius = maxf(size.x, size.z) * 0.5
+			tube.height = size.y
+			shape.shape = tube
+		else:
+			var form := BoxShape3D.new()
+			form.size = size
+			shape.shape = form
+		shape.transform = Transform3D(place.basis.orthonormalized(), place * box.get_center())
+		body.add_child(shape)
+	add_child(body)
 
 
 func _dress_mesh(kind: String) -> Mesh:

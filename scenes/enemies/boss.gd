@@ -742,6 +742,8 @@ func _die() -> void:
 ## Туша давит то, на что упала.
 func _hurt_ground() -> void:
 	if is_inside_tree():
+		# Летающий падает на землю, она на этой карте на нуле.
+		BossHusk.block(get_parent(), Vector3(global_position.x, 0.0 if is_flying else global_position.y, global_position.z), 2.6 * pow(giant, 0.8))
 		get_tree().call_group("map_ruin", "hurt_at", global_position, 7.0 * sqrt(giant), 120.0)
 
 

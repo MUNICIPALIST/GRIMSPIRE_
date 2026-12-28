@@ -1,7 +1,7 @@
 class_name BossHusk
 extends Node3D
 ## Остов погибшего босса: обгоревшая модель лежит на поле, дымит и тлеет.
-## Только вид, у каждого игрока свой. Пройти и прострелить его можно.
+## Вид у каждого игрока свой. Враги тушу обходят (block), герой и пули проходят.
 
 const LIFE: float = 150.0
 const LIMIT: int = 4
@@ -25,6 +25,30 @@ static func leave(model: Node3D, parent: Node, size: float) -> void:
 	var all: Array[Node] = parent.get_tree().get_nodes_in_group("boss_husks")
 	for i in maxi(all.size() - LIMIT, 0):
 		all[i].fade()
+
+
+## Место остова для врагов: невидимый столб на слое 6, который входит в карту
+## проходов. Ставит тот, кто ведёт бой: моделей на сервере нет, а обходить тушу надо.
+static func block(parent: Node, point: Vector3, radius: float) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 32
+	body.collision_mask = 0
+	body.add_to_group("navigation_source")
+	var shape := CollisionShape3D.new()
+	var form := CylinderShape3D.new()
+	form.radius = radius
+	form.height = 4.0
+	shape.shape = form
+	shape.position.y = 2.0
+	body.add_child(shape)
+	parent.add_child(body)
+	body.global_position = point
+	parent.get_tree().call_group("navigation_area", "rebuild_later")
+	var timer: SceneTreeTimer = parent.get_tree().create_timer(LIFE, false)
+	timer.timeout.connect(func() -> void:
+		if is_instance_valid(body):
+			body.queue_free()
+			body.get_tree().call_group("navigation_area", "rebuild_later"))
 
 
 func _dress(model: Node3D, size: float) -> void:
