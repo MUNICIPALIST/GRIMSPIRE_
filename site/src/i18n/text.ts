@@ -56,7 +56,7 @@ const en = {
     list: {
       'titan-fight': 'Titan, phase one', 'dam-fight': 'On the canyon floor', 'forest-fight': 'Holding the road in the forest', helicopter: 'Helicopter over the volcano',
       command: 'Commander view', 'alien-eyes': 'First person on the alien planet', titan: 'Titan arrives', tank: 'Tank on the military base',
-      menu: 'Choosing a fighter', 'desert-fight': 'Close combat in the desert', 'alien-base': 'The base from above', flood: 'The floodgate is open', dam: 'The Dam from the cliffs',
+      menu: 'Choosing a fighter', 'desert-fight': 'Close combat in the desert', rocket: 'The rocket lifts off', reactor: 'Fusion reactor in the outer ring', 'alien-base': 'The base from above', flood: 'The floodgate is open', dam: 'The Dam from the cliffs',
     },
   },
   inside: {
@@ -185,7 +185,7 @@ const ru: typeof en = {
     list: {
       'titan-fight': 'Титан, первая фаза', 'dam-fight': 'На дне каньона', 'forest-fight': 'Держим дорогу в лесу', helicopter: 'Вертолёт над вулканом',
       command: 'Вид командира', 'alien-eyes': 'От первого лица на чужой планете', titan: 'Появление Титана', tank: 'Танк на военной базе',
-      menu: 'Выбор бойца', 'desert-fight': 'Ближний бой в пустыне', 'alien-base': 'База сверху', flood: 'Шлюз открыт', dam: 'Плотина со скал',
+      menu: 'Выбор бойца', 'desert-fight': 'Ближний бой в пустыне', rocket: 'Ракета стартует', reactor: 'Термоядерный реактор во внешнем кольце', 'alien-base': 'База сверху', flood: 'Шлюз открыт', dam: 'Плотина со скал',
     },
   },
   inside: {

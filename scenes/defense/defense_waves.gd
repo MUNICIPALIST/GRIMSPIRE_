@@ -1018,9 +1018,11 @@ func _find_landmark_place(mark: Node3D) -> Vector3:
 	for i in 24:
 		var want: Vector3 = flat + back.rotated(Vector3.UP, randf_range(-1.2, 1.2)) * randf_range(10.0, 34.0)
 		var point: Vector3 = NavigationServer3D.map_get_closest_point(map, want)
-		if absf(point.y - home.y) > 1.5 or point.distance_to(want) > 3.0:
+		if absf(point.y - home.y) > 0.6 or point.distance_to(want) > 3.0:
 			continue
-		if NavigationServer3D.map_get_path(map, point, home, true).size() > 1:
+		var path: PackedVector3Array = NavigationServer3D.map_get_path(map, point, home, true)
+		# Дорога должна доходить до базы, а не обрываться на крыше или помосте.
+		if path.size() > 1 and path[-1].distance_to(home) < 8.0:
 			return point
 	return Vector3.INF
 
@@ -1210,7 +1212,8 @@ func stop_match() -> void:
 	power_time = 0.0
 	ammo_time = 0.0
 	_sites.clear()
-	get_tree().call_group("map_ruin", "reset")
+	# Башни и враги уходят в конце кадра: чиним после них.
+	get_tree().call_group_flags(SceneTree.GROUP_CALL_DEFERRED, "map_ruin", "reset")
 	if _raids:
 		_raids.reset()
 	if _disasters and Network.is_host():

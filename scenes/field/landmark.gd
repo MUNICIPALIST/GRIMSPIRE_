@@ -24,6 +24,7 @@ var _next_spark: float = 2.0
 var _bursts: Array[GPUParticles3D] = []
 var _flash: OmniLight3D
 var _rocket_home := Vector3.INF
+var _launch: Tween
 
 
 func _ready() -> void:
@@ -95,6 +96,11 @@ func celebrate() -> void:
 		BossArrival.flash(get_parent(), top, Color(0.4, 0.8, 1.0), 90.0, 1.2)
 		BossArrival.send_ring(get_parent(), global_position + Vector3.UP * 0.5, 40.0, Color(0.4, 0.8, 1.0), 1.2)
 		return
+	if _launch and _launch.is_valid():
+		_launch.kill()
+		for old: Node in rocket.get_children():
+			if old is JetFlame or old is OmniLight3D:
+				old.queue_free()
 	if _rocket_home == Vector3.INF:
 		_rocket_home = rocket.position
 	rocket.position = _rocket_home
@@ -108,8 +114,8 @@ func celebrate() -> void:
 	glow.omni_range = 70.0
 	glow.light_energy = 0.0
 	rocket.add_child(glow)
-	var camera: Camera3D = get_viewport().get_camera_3d()
 	var tween: Tween = create_tween()
+	_launch = tween
 	# Зажигание: пламя и дым под столом, земля дрожит.
 	for i in 5:
 		tween.tween_callback(func() -> void:
@@ -122,7 +128,7 @@ func celebrate() -> void:
 	tween.tween_property(rocket, "position:y", _rocket_home.y + 520.0, 9.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.parallel().tween_callback(func() -> void:
 		BossArrival.send_ring(get_parent(), global_position + Vector3.UP * 1.3, 46.0, Color(1.0, 0.7, 0.4), 1.4)
-		CameraShake.add(camera, global_position, 1.2))
+		CameraShake.add(get_viewport().get_camera_3d(), global_position, 1.2))
 	tween.tween_callback(func() -> void:
 		rocket.hide()
 		flame.queue_free()
