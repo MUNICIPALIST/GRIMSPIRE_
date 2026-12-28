@@ -16,7 +16,7 @@ const PHASES: Array[float] = [0.66, 0.33]
 const FLAG_INTRO: int = 1 << 8
 const INTRO_TIME: float = 4.6
 ## Ворота ближе этого — босс выходит из них: сколько ворота копят силу и сколько он идёт.
-const GATE_RANGE: float = 40.0
+const GATE_RANGE: float = 14.0
 const GATE_WAIT: float = 1.5
 const GATE_WALK: float = 2.4
 const FALL_TIME: float = 1.0
@@ -336,9 +336,11 @@ func _show_intro() -> void:
 
 func _find_gate() -> EnemyPortal:
 	var best: EnemyPortal = null
+	# У вошедшего по сети тело ещё не на месте: берём точку, которую прислал сервер.
+	var here: Vector3 = global_position if Network.is_host() else _motion.net_position
 	for portal: Node in get_tree().get_nodes_in_group("enemy_portals"):
-		if portal is EnemyPortal and portal.global_position.distance_to(global_position) < GATE_RANGE \
-				and (best == null or portal.global_position.distance_to(global_position) < best.global_position.distance_to(global_position)):
+		if portal is EnemyPortal and portal.global_position.distance_to(here) < GATE_RANGE \
+				and (best == null or portal.global_position.distance_to(here) < best.global_position.distance_to(here)):
 			best = portal
 	return best
 
@@ -356,6 +358,12 @@ func _show_gate(gate: EnemyPortal) -> void:
 	var from: Vector3 = gate.global_position * Vector3(1, 0, 1) + Vector3.UP * global_position.y
 	# Число без замера модели: у сервера моделей нет, а место должно совпасть у всех.
 	var to: Vector3 = from + out * (6.0 * maxf(giant, 1.0))
+	# Следом из тех же ворот выходит ещё один: он встаёт сбоку от первого.
+	if gate.is_surging():
+		gate.queue += 1
+		to += out.cross(Vector3.UP) * (9.0 * maxf(giant, 1.0)) * (1.0 if gate.queue % 2 else -1.0) * ceilf(gate.queue / 2.0)
+	else:
+		gate.queue = 0
 	var home: Vector3 = _visual.position
 	gate.surge(GATE_WAIT + GATE_WALK + 0.6, tall * 1.25)
 	_visual.rotation.y = atan2(-out.x, -out.z)

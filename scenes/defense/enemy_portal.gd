@@ -16,6 +16,15 @@ const GRAND: float = 4.5
 var is_open: bool = false
 var _power: float = 0.0
 var _surge: bool = false
+## Сколько боссов уже вышло за этот всплеск.
+var queue: int = 0
+var _rest := Vector3.ZERO
+var _range_rest: float = 0.0
+var _surge_tween: Tween
+
+
+func is_surging() -> bool:
+	return _surge
 
 
 func _ready() -> void:
@@ -34,15 +43,22 @@ func _ready() -> void:
 ## Из ворот выходит босс: на время они вырастают под его рост и разгораются.
 func surge(time: float, tall: float) -> void:
 	var model: Node3D = $Model
-	var rest: Vector3 = model.scale
+	# Размер покоя запоминаем один раз: второй босс из тех же ворот застал бы их раздутыми.
+	if _rest == Vector3.ZERO:
+		_rest = model.scale
+		_range_rest = $Light.omni_range
+	if _surge_tween:
+		_surge_tween.kill()
+	var rest: Vector3 = _rest
 	var field: MeshInstance3D = model.find_child("Field") as MeshInstance3D
 	var own: float = (field.get_aabb().size.y if field else 5.0) * rest.y
 	var grow: float = clampf(tall / maxf(own, 0.5), 1.0, 5.0)
 	_surge = true
 	_show(1.0)
 	var light: OmniLight3D = $Light
-	var range_rest: float = light.omni_range
+	var range_rest: float = _range_rest
 	var tween: Tween = create_tween()
+	_surge_tween = tween
 	tween.tween_property(model, "scale", rest * grow, 0.9).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.parallel().tween_property(light, "light_energy", 22.0, 0.9)
 	tween.parallel().tween_property(light, "omni_range", range_rest * grow * 1.5, 0.9)

@@ -10,6 +10,7 @@ enum Kind {
 	HUNT, ## Командир врага идёт к базе: убей его раньше.
 	DEFUSE, ## Заряд у базы: обезвредь, пока не рванул.
 	HOLD, ## Зона высадки: удержи её под атакой.
+	RELAY, ## Три маяка по очереди: включил один — загорается следующий.
 }
 enum State {
 	WAIT, ## Внутри ещё никого не было.
@@ -31,12 +32,19 @@ const SITES: Dictionary[String, Dictionary] = {
 	"Hunt": {"kind": Kind.HUNT, "text": "Убей командира врага", "bonus": "skill", "gift": "очко прокачки"},
 	"Bomb": {"kind": Kind.DEFUSE, "text": "Обезвредь заряд у базы", "bonus": "repair", "gift": "база и башни починены"},
 	"Zone": {"kind": Kind.HOLD, "text": "Удержи зону высадки", "bonus": "credits", "gift": "двойная награда"},
+	"Relay": {"kind": Kind.RELAY, "text": "Включи три маяка связи", "bonus": "strikes", "gift": "удары с орбиты по врагам"},
+	# Задания у больших ориентиров карты: `place` — узел в Field. Здания нет, место рядом с ним.
+	"Wreck": {"kind": Kind.LAUNCH, "place": "Wreck", "text": "Запусти реактор крейсера", "bonus": "power", "gift": "башни стреляют на 50% быстрее"},
+	"Spire": {"kind": Kind.LAUNCH, "place": "Spire", "text": "Включи передатчик у вышки", "bonus": "strikes", "gift": "удары с орбиты по врагам"},
+	"Colossus": {"kind": Kind.CARGO, "place": "Colossus", "text": "Вынеси ядро гиганта", "bonus": "skill", "gift": "очко прокачки"},
 }
 ## Откуда до базы ставить задание под открытым небом: ближе и дальше, метров.
-const FIELD_RANGES: Dictionary[Kind, Vector2] = {Kind.HUNT: Vector2(70, 100), Kind.DEFUSE: Vector2(20, 30), Kind.HOLD: Vector2(42, 65)}
+const FIELD_RANGES: Dictionary[Kind, Vector2] = {Kind.HUNT: Vector2(70, 100), Kind.DEFUSE: Vector2(20, 30), Kind.HOLD: Vector2(42, 65), Kind.RELAY: Vector2(45, 80)}
 ## Сколько секунд стоять у цели и на каком расстоянии.
-const WORK_TIMES: Dictionary[Kind, float] = {Kind.LAUNCH: 12.0, Kind.DEFUSE: 9.0, Kind.HOLD: 28.0}
-const WORK_RADII: Dictionary[Kind, float] = {Kind.LAUNCH: 3.0, Kind.DEFUSE: 2.6, Kind.HOLD: 7.0}
+const WORK_TIMES: Dictionary[Kind, float] = {Kind.LAUNCH: 12.0, Kind.DEFUSE: 9.0, Kind.HOLD: 28.0, Kind.RELAY: 18.0}
+## Сколько маяков в задании RELAY.
+const RELAYS: int = 3
+const WORK_RADII: Dictionary[Kind, float] = {Kind.LAUNCH: 3.0, Kind.DEFUSE: 2.6, Kind.HOLD: 7.0, Kind.RELAY: 3.5}
 ## С какого расстояния задание под открытым небом замечает героя.
 const FIELD_TRIGGER: float = 12.0
 ## Какую долю здоровья базы снимает заряд, если его не обезвредить.
@@ -119,9 +127,10 @@ func _ready() -> void:
 	_glow.emission_energy_multiplier = 1.1
 	if kind not in [Kind.CLEAR, Kind.HUNT]:
 		if kind != Kind.HOLD:
-			_add_model("Console" if kind == Kind.LAUNCH else "Cargo")
+			_add_model("Console" if kind in [Kind.LAUNCH, Kind.RELAY] else "Cargo")
 		_add_ring()
-	if kind == Kind.HOLD:
+	# Под открытым небом задание издалека не видно: над ним столб света.
+	if kind in [Kind.HOLD, Kind.RELAY] or get_site().has("place"):
 		_add_beam()
 	_siren = AudioStreamPlayer3D.new()
 	_siren.stream = ALARM
@@ -180,6 +189,8 @@ func get_task() -> String:
 					return "Стой у заряда: %d%%" % roundi(progress * 100.0)
 				Kind.HOLD:
 					return "Держи зону: %d%%" % roundi(progress * 100.0)
+				Kind.RELAY:
+					return "Стой у маяка %d из 3: %d%%" % [mini(int(progress * RELAYS) + 1, RELAYS), roundi(fmod(progress * RELAYS, 1.0) * 100.0)]
 	return ""
 
 
@@ -242,7 +253,7 @@ func _decide(delta: float) -> void:
 				_send_squad()
 		State.FIGHT:
 			match kind:
-				Kind.LAUNCH, Kind.DEFUSE, Kind.HOLD:
+				Kind.LAUNCH, Kind.DEFUSE, Kind.HOLD, Kind.RELAY:
 					_run_console(delta)
 				Kind.CLEAR:
 					_count_guards()
@@ -287,12 +298,21 @@ func _find_near(radius: float) -> Player:
 
 func _run_console(delta: float) -> void:
 	if _find_near(WORK_RADII[kind]):
+		var before: int = int(progress * RELAYS)
 		progress = minf(progress + delta / WORK_TIMES[kind], 1.0)
+		# Маяк включён: следующий загорается в другом месте, и туда уже идёт отряд.
+		if kind == Kind.RELAY and progress < 1.0 and int(progress * RELAYS) > before:
+			var place: Vector3 = _waves.find_field_place(FIELD_RANGES[kind])
+			if place.is_finite():
+				global_position = place
+			time_left = maxf(time_left, 50.0)
+			_send_state()
+			_hop.rpc(place if place.is_finite() else global_position)
 	elif kind == Kind.HOLD:
 		# Зону бросили: она понемногу уходит обратно.
 		progress = maxf(progress - delta / WORK_TIMES[kind] * 0.5, 0.0)
 	# У заряда отряд один: он выходит у самой базы.
-	var squads: int = 3 if kind == Kind.HOLD else 1 if kind == Kind.DEFUSE else 2
+	var squads: int = 3 if kind in [Kind.HOLD, Kind.RELAY] else 1 if kind == Kind.DEFUSE else 2
 	if progress >= float(_squads) / squads and _squads < squads:
 		_send_squad()
 	if progress >= 1.0:
@@ -479,6 +499,24 @@ func _show_state() -> void:
 		get_tree().call_group("hud", "show_news", "Груз потерян: подбери его", DANGER)
 
 
+## Маяк включён: вспышка на старом месте, надпись и голос про следующий.
+@rpc("authority", "call_local", "reliable")
+func _hop(point: Vector3) -> void:
+	if Network.mode == Network.Mode.SERVER:
+		return
+	if _siren:
+		var sound := AudioStreamPlayer.new()
+		sound.stream = DONE_SOUND
+		sound.bus = &"SFX"
+		sound.volume_db = -6.0
+		add_child(sound)
+		sound.play()
+		sound.finished.connect(sound.queue_free)
+	get_tree().call_group("hud", "show_big", "Маяк включён. Следующий отмечен на карте")
+	if not Network.is_host():
+		global_position = point
+
+
 @rpc("authority", "call_local", "reliable")
 func _boom(point: Vector3) -> void:
 	if Network.mode == Network.Mode.SERVER:
@@ -531,7 +569,7 @@ func _add_model(id: String) -> void:
 			var look: String = mesh.mesh.surface_get_material(i).resource_name
 			mesh.set_surface_override_material(i, _glow if look == "glow" else MapDressing.make_worn(look, 0, Color.BLACK, 0.0))
 	# Пульт стоит лицом ко входу.
-	if kind == Kind.LAUNCH:
+	if kind == Kind.LAUNCH and building:
 		rotation.y = building.global_rotation.y
 
 

@@ -896,7 +896,11 @@ func _think(delta: float) -> void:
 	_choose_wait -= delta
 	if _choose_wait <= 0.0 or not is_instance_valid(_target) or not _target.health.is_alive():
 		_choose_wait = CHOOSE_GAP * randf_range(0.85, 1.15)
+		var before: int = _target.get_instance_id() if is_instance_valid(_target) else 0
 		_choose_target()
+		# Цель сменилась: прежнее «вижу» к ней не относится.
+		if (_target.get_instance_id() if is_instance_valid(_target) else 0) != before:
+			_sight_step = 0
 	if _target == null:
 		state = State.IDLE
 		_move(Vector3.ZERO, delta)

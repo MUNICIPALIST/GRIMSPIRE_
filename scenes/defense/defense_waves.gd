@@ -973,14 +973,21 @@ func _send_mission(number: int) -> void:
 		return
 	if _sites.is_empty():
 		# На «Плотине» зданий нет: там остаются задания под открытым небом.
-		_sites.assign(Mission.SITES.keys().filter(func(each: String) -> bool: return Mission.FIELD_RANGES.has(Mission.SITES[each].kind) or has_node("../Buildings/" + each)))
+		_sites.assign(Mission.SITES.keys().filter(func(each: String) -> bool: return has_node("../Field/" + Mission.SITES[each].place) if Mission.SITES[each].has("place") else Mission.FIELD_RANGES.has(Mission.SITES[each].kind) or has_node("../Buildings/" + each)))
 		if _sites.is_empty():
 			return
 		_sites.shuffle()
 	var site: String = _sites.pop_back()
 	var kind: Mission.Kind = Mission.SITES[site].kind
+	if Mission.SITES[site].has("place"):
+		var spot: Vector3 = _find_landmark_place(get_node("../Field/" + Mission.SITES[site].place))
+		if spot.is_finite():
+			_missions_sent += 1
+			# Ориентиры далеко от базы: награда выше.
+			_start_mission.rpc(_missions_sent, site, spot, roundi((MISSION_REWARD + 90 * number) * 1.5))
+		return
 	if Mission.FIELD_RANGES.has(kind):
-		var place: Vector3 = _find_field_place(Mission.FIELD_RANGES[kind])
+		var place: Vector3 = find_field_place(Mission.FIELD_RANGES[kind])
 		if place.is_finite():
 			_missions_sent += 1
 			_start_mission.rpc(_missions_sent, site, place, MISSION_REWARD + 90 * number)
@@ -1002,7 +1009,23 @@ func _send_mission(number: int) -> void:
 
 
 ## Свободное место под открытым небом: от базы не ближе range.x и не дальше range.y.
-func _find_field_place(reach: Vector2) -> Vector3:
+## Место у большого ориентира карты, со стороны базы, куда можно дойти.
+func _find_landmark_place(mark: Node3D) -> Vector3:
+	var map: RID = get_world_3d().navigation_map
+	var home: Vector3 = core.global_position
+	var flat: Vector3 = mark.global_position * Vector3(1, 0, 1) + Vector3.UP * home.y
+	var back: Vector3 = (home - flat).normalized()
+	for i in 24:
+		var want: Vector3 = flat + back.rotated(Vector3.UP, randf_range(-1.2, 1.2)) * randf_range(6.0, 26.0)
+		var point: Vector3 = NavigationServer3D.map_get_closest_point(map, want)
+		if absf(point.y - home.y) > 1.5 or point.distance_to(want) > 3.0:
+			continue
+		if NavigationServer3D.map_get_path(map, point, home, true).size() > 1:
+			return point
+	return Vector3.INF
+
+
+func find_field_place(reach: Vector2) -> Vector3:
 	var map: RID = get_world_3d().navigation_map
 	var houses: Array = get_node("../Buildings").get_children() if has_node("../Buildings") else []
 	for i in 30:

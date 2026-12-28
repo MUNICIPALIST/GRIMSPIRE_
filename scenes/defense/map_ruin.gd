@@ -53,6 +53,7 @@ class Prop:
 var _props: Array[Prop] = []
 ## Чья модель: точная деталь → вещь. Собирается при первой поломке.
 var _owners: Dictionary = {}
+var _has_owners: bool = false
 var _buildings: Array[Node] = []
 var _ruins: Dictionary[int, BuildingRuin] = {}
 var _ages: Dictionary[int, int] = {}
@@ -465,6 +466,8 @@ func _hide_again() -> void:
 	if not is_inside_tree():
 		return
 	await get_tree().create_timer(1.0).timeout
+	# Карта достроена: точные детали теперь у всех вещей, список владельцев собираем заново.
+	_has_owners = false
 	for prop: Prop in _props:
 		if prop.is_broken:
 			_hide_prop(prop)
@@ -507,7 +510,9 @@ func _hide_prop(prop: Prop) -> void:
 
 
 func _is_foreign(thing: Node3D, prop: Prop) -> bool:
-	if _owners.is_empty():
+	if not _has_owners:
+		_has_owners = true
+		_owners.clear()
 		for other: Prop in _props:
 			for solid: Variant in other.body.get_meta("exact", []):
 				if is_instance_valid(solid):
