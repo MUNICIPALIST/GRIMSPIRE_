@@ -11,6 +11,12 @@ const TEXTS: Dictionary[String, String] = {
 	"Командный центр": "Command center",
 	# scenes/buildings/hangar.tscn
 	"Ангар": "Hangar",
+	"Терминал космопорта": "Spaceport terminal",
+	"Сборочный цех": "Assembly plant",
+	"Исследовательский комплекс": "Research complex",
+	"Отбей терминал космопорта": "Retake the spaceport terminal",
+	"Запусти сборочную линию цеха": "Start the plant's assembly line",
+	"Вынеси образцы из комплекса": "Carry the samples out of the complex",
 	# scenes/buildings/lab.tscn
 	"Лаборатория": "Laboratory",
 	# scenes/buildings/post.tscn

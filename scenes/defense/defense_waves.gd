@@ -1058,7 +1058,8 @@ func _send_mission(number: int) -> void:
 		if not point.is_finite():
 			return
 	_missions_sent += 1
-	_start_mission.rpc(_missions_sent, site, point, MISSION_REWARD + 90 * number)
+	# До больших зданий внешнего кольца далеко: награда выше, как у ориентиров.
+	_start_mission.rpc(_missions_sent, site, point, roundi((MISSION_REWARD + 90 * number) * (1.5 if Mission.SITES[site].has("far") else 1.0)))
 
 
 ## Свободное место под открытым небом: от базы не ближе range.x и не дальше range.y.

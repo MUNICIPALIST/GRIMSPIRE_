@@ -44,6 +44,11 @@ const SCREENS: Dictionary[String, Array] = {
 	"monitor": [0, Color(0.25, 0.8, 1.0), 1.5], "mapscreen": [1, Color(0.2, 0.7, 1.0), 1.7],
 	"liquid": [2, Color(0.2, 1.0, 0.45), 1.5], "liquid2": [2, Color(1.0, 0.4, 0.12), 1.5],
 }
+## Отражения внутри: место под них в project.godot (reflection_count) — 12 штук,
+## больше движок не выдерживает. Берём с запасом в одно.
+const PROBE_LIMIT: int = 11
+const PROBE_NEAR: float = 95.0
+const PROBE_FAR: float = 115.0
 ## С какого расстояния видно вещи внутри.
 const PROPS_RANGE: float = 62.0
 
@@ -54,11 +59,14 @@ const PROPS_RANGE: float = 62.0
 @export var inner_light := Color(0.3, 0.33, 0.38)
 
 static var _materials: Dictionary[String, Material] = {}
+## Сколько зданий сейчас держат отражение.
+static var _probe_count: int = 0
 static var _faces: Dictionary[Mesh, Shape3D] = {}
 
 ## Столкновения на крыше: рухнуло здание — нет и их.
 var tops: Array[CollisionShape3D] = []
 var _is_alarm: bool = false
+var _probe: ReflectionProbe
 var _alarm_tween: Tween
 
 
@@ -86,9 +94,15 @@ func _ready() -> void:
 		lamp.distance_fade_begin = 34.0
 		lamp.distance_fade_length = 14.0
 		lamp.light_specular = 0.6
-	# Отражениям отведено мало места: сторожкам на краю карты они не нужны.
+	# Отражениям отведено мало места (PROBE_LIMIT), сторожкам на краю карты они
+	# не нужны. Остальные здания берут отражение, только пока камера рядом.
 	if not String(name).begins_with("Far"):
-		_add_probe()
+		var timer := Timer.new()
+		timer.wait_time = 0.5
+		timer.autostart = true
+		timer.timeout.connect(_check_probe)
+		add_child(timer)
+		_check_probe()
 
 
 ## Одинаковые здания делят одну форму: считать её заново долго.
@@ -135,9 +149,31 @@ func _make_solid(mesh: MeshInstance3D) -> void:
 	body.global_transform = mesh.global_transform
 
 
+## Отражение нужно, пока камера ближе PROBE_NEAR, и убирается дальше PROBE_FAR.
+func _check_probe() -> void:
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var distance: float = maxf(Vector2(camera.global_position.x - global_position.x, camera.global_position.z - global_position.z).length() - maxf(size.x, size.z) * 0.5, 0.0)
+	if _probe == null and distance < PROBE_NEAR and _probe_count < PROBE_LIMIT:
+		_add_probe()
+	elif _probe and distance > PROBE_FAR:
+		_probe.queue_free()
+		_probe = null
+		_probe_count -= 1
+
+
+func _exit_tree() -> void:
+	if _probe:
+		_probe_count -= 1
+		_probe = null
+
+
 ## Внутри не светит небо: у комнаты свой слабый свет и свои отражения.
 func _add_probe() -> void:
 	var probe := ReflectionProbe.new()
+	_probe = probe
+	_probe_count += 1
 	probe.size = Vector3(size.x - 0.1, size.y, size.z - 0.1)
 	probe.position.y = size.y * 0.5 - 0.1
 	probe.interior = true

@@ -28,6 +28,10 @@ const SITES: Dictionary[String, Dictionary] = {
 	"Warehouse": {"kind": Kind.CLEAR, "text": "Отбей склад оружия", "bonus": "ammo", "gift": "урон героев на 50% больше"},
 	"Hangar": {"kind": Kind.CARGO, "text": "Вынеси груз из ангара", "bonus": "credits", "gift": "двойная награда"},
 	"Lab": {"kind": Kind.CARGO, "text": "Спаси данные из лаборатории", "bonus": "skill", "gift": "очко прокачки"},
+	# Большие здания внешнего кольца: `far` — до них далеко, времени и награды больше.
+	"Terminal": {"kind": Kind.CLEAR, "far": true, "text": "Отбей терминал космопорта", "bonus": "ammo", "gift": "урон героев на 50% больше"},
+	"Factory": {"kind": Kind.LAUNCH, "far": true, "text": "Запусти сборочную линию цеха", "bonus": "power", "gift": "башни стреляют на 50% быстрее"},
+	"Research": {"kind": Kind.CARGO, "far": true, "text": "Вынеси образцы из комплекса", "bonus": "skill", "gift": "очко прокачки"},
 	# Задания под открытым небом: здания у них нет, место выбирает DefenseWaves.
 	"Hunt": {"kind": Kind.HUNT, "text": "Убей командира врага", "bonus": "skill", "gift": "очко прокачки"},
 	"Bomb": {"kind": Kind.DEFUSE, "text": "Обезвредь заряд у базы", "bonus": "repair", "gift": "база и башни починены"},
@@ -116,7 +120,7 @@ static func launch(waves: DefenseWaves, id: int, site: String, point: Vector3, v
 	mission.reward = value
 	if mission.kind == Kind.DEFUSE:
 		mission.time_left = BOMB_TIME
-	elif SITES[site].has("place"):
+	elif SITES[site].has("place") or SITES[site].has("far"):
 		mission.time_left = FAR_WAIT_TIME
 	mission._waves = waves
 	mission.position = point
