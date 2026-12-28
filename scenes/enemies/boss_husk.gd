@@ -1,0 +1,82 @@
+class_name BossHusk
+extends Node3D
+## Остов погибшего босса: обгоревшая модель лежит на поле, дымит и тлеет.
+## Только вид, у каждого игрока свой. Пройти и прострелить его можно.
+
+const LIFE: float = 150.0
+const LIMIT: int = 4
+const COOL_TIME: float = 35.0
+const SHADER: Shader = preload("res://scenes/enemies/husk.gdshader")
+
+var _soot: ShaderMaterial
+var _light: OmniLight3D
+var _is_leaving: bool = false
+
+
+## Забирает модель у босса и кладёт её в уровень как есть, в той же позе.
+static func leave(model: Node3D, parent: Node, size: float) -> void:
+	if Network.mode == Network.Mode.SERVER or Toaster.is_on or not is_instance_valid(model):
+		return
+	var husk := BossHusk.new()
+	husk.add_to_group("boss_husks")
+	parent.add_child(husk)
+	model.reparent(husk, true)
+	husk._dress(model, size)
+	var all: Array[Node] = parent.get_tree().get_nodes_in_group("boss_husks")
+	for i in maxi(all.size() - LIMIT, 0):
+		all[i].fade()
+
+
+func _dress(model: Node3D, size: float) -> void:
+	_soot = ShaderMaterial.new()
+	_soot.shader = SHADER
+	for node: Node in model.find_children("*", "", true, false):
+		if node is AnimationPlayer:
+			node.pause()
+		elif node is AnimationTree:
+			node.active = false
+		elif node is GPUParticles3D or node is Light3D or node is AudioStreamPlayer3D or node is JetFlame:
+			node.queue_free()
+		elif node is MeshInstance3D:
+			# Светящиеся детали гаснут, броня покрывается копотью.
+			node.material_overlay = _soot
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var middle: Vector3 = model.global_position
+	_light = OmniLight3D.new()
+	_light.light_color = Color(1.0, 0.45, 0.15)
+	_light.omni_range = 9.0 * size
+	_light.light_energy = 4.0
+	_light.shadow_enabled = false
+	add_child(_light)
+	_light.global_position = middle + Vector3.UP * 2.0 * size
+	for i in 3:
+		var spot := Node3D.new()
+		add_child(spot)
+		spot.global_position = middle + Vector3(randf_range(-2.2, 2.2), randf_range(0.8, 2.2), randf_range(-2.2, 2.2)) * size
+		MobSmoke.attach(spot, 0.0, 2.2 * size)
+		var smoke := spot.get_node("Smoke") as GPUParticles3D
+		smoke.visibility_range_end = 220.0
+		smoke.lifetime = 3.2
+		smoke.amount = 14
+	var tween: Tween = create_tween()
+	tween.tween_method(_cool, 1.0, 0.0, COOL_TIME)
+	tween.tween_interval(LIFE - COOL_TIME)
+	tween.tween_callback(fade)
+
+
+func _cool(heat: float) -> void:
+	_soot.set_shader_parameter("heat", heat)
+	_light.light_energy = 4.0 * heat * randf_range(0.8, 1.1)
+
+
+## Остов уходит в землю и пропадает.
+func fade() -> void:
+	if _is_leaving:
+		return
+	_is_leaving = true
+	for smoke: Node in find_children("Smoke", "GPUParticles3D", true, false):
+		smoke.emitting = false
+	var tween: Tween = create_tween()
+	tween.tween_method(func(part: float) -> void: _soot.set_shader_parameter("gone", part), 0.0, 1.0, 5.0)
+	tween.parallel().tween_property(self, "position:y", -1.5, 5.0)
+	tween.tween_callback(queue_free)

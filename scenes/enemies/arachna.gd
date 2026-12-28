@@ -24,6 +24,10 @@ const STEP_HEIGHT: float = 0.13
 var _jump_wait: float = 6.0
 var _jump_left: float = 0.0
 var _emp_wait: float = 4.0
+var _ring_wait: float = 5.0
+## Кольцо плевков: снарядов по кругу и радиус круга.
+const RING_SHOTS: int = 8
+const RING_RADIUS: float = 7.5
 var _legs: Array[Dictionary] = []
 
 
@@ -37,6 +41,8 @@ func _init() -> void:
 	arrival = Arrival.BURROW
 	part_names = ["EggL", "EggR", "GunL", "GunR"]
 	part_radius = 0.8
+	escorts = ["swarmer", "swarmer", "swarmer", "swarmer", "swarmer", "swarmer"]
+	can_dash = false
 
 
 func _prepare_model() -> void:
@@ -151,6 +157,12 @@ func _path_to_hips() -> NodePath:
 func _use_powers(delta: float) -> void:
 	_jump_wait -= delta
 	_emp_wait -= delta
+	_ring_wait -= delta
+	if _ring_wait <= 0.0:
+		var caught: Player = _find_victim(60.0)
+		_ring_wait = (15.0 if _phase == 1 else 10.0) / Difficulty.get_value("rate") if caught else 1.0
+		if caught:
+			_spit_ring.rpc(caught.global_position, _get_power(3))
 	if _phase >= 2 and _emp_wait <= 0.0:
 		_emp_wait = 16.0 / Difficulty.get_value("rate")
 		_stagger_time = 0.8
@@ -175,6 +187,26 @@ func _use_powers(delta: float) -> void:
 			# На крыши и ящики не прыгает: оттуда она «висела» в воздухе.
 			if point.distance_to(prey.global_position) < 5.0 and absf(point.y - global_position.y) < 1.5:
 				_jump.rpc(point)
+
+
+## Кольцо кислоты вокруг героя, потом плевок в середину: выход один — прыжком наружу.
+@rpc("authority", "call_local", "reliable")
+func _spit_ring(center: Vector3, power: int) -> void:
+	_play_once("Attack")
+	for i in RING_SHOTS + 1:
+		var angle: float = TAU * i / RING_SHOTS
+		var point: Vector3 = center + (Vector3(cos(angle), 0, sin(angle)) * RING_RADIUS if i < RING_SHOTS else Vector3.ZERO)
+		var time: float = 1.5 + i * 0.07 if i < RING_SHOTS else 2.9
+		var shell: MortarShell = MortarShell.create()
+		shell.is_real = Network.is_host()
+		shell.team = team
+		shell.hero_damage = power
+		shell.shooter_title = get_title()
+		shell.radius = 3.4
+		shell.flight_time = time
+		get_parent().add_child(shell)
+		shell.launch(get_aim_point() + Vector3.UP * 1.5, point, 0)
+		DangerZone.show_at(get_parent(), point, 3.4, time)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -207,3 +239,9 @@ func _jump(point: Vector3) -> void:
 		Cover.hurt_all(get_tree(), global_position, JUMP_RADIUS, 1000)
 
 
+## Ноги подламываются: туша оседает на брюхо и заваливается набок.
+func _collapse(_body: AABB, side: float) -> void:
+	var fall: Tween = create_tween().set_parallel()
+	fall.tween_property(_visual, "scale:y", _visual.scale.y * 0.5, DEATH_FALL).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	fall.tween_property(_visual, "rotation:z", side * 0.2, DEATH_FALL)
+	fall.tween_property(_visual, "rotation:x", 0.08, DEATH_FALL)

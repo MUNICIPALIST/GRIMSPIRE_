@@ -35,6 +35,8 @@ func _init() -> void:
 	arrival = Arrival.DESCEND
 	part_names = ["EngL", "EngR", "GunL", "GunR"]
 	part_radius = 1.15
+	escorts = ["wasp", "wasp", "wasp"]
+	can_dash = false
 
 
 func _stomp(_delta: float) -> void:
@@ -159,22 +161,14 @@ func _drop_bombs(from: Vector3, way: Vector3, power: int) -> void:
 		DangerZone.show_at(get_parent(), point, BOMB_RADIUS, time)
 
 
-## Падает, оставляя взрывы, и бьётся о землю.
-func _show_death() -> void:
-	_player.play("TurnOff", 0.05, 0.6)
+## Двигатели глохнут: корабль заваливается на нос и на борт и падает на землю.
+func _collapse(_body: AABB, side: float) -> void:
 	var fall: Tween = create_tween().set_parallel()
-	fall.tween_property(_visual, "position:y", -global_position.y + 1.0, 1.6).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	fall.tween_property(_visual, "rotation:z", 0.7, 1.6)
-	for i in 8:
-		Blast.burst(get_parent(), _visual.global_position + Vector3(randf_range(-3, 3), randf_range(-1, 1), randf_range(-3, 3)), randf_range(0.8, 1.5))
-		await get_tree().create_timer(0.2, false).timeout
-		# За время паузы бой могли начать заново, и босса уже нет на карте.
-		if not is_inside_tree():
-			return
-	var place: Vector3 = _visual.global_position
-	_visual.hide()
-	Debris.throw_plates(get_parent(), place, 18, 3.2, Color(0.3, 0.32, 0.36), Vector3.UP * 6.0)
-	Blast.burst(get_parent(), place, 4.5)
-	CameraShake.add(get_viewport().get_camera_3d(), place, 1.0)
-	if Network.is_host():
-		Cover.hurt_all(get_tree(), place, 6.0, 1000)
+	fall.tween_property(_visual, "position:y", -global_position.y + 1.3 * _visual.scale.y, DEATH_FALL).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	fall.tween_property(_visual, "rotation:z", side * 0.42, DEATH_FALL)
+	fall.tween_property(_visual, "rotation:x", -0.2, DEATH_FALL)
+
+
+func _hurt_ground() -> void:
+	if is_inside_tree():
+		Cover.hurt_all(get_tree(), global_position * Vector3(1, 0, 1), 8.0 * sqrt(giant), 1000)

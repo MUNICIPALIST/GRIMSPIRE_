@@ -798,6 +798,8 @@ func _send_robot(kind: String, point: Vector3) -> Robot:
 		robot.called_help.connect(_send_help)
 	if robot is Dreadnought:
 		robot.dropped_squad.connect(_drop_squad)
+	if robot is Boss:
+		robot.called_escort.connect(_send_escort)
 	return robot
 
 
@@ -1082,6 +1084,20 @@ func send_ambusher(kind: String, point: Vector3) -> Robot:
 
 
 ## Враг сверх волны: чтобы она закончилась, добивать его не обязательно.
+## Охрана босса: выходит рядом с ним, в счёт волны не идёт.
+func _send_escort(kinds: Array[String], point: Vector3) -> void:
+	if Network.is_bases:
+		return
+	var map: RID = get_world_3d().navigation_map
+	for i in kinds.size():
+		if not SCENES.has(kinds[i]) or get_tree().get_nodes_in_group("enemies").size() >= LIVE_LIMIT:
+			continue
+		var angle: float = TAU * i / kinds.size()
+		var place: Vector3 = NavigationServer3D.map_get_closest_point(map, point + Vector3(cos(angle), 0, sin(angle)) * 6.0)
+		var guard: Robot = send_extra(kinds[i], place)
+		guard.goal = core
+
+
 func send_extra(kind: String, point: Vector3) -> Robot:
 	var robot: Robot = _send_robot(kind, point)
 	robot.health.died.disconnect(_on_robot_died)
@@ -1212,6 +1228,7 @@ func stop_match() -> void:
 	power_time = 0.0
 	ammo_time = 0.0
 	_sites.clear()
+	get_tree().call_group("boss_husks", "queue_free")
 	# Башни и враги уходят в конце кадра: чиним после них.
 	get_tree().call_group_flags(SceneTree.GROUP_CALL_DEFERRED, "map_ruin", "reset")
 	if _raids:

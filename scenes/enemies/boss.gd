@@ -28,6 +28,24 @@ const WAVE_RANGE: float = 26.0
 const LASER_INTERVAL: float = 9.0
 const LASER_RANGE: float = 42.0
 const ROAR: AudioStream = preload("res://assets/audio/boss_roar.wav")
+const GATE_SOUND: AudioStream = preload("res://assets/audio/boss_gate.wav")
+const LAND_SOUND: AudioStream = preload("res://assets/audio/boss_land.wav")
+const PHASE_SOUND: AudioStream = preload("res://assets/audio/boss_phase.wav")
+const DEATH_SOUND: AudioStream = preload("res://assets/audio/boss_death.wav")
+## Перегрузка реактора: на последних процентах здоровья босс идёт вразнос
+## и через MELT_TIME секунд взрывается сам. Числа предложил агент.
+const MELT_SHARE: float = 0.14
+const MELT_TIME: float = 22.0
+const MELT_RADIUS: float = 20.0
+const MELT_DAMAGE: int = 25
+## Таран: разбег по прямой и удар волной в конце.
+const DASH_INTERVAL: float = 13.0
+const DASH_WARNING: float = 1.0
+const DASH_TIME: float = 1.5
+const DASH_SPEED: float = 21.0
+## Гибель: сколько босс шатается под взрывами и сколько падает.
+const DEATH_SHAKE: float = 1.9
+const DEATH_FALL: float = 1.15
 const SHIELD_COLOR := Color(0.3, 0.75, 1.0)
 const GUN_COLOR := Color(1.0, 0.5, 0.12)
 
@@ -65,6 +83,18 @@ var _crush_wait: float = 0.0
 var _damage_rest: float = 0.0
 var _part_nodes: Array[Node3D] = []
 var _is_left_step: bool = false
+## Кого босс зовёт на помощь при смене фазы.
+var escorts: Array[String] = ["heavy", "heavy", "shielder"]
+var can_dash: bool = true
+## Сигнал волнам: выпустить охрану рядом с боссом.
+signal called_escort(kinds: Array[String], point: Vector3)
+var _is_melting: bool = false
+var _melt_left: float = 0.0
+var _melt_light: OmniLight3D
+var _dash_wait: float = 6.0
+var _dash_left: float = 0.0
+var _dash_delay: float = 0.0
+var _dash_way: Vector3
 
 
 func _ready() -> void:
@@ -129,6 +159,12 @@ func _physics_process(delta: float) -> void:
 		if health.current == health.maximum and (Network.is_host() or _motion.net_flags & FLAG_INTRO):
 			_show_intro()
 	if Network.is_host() and is_ready_to_fight():
+		# Отсчёт до взрыва не останавливают ни оглушение, ни заморозка.
+		if _is_melting and health.is_alive():
+			_melt_left -= delta
+			if _melt_left <= 0.0:
+				_blow_reactor.rpc()
+				health.take_damage(health.current)
 		_hunt_time -= delta
 		_wave_wait -= delta
 		_laser_wait -= delta
@@ -157,6 +193,8 @@ func get_phase() -> int:
 
 ## Подпись над полоской здоровья.
 func get_status() -> String:
+	if _is_melting:
+		return "%s — реактор перегружен, взрыв через %d с" % [boss_name, ceili(maxf(_melt_left, 0.0))]
 	var generators: int = 2 - (broken & 1) - (broken >> 1 & 1)
 	if generators > 0:
 		return "%s — фаза %d. Щит держат %s: %d" % [boss_name, _phase, shield_word, generators]
@@ -189,12 +227,72 @@ func _think(delta: float) -> void:
 	if _energy_wait <= 0.0:
 		_energy_wait = ENERGY_TIME + ENERGY_PAUSE / Difficulty.get_value("rate")
 		ward(ENERGY_TIME)
+	if _dash_delay > 0.0 or _dash_left > 0.0:
+		_dash(delta)
+		return
 	_use_powers(delta)
 	super(delta)
 
 
+## Сначала стоит и ревёт, потом несётся по прямой и бьёт волной.
+func _dash(delta: float) -> void:
+	if _dash_delay > 0.0:
+		_dash_delay -= delta
+		_move(Vector3.ZERO, delta)
+		_turn_to(_dash_way, delta * 3.0)
+		return
+	_dash_left -= delta
+	velocity.x = _dash_way.x * DASH_SPEED
+	velocity.z = _dash_way.z * DASH_SPEED
+	_turn_to(_dash_way, delta * 3.0)
+	if _dash_left <= 0.0:
+		_dash_left = 0.0
+		_stagger_time = 0.8
+		_launch_wave.rpc(global_position, _get_power(4))
+
+
+@rpc("authority", "call_local", "reliable")
+func _warn_dash(to: Vector3) -> void:
+	_roar()
+	DangerZone.show_at(get_parent(), to, 6.5, DASH_WARNING + DASH_TIME)
+	var hero: Player = Player.find_local(get_tree())
+	if hero and hero.global_position.distance_to(to) < 30.0:
+		_announce("%s ИДЁТ НА ТАРАН — В СТОРОНУ!" % boss_name)
+
+
+## Реактор рванул: всё вокруг получает удар.
+@rpc("authority", "call_local", "reliable")
+func _blow_reactor() -> void:
+	var reach: float = MELT_RADIUS * sqrt(giant)
+	if Network.mode != Network.Mode.SERVER:
+		var parent: Node = get_parent()
+		var point: Vector3 = get_aim_point()
+		Blast.burst(parent, point, 9.0 * sqrt(giant))
+		Blast.burst(parent, point + Vector3.UP * 4.0, 6.0 * sqrt(giant), Blast.Look.PLASMA)
+		BossArrival.send_ring(parent, global_position + Vector3.UP * 0.4, reach * 1.6, Color(1.0, 0.35, 0.1), 1.0)
+		BossArrival.flash(parent, point, Color(1.0, 0.6, 0.3), 140.0, 1.4)
+		BossArrival.shove_hero(get_tree(), global_position, reach * 1.3, 26.0)
+		CameraShake.add(get_viewport().get_camera_3d(), point, 2.4)
+		_announce("РЕАКТОР ВЗОРВАЛСЯ")
+	if Network.is_host():
+		Team.hurt_by_mob(get_tree(), global_position, reach, team, _get_power(MELT_DAMAGE), get_title())
+		get_tree().call_group("map_ruin", "hurt_at", global_position, reach * 0.7, 400.0)
+
+
 ## Особые удары по фазам. У каждого босса свои.
 func _use_powers(_delta: float) -> void:
+	_dash_wait -= _delta
+	if can_dash and _phase >= 2 and _dash_wait <= 0.0:
+		_dash_wait = 2.0
+		var prey: Player = _find_victim(55.0)
+		var way: Vector3 = (prey.global_position - global_position) * Vector3(1, 0, 1) if prey else Vector3.ZERO
+		if way.length() > 14.0:
+			_dash_wait = DASH_INTERVAL / Difficulty.get_value("rate")
+			_dash_way = way.normalized()
+			_dash_delay = DASH_WARNING
+			_dash_left = minf(DASH_TIME, (way.length() + 4.0) / DASH_SPEED)
+			_warn_dash.rpc(global_position + _dash_way * DASH_SPEED * _dash_left)
+			return
 	if _phase >= 2 and _wave_wait <= 0.0:
 		_wave_wait = WAVE_INTERVAL / Difficulty.get_value("rate")
 		if _find_victim(WAVE_RANGE):
@@ -348,6 +446,7 @@ func _find_gate() -> EnemyPortal:
 ## Босс выходит из ворот: ворота раздуваются и бьют молниями, тело вытягивается из их плоскости
 ## и шагает на место. Позади плоскости оно сплюснуто, поэтому за воротами его не видно.
 func _show_gate(gate: EnemyPortal) -> void:
+	_shout(GATE_SOUND, 2.0)
 	var body: AABB = _measure_body()
 	var tall: float = maxf(body.size.y * _base_scale.y, 4.0)
 	var center: Vector3 = goal.global_position if goal else Vector3.ZERO
@@ -477,6 +576,7 @@ func _show_descent() -> void:
 ## Удар о землю: взрыв, волна, воронка, пыль, обломки. Тело приседает и распрямляется.
 func _land(power: float) -> void:
 	var parent: Node = get_parent()
+	_shout(LAND_SOUND, 2.0)
 	Blast.burst(parent, global_position, 5.0 * power)
 	Blast.burst(parent, global_position + Vector3.UP * 3.0, 3.0 * power)
 	BossArrival.send_ring(parent, global_position, 30.0 * power, BossArrival.HOT)
@@ -489,36 +589,33 @@ func _land(power: float) -> void:
 	CameraShake.add(get_viewport().get_camera_3d(), global_position, 1.8 * power)
 	if Network.is_host():
 		get_tree().call_group("map_ruin", "hurt_at", global_position, 9.0, 40.0)
-	_visual.scale = _base_scale * Vector3(1.18, 0.7, 1.18)
+	# Сжимаем только модель: хитбокс под Visual такого масштаба не терпит.
+	var rest: Vector3 = _model_rest.basis.get_scale()
+	_model.scale = rest * Vector3(1.18, 0.7, 1.18)
 	var squash: Tween = create_tween()
-	squash.tween_property(_visual, "scale", _base_scale, 0.75).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_ELASTIC)
+	squash.tween_property(_model, "scale", rest, 0.75).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_ELASTIC)
 
 
 func _roar() -> void:
 	_play_once("Look")
 	if Network.mode == Network.Mode.SERVER:
 		return
-	var sound := AudioStreamPlayer3D.new()
-	sound.stream = ROAR
-	sound.bus = &"SFX"
-	sound.unit_size = 25.0
-	sound.max_distance = 200.0
-	add_child(sound)
-	sound.global_position = get_aim_point()
-	sound.play()
-	sound.finished.connect(sound.queue_free)
+	_shout(ROAR)
 	CameraShake.add(get_viewport().get_camera_3d(), global_position, 0.7)
 
 
 ## Здоровье приходит всем, поэтому фазу каждый компьютер считает сам.
 func _check_phase() -> void:
 	var share: float = float(health.current) / health.maximum
+	if share <= MELT_SHARE and not _is_melting and health.is_alive() and _intro_time <= 0.0:
+		_start_meltdown()
 	var now: int = 1 + int(share <= PHASES[0]) + int(share <= PHASES[1])
 	if now <= _phase or not health.is_alive():
 		return
 	var before: int = _phase
 	_phase = now
 	_roar()
+	_shout(PHASE_SOUND, -2.0)
 	Debris.throw_plates(get_parent(), get_aim_point(), 10, 2.4, Color(0.5, 0.2, 0.18), Vector3.UP * 4.0)
 	_announce(phase_shouts[_phase - 2])
 	if _phase == 3:
@@ -527,6 +624,7 @@ func _check_phase() -> void:
 	if before < 2 and not Network.is_bases:
 		get_tree().create_timer(2.6, false).timeout.connect(_announce.bind("ОХОТА НА БАШНИ"))
 	if Network.is_host():
+		called_escort.emit(escorts, global_position)
 		if before < 2:
 			_hunt_time = HUNT_TIME + STUN_TIME
 		walk_speed *= 1.2
@@ -534,6 +632,27 @@ func _check_phase() -> void:
 		_wave_wait = STUN_TIME + 0.5
 		_laser_wait = STUN_TIME + 1.0
 		_help_time = STUN_TIME
+
+
+## Последний рубеж: босс быстрее, злее и скоро взорвётся сам.
+func _start_meltdown() -> void:
+	_is_melting = true
+	_melt_left = MELT_TIME
+	_roar()
+	_shout(PHASE_SOUND)
+	_announce("РЕАКТОР %s ПЕРЕГРУЖЕН: ДОБЕЙ ЗА %d С ИЛИ УВОДИ ОТ БАЗЫ" % [boss_name, int(MELT_TIME)])
+	if Network.mode != Network.Mode.SERVER:
+		_melt_light = OmniLight3D.new()
+		_melt_light.light_color = Color(1.0, 0.25, 0.05)
+		_melt_light.omni_range = 16.0 * sqrt(giant)
+		_melt_light.shadow_enabled = false
+		add_child(_melt_light)
+		_melt_light.position.y = aim_height
+		_rest_color = Color(1.0, 0.2, 0.02, 0.4)
+		_flash_material.albedo_color = _rest_color
+	if Network.is_host():
+		walk_speed *= 1.25
+		attack_interval *= 0.6
 
 
 func _choose_target() -> void:
@@ -563,18 +682,107 @@ func _announce(text: String) -> void:
 	get_tree().call_group("player_ui", "show_big", text)
 
 
-## Взрывы по всему корпусу, и только потом последний, самый большой.
+## Голос босса слышно издалека. Звук живёт в уровне: босса могут убрать раньше.
+func _shout(stream: AudioStream, volume: float = 0.0) -> void:
+	if Network.mode == Network.Mode.SERVER or not is_inside_tree():
+		return
+	var sound := AudioStreamPlayer3D.new()
+	sound.stream = stream
+	sound.bus = &"SFX"
+	sound.volume_db = volume
+	sound.unit_size = 30.0 * sqrt(giant)
+	sound.max_distance = 320.0
+	get_parent().add_child(sound)
+	sound.global_position = get_aim_point()
+	sound.play()
+	sound.finished.connect(sound.queue_free)
+
+
+## Босс гибнет дольше обычного врага: шатается, падает и остаётся лежать.
+func _die() -> void:
+	state = State.DEAD
+	get_tree().call_group("menders", "remember", self)
+	$CollisionShape3D.set_deferred("disabled", true)
+	$Visual/Hitbox.queue_free()
+	_walk_sound.stop()
+	_charge_sound.stop()
+	_show_death()
+	if not Network.is_host():
+		return
+	var crash: SceneTreeTimer = get_tree().create_timer(DEATH_SHAKE + DEATH_FALL, false)
+	crash.timeout.connect(_hurt_ground)
+	var tween: Tween = create_tween()
+	# Запас времени: у игроков гибель начинается чуть позже, чем у сервера.
+	tween.tween_interval(DEATH_SHAKE + DEATH_FALL + 1.6)
+	tween.tween_callback(queue_free)
+
+
+## Туша давит то, на что упала.
+func _hurt_ground() -> void:
+	if is_inside_tree():
+		get_tree().call_group("map_ruin", "hurt_at", global_position, 7.0 * sqrt(giant), 120.0)
+
+
+## Взрывы по корпусу, броня сыплется, потом туша рушится и остаётся на поле.
 func _show_death() -> void:
-	_player.play("TurnOff", 0.05, 0.7)
-	for i in 6:
-		var point: Vector3 = get_aim_point() + Vector3(randf_range(-2.8, 2.8), randf_range(-1.5, 1.5), randf_range(-1.8, 1.8))
-		Blast.burst(get_parent(), point, randf_range(0.8, 1.5))
-		await get_tree().create_timer(0.2, false).timeout
+	if Network.mode == Network.Mode.SERVER:
+		return
+	_shout(DEATH_SOUND, 2.0)
+	if _energy_ball:
+		_energy_ball.visible = false
+	if _player.has_animation("TurnOff"):
+		_player.play("TurnOff", 0.3, 0.3)
+	var body: AABB = _measure_body()
+	var side: float = [-1.0, 1.0].pick_random()
+	var from: Vector3 = _visual.rotation
+	var sway: Tween = create_tween()
+	for i in 4:
+		sway.tween_property(_visual, "rotation:z", from.z + side * (0.05 + 0.03 * i) * (1.0 if i % 2 == 0 else -0.6), DEATH_SHAKE / 4.0).set_trans(Tween.TRANS_SINE)
+	var blasts: int = 7
+	for i in blasts:
+		var point: Vector3 = _visual.global_transform * (body.position + body.size * Vector3(randf(), randf_range(0.25, 0.95), randf()))
+		Blast.burst(get_parent(), point, randf_range(0.9, 1.7) * sqrt(giant))
+		Debris.throw_plates(get_parent(), point, 3, 1.4 * sqrt(giant), Color(0.2, 0.2, 0.22), Vector3.UP * 4.0)
+		CameraShake.add(get_viewport().get_camera_3d(), point, 0.35)
+		await get_tree().create_timer(DEATH_SHAKE / blasts, false).timeout
 		if not is_inside_tree():
 			return
-	_visual.hide()
-	Debris.throw_plates(get_parent(), get_aim_point(), 16, 3.0, Color(0.4, 0.2, 0.18), Vector3.UP * 5.0)
-	Blast.burst(get_parent(), global_position + Vector3.UP * 2.0, 4.5)
+	_collapse(body, side)
+	await get_tree().create_timer(DEATH_FALL, false).timeout
+	if not is_inside_tree():
+		return
+	_show_crash()
+
+
+## Как туша ложится на землю. Шагающий босс валится лицом вперёд.
+func _collapse(body: AABB, side: float) -> void:
+	var fall: Tween = create_tween().set_parallel()
+	fall.tween_property(_visual, "rotation:x", -1.46, DEATH_FALL).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	fall.tween_property(_visual, "rotation:z", _visual.rotation.z + side * 0.12, DEATH_FALL)
+	# Ложится на грудь: поднимаем на её толщину, иначе полтела уйдёт в землю.
+	fall.tween_property(_visual, "position:y", _visual.position.y + maxf(-body.position.z, 0.5) * _visual.scale.y * 0.8, DEATH_FALL).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+
+
+## Удар туши о землю и остов.
+func _show_crash() -> void:
+	var parent: Node = get_parent()
+	var size: float = sqrt(giant)
+	if not is_instance_valid(_model):
+		return
+	# Летающий падает на землю, она на этой карте на нуле.
+	var point := Vector3(_visual.global_position.x, 0.0 if is_flying else global_position.y, _visual.global_position.z)
+	_shout(LAND_SOUND, 3.0)
+	Blast.burst(parent, point + Vector3.UP * 1.5, 4.5 * size)
+	BossArrival.send_ring(parent, point + Vector3.UP * 0.3, 26.0 * size, BossArrival.HOT, 0.8)
+	BossArrival.kick_dust(parent, point, 7.0 * size, 10, 1.4 * size)
+	BossArrival.flash(parent, point + Vector3.UP * 2.0, BossArrival.HOT, 55.0 * size)
+	BossArrival.shove_hero(get_tree(), point, 14.0 * size, 12.0)
+	GroundMarks.add_crater(self, point, 6.0 * size)
+	Debris.throw_plates(parent, point + Vector3.UP * 1.5, 22, 2.4 * size, Color(0.16, 0.16, 0.18), Vector3.UP * 7.0)
+	CameraShake.add(get_viewport().get_camera_3d(), point, 1.6)
+	for pod: Node3D in _pods:
+		pod.get_parent().hide()
+	BossHusk.leave(_model, parent, _visual.scale.y)
 
 
 # --- Энергощит и ракетницы ---
@@ -588,6 +796,11 @@ func _process(delta: float) -> void:
 	if Network.mode != Network.Mode.SERVER:
 		if _pods.is_empty() and barrage > 0 and is_ready_to_fight() and _visual.visible:
 			_add_pods()
+		if _melt_light:
+			# Мигает всё чаще к взрыву.
+			_melt_light.light_energy = 3.0 + 5.0 * absf(sin(Time.get_ticks_msec() * 0.004 * (1.0 + (MELT_TIME - _melt_left) * 0.15)))
+	if _is_melting and not Network.is_host():
+		_melt_left -= delta
 		_show_energy(delta)
 
 
@@ -668,7 +881,7 @@ func _add_pods() -> void:
 	var body: AABB = _measure_body()
 	if body.size == Vector3.ZERO:
 		return
-	var size: float = minf(minf(body.size.x, body.size.z), body.size.y) * 0.085
+	var size: float = minf(minf(body.size.x, body.size.z), body.size.y) * 0.07
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = Color(0.11, 0.12, 0.13)
 	metal.metallic = 0.7
@@ -684,21 +897,21 @@ func _add_pods() -> void:
 		var pod := Node3D.new()
 		pod.position = Vector3(body.get_center().x + side * maxf(body.size.x * 0.16, size * 1.3), body.get_center().y + body.size.y * 0.3, body.get_center().z)
 		# Ракетница задрана вверх и чуть развёрнута наружу.
-		pod.rotation = Vector3(deg_to_rad(38.0), deg_to_rad(-12.0 * side), 0.0)
+		pod.rotation = Vector3(deg_to_rad(17.0), deg_to_rad(-10.0 * side), 0.0)
 		_visual.add_child(pod)
 		var stand := MeshInstance3D.new()
 		var post := CylinderMesh.new()
 		post.top_radius = size * 0.28
 		post.bottom_radius = size * 0.4
-		post.height = size * 2.4
+		post.height = size * 1.1
 		post.material = metal
 		stand.mesh = post
 		stand.rotation.x = -pod.rotation.x
-		stand.position = Vector3(0.0, -size * 1.2, 0.0)
+		stand.position = Vector3(0.0, -size * 0.75, 0.0)
 		pod.add_child(stand)
 		var case := MeshInstance3D.new()
 		var box := BoxMesh.new()
-		box.size = Vector3(size * 1.5, size * 1.05, size * 2.4)
+		box.size = Vector3(size * 1.7, size * 0.8, size * 2.6)
 		box.material = metal
 		case.mesh = box
 		pod.add_child(case)
@@ -712,7 +925,7 @@ func _add_pods() -> void:
 				hole.material = dark if (row + column) % 2 else glow
 				tube.mesh = hole
 				tube.rotation.x = PI * 0.5
-				tube.position = Vector3((column - 1) * size * 0.46, (row - 0.5) * size * 0.46, -size * 1.21)
+				tube.position = Vector3((column - 1) * size * 0.5, (row - 0.5) * size * 0.36, -size * 1.31)
 				pod.add_child(tube)
 		var muzzle := Node3D.new()
 		muzzle.position = Vector3(0.0, 0.0, -size * 1.4)
