@@ -135,6 +135,13 @@ func _draw_twister() -> void:
 	var beat: float = fmod(Time.get_ticks_msec() * 0.002, 1.0)
 	QuickDraw.ring(self, place, (5.0 + beat * 5.0) * icon_size, Color(1.0, 0.3, 0.2, 1.0 - beat))
 	QuickDraw.dot(self, place, 3.0 * icon_size, Color(1.0, 0.3, 0.2))
+	# Путь на ближайшие секунды: точки всё бледнее.
+	var course: PackedVector3Array = disasters.get_course()
+	for i in range(1, course.size()):
+		QuickDraw.dot(self, to_map(course[i]), 1.4 * icon_size, Color(1.0, 0.3, 0.2, 0.85 - 0.06 * i))
+	if disasters.has_satellites():
+		for i in Disasters.SATELLITES:
+			QuickDraw.dot(self, to_map(disasters.get_satellite(i)), 1.8 * icon_size, Color(1.0, 0.55, 0.3))
 
 
 func _draw_portals() -> void:

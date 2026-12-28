@@ -16,7 +16,9 @@ const CARS: int = 9
 const CAR_LENGTH: float = 9.9
 ## Поезд сбивает героя, который встал на рельс: бросок вперёд и урон.
 const TRAIN_HIT: int = 4
-const TRAIN_WIDTH: float = 2.4
+const TRAIN_WIDTH: float = 2.9
+## Настил эстакады ниже оси поезда на столько.
+const TRAIN_LOW: float = 3.5
 const TRAIN_TALL: float = 5.0
 ## Контейнеры на поезде спокойных цветов, как и вся игра.
 const CAR_COLORS: Array[Color] = [Color(0.3, 0.32, 0.35), Color(0.55, 0.57, 0.6), Color(0.12, 0.13, 0.15), Color(0.42, 0.3, 0.2)]
@@ -34,6 +36,7 @@ const FLASH_COUNT: int = 4
 
 var _train: Array[Node3D] = []
 var _way: float = 0.0
+var _armored: ArmoredTrain
 var _hit_wait: float = 0.0
 var _ships: Array[Dictionary] = []
 var _ship_wait: float = 5.0
@@ -65,7 +68,10 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
-	_way = fposmod(_way + TRAIN_SPEED * delta, TAU * RAIL_RADIUS)
+	# Купленный бронепоезд ведёт сервер: тогда едем по его счёту.
+	if _armored == null or not is_instance_valid(_armored):
+		_armored = ArmoredTrain.find(get_tree())
+	_way = _armored.way if _armored else fposmod(_way + TRAIN_SPEED * delta, TAU * RAIL_RADIUS)
 	for i in _train.size():
 		_put_car(_train[i], (_way - i * CAR_LENGTH) / RAIL_RADIUS, i == _train.size() - 1)
 	_hit_hero(delta)
@@ -82,6 +88,10 @@ func _process(delta: float) -> void:
 
 
 # --- Поезд ---
+
+func get_cars() -> Array[Node3D]:
+	return _train
+
 
 func _build_train() -> void:
 	for i in CARS + 2:
@@ -106,13 +116,14 @@ func _hit_hero(delta: float) -> void:
 		return
 	var place: Vector3 = hero.global_position - global_position
 	var flat := Vector2(place.x, place.z)
-	if absf(flat.length() - RAIL_RADIUS) > TRAIN_WIDTH or place.y < RAIL_HEIGHT - 1.0 or place.y > RAIL_HEIGHT + TRAIN_TALL:
+	# Герой на полотне стоит ниже пола вагона: считаем от самого настила.
+	if absf(flat.length() - RAIL_RADIUS) > TRAIN_WIDTH or place.y < RAIL_HEIGHT - TRAIN_LOW or place.y > RAIL_HEIGHT + TRAIN_TALL:
 		return
 	# Насколько герой позади носа поезда, в метрах вдоль рельса.
 	var behind: float = fposmod(_way - flat.angle() * RAIL_RADIUS + CAR_LENGTH * 0.5, TAU * RAIL_RADIUS)
 	if behind > CAR_LENGTH * _train.size():
 		return
-	_hit_wait = 1.2
+	_hit_wait = 0.5
 	var out: Vector3 = Vector3(place.x, 0.0, place.z).normalized()
 	var ahead := Vector3(-out.z, 0.0, out.x)
 	if hero.vehicle:

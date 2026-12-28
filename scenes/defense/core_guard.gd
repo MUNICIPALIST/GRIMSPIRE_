@@ -11,14 +11,16 @@ const PRICES: Dictionary[String, Array] = {
 	"shield": [150, 220, 320, 450, 620],
 	"guards": [180, 250, 350],
 	"wave": [160, 260],
+	"train": [500, 800, 1200],
 }
 const TITLES: Dictionary[String, String] = {
-	"shield": "Щит реактора", "guards": "Стражи", "wave": "Импульс реактора",
+	"shield": "Щит реактора", "guards": "Стражи", "wave": "Импульс реактора", "train": "Бронепоезд",
 }
 const HINTS: Dictionary[String, String] = {
 	"shield": "Купол над базой держит заряды и удары: 80, 160, 280, 450, 700 урона. Через 6 секунд тишины заряжается сам.",
 	"guards": "Шары летают вокруг базы и сами стреляют по врагам до 22 м. Каждая ступень: ещё один страж, и все сильнее.",
 	"wave": "Когда враги подошли вплотную, база бьёт волной: ранит, отбрасывает и замедляет.",
+	"train": "Поезд на эстакаде получает пушки и сам бьёт врагов до 75 м от рельсов: 3, 6 и 9 пушек. На третьей ступени — главный калибр: взрыв по самому крепкому врагу каждые 7 секунд.",
 }
 const SHIELD_POWER: Array[int] = [0, 80, 160, 280, 450, 700]
 const SHIELD_RADIUS: float = 8.0
@@ -37,7 +39,7 @@ const ORBIT: float = 5.2
 const ORBIT_HEIGHT: float = 5.5
 const WAVE: PackedScene = preload("res://scenes/player/ability_wave.tscn")
 
-var levels: Dictionary[String, int] = {"shield": 0, "guards": 0, "wave": 0}
+var levels: Dictionary[String, int] = {"shield": 0, "guards": 0, "wave": 0, "train": 0}
 var dome: EnergyDome
 
 ## Дальше от середины, чем стены базы: база растёт, и защита вместе с ней.
@@ -94,6 +96,8 @@ func set_level(item: String, level: int) -> void:
 			dome.power = SHIELD_POWER[level]
 		"guards":
 			_show_orbs(level)
+		"train":
+			get_tree().call_group(ArmoredTrain.GROUP, "set_rank", level)
 	changed.emit()
 
 
@@ -104,7 +108,8 @@ func describe() -> Array:
 
 func restore(data: Array) -> void:
 	for item: String in data[0]:
-		set_level(item, data[0][item])
+		if levels.has(item):
+			set_level(item, data[0][item])
 	dome.power = data[1]
 	changed.emit()
 

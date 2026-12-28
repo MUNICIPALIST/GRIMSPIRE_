@@ -17,7 +17,7 @@ const HERO_MODEL: PackedScene = preload("res://assets/models/hero/hero.glb")
 const CORE_MODEL: PackedScene = preload("res://assets/models/center_base/fort.glb")
 const SKELETON: NodePath = ^"Robot_Skeleton/Skeleton3D"
 ## Порядок карточек в магазине.
-const ITEMS: Array[String] = ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "nuke", "jetpack", "armor", "speed", "regen", "shield", "guards", "wave", "core"] + VEHICLES
+const ITEMS: Array[String] = ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "nuke", "jetpack", "armor", "speed", "regen", "shield", "guards", "wave", "train", "core"] + VEHICLES
 ## Техника: названия сцен из scenes/vehicles. Стоит в гараже, пока не купят.
 const VEHICLES: Array[String] = ["rover", "hoverbike", "tank", "artillery", "helicopter", "jet"]
 ## Разделы магазина: название и что в нём лежит. Пустой список — всё подряд.
@@ -25,7 +25,7 @@ const TABS: Array[Array] = [
 	["Всё", []],
 	["Оружие", ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "nuke"]],
 	["Снаряжение", ["jetpack", "armor", "speed", "regen"]],
-	["База", ["shield", "guards", "wave", "core"]],
+	["База", ["shield", "guards", "wave", "train", "core"]],
 	["Техника", VEHICLES],
 ]
 const VEHICLE_HINTS: Dictionary[String, String] = {
@@ -93,6 +93,9 @@ func _ready() -> void:
 	add_child(wheel)
 	_add_tabs()
 	for item: String in ITEMS:
+		# Бронепоезд есть только на круглой карте обороны: там эстакада.
+		if item == "train" and (Network.is_bases or Network.is_dam):
+			continue
 		if item not in VEHICLES:
 			_add_card(item)
 	_add_vehicle_cards.call_deferred()

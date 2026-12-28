@@ -49,6 +49,10 @@ const LEAP_COOLDOWN: float = 4.5
 const SHELL_TIME: float = 1.5
 const SHELL_RADIUS: float = 2.8
 ## Анимации, которые повторяются по кругу.
+## С какой высоты полёта враг облетает базу сверху, запас над крышей и с какого расстояния начинает подъём.
+const BASE_FLY_OVER: float = 10.0
+const BASE_MARGIN: float = 5.0
+const BASE_APPROACH: float = 60.0
 const LOOPS: Array[String] = ["Walk", "Run", "Idle"]
 
 var _player: AnimationPlayer
@@ -72,6 +76,20 @@ func _ready() -> void:
 		Team.add_glow_ring(self, ring, clampf(aim_height * 0.8, 1.2, 3.2))
 
 
+## Высоко летящий враг поднимается над выросшей базой, а не летит сквозь неё.
+## Мелкие дроны летают низко и к базе подходят вплотную: их не трогаем.
+func _get_base_roof() -> float:
+	if hover_height < BASE_FLY_OVER or goal == null or goal.town == null or not is_instance_valid(goal):
+		return 0.0
+	var far: float = ((goal.global_position - global_position) * Vector3(1, 0, 1)).length()
+	var room: float = goal.radius + 14.0 + _visual.scale.y * 3.0
+	if far > room + BASE_APPROACH:
+		return 0.0
+	var top: float = goal.global_position.y + CoreTown.TOP[goal.town.level - 1] * goal.town.get_scale_factor() + BASE_MARGIN + _visual.scale.y * 3.0
+	# Подъём начинается заранее и плавно.
+	return lerpf(0.0, top, clampf((room + BASE_APPROACH - far) / BASE_APPROACH, 0.0, 1.0))
+
+
 func _physics_process(delta: float) -> void:
 	_age += delta
 	if state != State.DEAD:
@@ -83,6 +101,10 @@ func _physics_process(delta: float) -> void:
 				var ahead: Vector3 = global_position + velocity * Vector3(1.4, 0.0, 1.4)
 				height = maxf(height, maxf(Canyon.get_roof(global_position), Canyon.get_roof(ahead)) + 3.0)
 				climb = 11.0
+			var roof: float = _get_base_roof()
+			if roof > height:
+				height = roof
+				climb = 16.0
 			velocity.y = clampf((height - global_position.y) * 2.5, -climb, climb)
 		if help_count > 0 and state != State.IDLE and Network.is_host():
 			_help_time -= delta

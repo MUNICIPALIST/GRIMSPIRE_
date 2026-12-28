@@ -482,6 +482,13 @@ func _hide_prop(prop: Prop) -> void:
 				elif item is VisualInstance3D and not item is Light3D and item.layers != 0:
 					prop.hidden.append([item, "layers", item.layers])
 					item.layers = 0
+	# Модель, чьи точные столкновения мы только что выключили, прячем всегда: середина
+	# длинной или сдвинутой вещи могла не попасть в короб, и она оставалась видимой, но пустой.
+	for solid: Variant in prop.body.get_meta("exact", []):
+		var mesh := (solid.get_parent() if is_instance_valid(solid) else null) as VisualInstance3D
+		if mesh and mesh.layers != 0:
+			prop.hidden.append([mesh, "layers", mesh.layers])
+			mesh.layers = 0
 	# Сам блок виден только у некоторых вещей.
 	if prop.body.layers != 0:
 		prop.hidden.append([prop.body, "layers", prop.body.layers])

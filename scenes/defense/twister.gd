@@ -19,6 +19,11 @@ var _bolt: OmniLight3D
 var _bolt_wait: float = 1.0
 var _power: float = 0.0
 var _wanted: float = 1.0
+var _force: float = 1.0
+var _funnels: Array[MeshInstance3D] = []
+
+## Малый вихрь — тот же смерч в уменьшенном виде. Задаётся до добавления в сцену.
+var size: float = 1.0
 
 
 func _ready() -> void:
@@ -38,6 +43,8 @@ func _ready() -> void:
 		funnel.custom_aabb = AABB(Vector3(-40, 0, -40), Vector3(80, HEIGHT, 80))
 		add_child(funnel)
 		_layers.append(material)
+		_funnels.append(funnel)
+	_add_skirt()
 	_dust = _make_particles(360, 3.0, 16.0, Color(0.3, 0.27, 0.24, 0.6), null)
 	var plate := BoxMesh.new()
 	plate.size = Vector3(0.7, 0.08, 0.45)
@@ -50,6 +57,11 @@ func _ready() -> void:
 	_bolt.shadow_enabled = false
 	_bolt.position.y = 14.0
 	add_child(_bolt)
+	if size < 1.0:
+		scale = Vector3.ONE * size
+		_dust.amount_ratio = 0.3
+		_junk.amount_ratio = 0.25
+		_bolt.visible = false
 	_sound = AudioStreamPlayer3D.new()
 	_sound.stream = WIND
 	_sound.bus = &"SFX"
@@ -58,7 +70,8 @@ func _ready() -> void:
 	_sound.pitch_scale = 0.62
 	_sound.volume_db = -30.0
 	add_child(_sound)
-	_sound.play()
+	if size >= 1.0:
+		_sound.play()
 
 
 ## Смерч уходит: столб тает, потом узел убирает себя сам.
@@ -74,7 +87,7 @@ func _process(delta: float) -> void:
 	_power = move_toward(_power, _wanted, delta / 3.0)
 	for material: ShaderMaterial in _layers:
 		material.set_shader_parameter("power", _power)
-	_sound.volume_db = lerpf(-30.0, 9.0, _power)
+	_sound.volume_db = lerpf(-30.0, lerpf(0.0, 9.0, _force), _power)
 	_bolt.light_energy = maxf(_bolt.light_energy - delta * 60.0, 0.0)
 	_bolt_wait -= delta
 	if _bolt_wait <= 0.0 and _wanted > 0.0:
@@ -85,8 +98,59 @@ func _process(delta: float) -> void:
 	rotation.x = sin(Time.get_ticks_msec() * 0.0007) * 0.05
 	rotation.z = cos(Time.get_ticks_msec() * 0.0009) * 0.05
 	# Звук у записи короткий: крутим его по кругу сами.
-	if not _sound.playing and _wanted > 0.0:
+	if size >= 1.0 and not _sound.playing and _wanted > 0.0:
 		_sound.play()
+
+
+## Сила от 0 до 1: слабый смерч тоньше и тише, обломков в нём меньше.
+func set_force(force: float) -> void:
+	_force = force
+	var wide: float = lerpf(0.5, 1.25, force)
+	for funnel: MeshInstance3D in _funnels:
+		funnel.scale = Vector3(wide, 1.0, wide)
+	_dust.amount_ratio = lerpf(0.35, 1.0, force)
+	_junk.amount_ratio = lerpf(0.15, 1.0, force)
+	_dust.scale = Vector3(wide, 1.0, wide)
+	_junk.scale = Vector3(wide, 1.0, wide)
+	_sound.pitch_scale = lerpf(0.78, 0.58, force)
+
+
+## Юбка из пыли у земли: широкое кольцо, которое сужается к столбу.
+func _add_skirt() -> void:
+	const SIDES: int = 28
+	const RINGS: int = 6
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ring in RINGS + 1:
+		var part: float = float(ring) / RINGS
+		var radius: float = lerpf(13.0, FOOT * 1.3, pow(part, 0.6))
+		for side in SIDES + 1:
+			var angle: float = TAU * side / SIDES
+			tool.set_uv(Vector2(float(side) / SIDES, part))
+			tool.set_normal(Vector3(cos(angle), 0.6, sin(angle)).normalized())
+			tool.add_vertex(Vector3(cos(angle) * radius, part * 9.0, sin(angle) * radius))
+	for ring in RINGS:
+		for side in SIDES:
+			var a: int = ring * (SIDES + 1) + side
+			var b: int = a + SIDES + 1
+			for index: int in [a, b, a + 1, a + 1, b, b + 1]:
+				tool.add_index(index)
+	var material := ShaderMaterial.new()
+	material.shader = SHADER
+	material.set_meta(Toaster.KEEP, true)
+	material.set_shader_parameter("noise_texture", NOISE)
+	material.set_shader_parameter("spin", 1.6)
+	material.set_shader_parameter("sway", 0.0)
+	material.set_shader_parameter("tint", Color(0.3, 0.27, 0.24))
+	material.set_shader_parameter("power", 0.0)
+	material.render_priority = 2
+	var skirt := MeshInstance3D.new()
+	skirt.mesh = tool.commit()
+	skirt.material_override = material
+	skirt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(skirt)
+	_layers.append(material)
+	_funnels.append(skirt)
 
 
 ## Воронка: тело вращения, внизу узкое, вверху расходится.

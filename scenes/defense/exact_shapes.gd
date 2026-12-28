@@ -30,7 +30,7 @@ static func fit(level: Node) -> void:
 			thing.set_meta("solid", true)
 			for mesh: MeshInstance3D in ([thing] if thing is MeshInstance3D else []) + thing.find_children("*", "MeshInstance3D", true, false):
 				if mesh.mesh:
-					solids.append(add_solid(mesh))
+					solids.append(add_solid(mesh, WORLD_LAYER, "Container" in body.name))
 		if solids:
 			body.collision_layer = COARSE_LAYER
 			body.set_meta("exact", solids)
@@ -127,9 +127,13 @@ static func _find_things(decor: Node, body: CSGBox3D) -> Array[Node3D]:
 
 
 ## Тело висит на самой модели, поэтому поворачивается вместе с ней.
-static func add_solid(mesh: MeshInstance3D, layer: int = WORLD_LAYER) -> StaticBody3D:
+## is_hollow — в вещь можно войти (контейнер): стенки держат и изнутри, иначе герой
+## заходил в дверь и выходил сквозь любую стену.
+static func add_solid(mesh: MeshInstance3D, layer: int = WORLD_LAYER, is_hollow: bool = false) -> StaticBody3D:
 	if not _shapes.has(mesh.mesh):
-		_shapes[mesh.mesh] = mesh.mesh.create_trimesh_shape()
+		var shell: ConcavePolygonShape3D = mesh.mesh.create_trimesh_shape()
+		shell.backface_collision = is_hollow
+		_shapes[mesh.mesh] = shell
 	var solid := StaticBody3D.new()
 	solid.collision_layer = layer
 	solid.collision_mask = 0

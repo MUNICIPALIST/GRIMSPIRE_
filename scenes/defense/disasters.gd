@@ -42,6 +42,37 @@ const TORNADO_HERO_DAMAGE: int = 3
 const TORNADO_LIFT: float = 9.0
 const TORNADO_VEHICLE_DAMAGE: int = 9
 const TORNADO_RUIN: float = 40.0
+## Смерч живёт: столько секунд набирает силу и столько слабеет в конце пути.
+const TORNADO_GROW: float = 14.0
+const TORNADO_FADE: float = 10.0
+## Во сколько раз слабый и полный смерч шире и тянет дальше обычного.
+const TORNADO_WIDTH := Vector2(0.5, 1.25)
+const TORNADO_REACH := Vector2(0.55, 1.15)
+## Малые вихри кружат вокруг столба, когда он набрал эту силу.
+const SATELLITES: int = 2
+const SATELLITE_FORCE: float = 0.55
+const SATELLITE_ORBIT: float = 17.0
+const SATELLITE_SPIN: float = 0.55
+const SATELLITE_CORE: float = 3.6
+const SATELLITE_DAMAGE: int = 4
+## Смерч швыряет обломки: пауза, как далеко, сколько летит, круг и урон.
+const THROW_GAP := Vector2(2.4, 4.4)
+const THROW_REACH := Vector2(16.0, 44.0)
+const THROW_FLIGHT: float = 1.9
+const THROW_RADIUS: float = 4.0
+const THROW_ROBOT_DAMAGE: int = 10
+const THROW_ROBOT_SHARE: float = 0.12
+const THROW_GIANT_DAMAGE: int = 6
+const THROW_TOWER_DAMAGE: int = 4
+const THROW_CORE_DAMAGE: int = 1
+const THROW_HERO_DAMAGE: int = 2
+## Сколько секунд столб кружит пойманного героя, прежде чем выбросить.
+const GRIP_TIME: float = 2.4
+const GRIP_TICK: float = 0.45
+## Под крышей ветер слабее во столько раз, и от земли не отрывает.
+const SHELTER_WIND: float = 0.35
+## На сколько секунд вперёд карта показывает путь смерча.
+const COURSE_TIME: float = 22.0
 
 # --- Метеориты ---
 const METEOR_GAP: float = 0.55
@@ -81,6 +112,11 @@ var _tick: float = 0.0
 var _next: float = 0.0
 var _path: Curve3D
 var _twister: Twister
+var _satellites: Array[Twister] = []
+var _throw_wait: float = 0.0
+var _grip: float = 0.0
+var _grip_tick: float = 0.0
+var _is_peak_told: bool = false
 var _hero_wait: float = 0.0
 var _fires: Array[Dictionary] = []
 var _fire_tick: float = 0.0
@@ -113,6 +149,44 @@ func get_eye() -> Vector3:
 	if kind != Kind.TORNADO or _path == null:
 		return Vector3(0, -1000, 0)
 	return _path.sample_baked(clampf(_time, 0.0, LENGTHS[kind]) * TORNADO_SPEED)
+
+
+## Сила смерча от 0 до 1: растёт в начале пути и падает в конце.
+func get_force() -> float:
+	if kind != Kind.TORNADO or _path == null or _time < 0.0:
+		return 0.0
+	var life: float = minf(LENGTHS[kind], _path.get_baked_length() / TORNADO_SPEED)
+	return smoothstep(0.0, TORNADO_GROW, _time) * (1.0 - smoothstep(life - TORNADO_FADE, life, _time))
+
+
+## Радиус столба сейчас: карта рисует его кольцом.
+func get_core() -> float:
+	return TORNADO_CORE * lerpf(TORNADO_WIDTH.x, TORNADO_WIDTH.y, get_force())
+
+
+## Где малый вихрь. Считается от времени, поэтому у всех игроков одинаково.
+func get_satellite(index: int) -> Vector3:
+	var angle: float = _time * SATELLITE_SPIN + TAU * index / SATELLITES
+	return get_eye() + Vector3(cos(angle), 0.0, sin(angle)) * SATELLITE_ORBIT
+
+
+func has_satellites() -> bool:
+	return get_force() >= SATELLITE_FORCE
+
+
+## Куда смерч пойдёт в ближайшие секунды: точки для карты.
+func get_course() -> PackedVector3Array:
+	var points: PackedVector3Array = []
+	if kind != Kind.TORNADO or _path == null:
+		return points
+	var from: float = maxf(_time, 0.0) * TORNADO_SPEED
+	var length: float = _path.get_baked_length()
+	for i in 12:
+		var way: float = from + COURSE_TIME * TORNADO_SPEED * i / 11.0
+		if way > length:
+			break
+		points.append(_path.sample_baked(way))
+	return points
 
 
 ## Конец боя или перезапуск: всё стихает сразу.
@@ -217,6 +291,9 @@ func _begin(what: int, number: int) -> void:
 	_tick = 0.0
 	_next = 0.0
 	_hero_wait = 0.0
+	_throw_wait = TORNADO_GROW * 0.5
+	_grip = 0.0
+	_is_peak_told = false
 	_core_budget = roundi(_waves.get_cores()[0].health.maximum * CORE_LIMIT)
 	if kind == Kind.TORNADO:
 		_path = _make_path(number)
@@ -245,6 +322,11 @@ func _end() -> void:
 	if is_instance_valid(_twister):
 		_twister.fade()
 	_twister = null
+	for small: Twister in _satellites:
+		if is_instance_valid(small):
+			small.fade()
+	_satellites.clear()
+	_grip = 0.0
 	if Network.mode != Network.Mode.SERVER:
 		get_tree().call_group("player_ui", "show_big", tr("БУРЯ СТИХЛА"))
 
@@ -294,7 +376,7 @@ func _make_path(number: int) -> Curve3D:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = number
 	var center: Vector3 = _waves.get_cores()[0].global_position * Vector3(1, 0, 1)
-	var reach: float = minf(Network.get_map_radius() * 0.6, 100.0)
+	var reach: float = minf(Network.get_map_radius() * 0.6, 150.0)
 	var angle: float = dice.randf() * TAU
 	var along := Vector3(cos(angle), 0.0, sin(angle))
 	var side := Vector3(-along.z, 0.0, along.x)
@@ -317,6 +399,9 @@ func _make_path(number: int) -> Curve3D:
 func _run_tornado(delta: float) -> void:
 	var is_over: bool = _time * TORNADO_SPEED >= _path.get_baked_length()
 	var eye: Vector3 = get_eye()
+	var force: float = get_force()
+	var core: float = get_core()
+	var pull: float = TORNADO_PULL * lerpf(TORNADO_REACH.x, TORNADO_REACH.y, force)
 	if Network.is_host():
 		if is_over:
 			_end.rpc()
@@ -324,37 +409,67 @@ func _run_tornado(delta: float) -> void:
 		_tick -= delta
 		if _tick <= 0.0:
 			_tick = TORNADO_TICK
-			_spin_robots(eye)
-			_hurt_structures(eye, TORNADO_CORE, TORNADO_TOWER_DAMAGE, TORNADO_CORE_DAMAGE)
-			get_tree().call_group("map_ruin", "hurt_at", eye, TORNADO_CORE + 1.0, TORNADO_RUIN * TORNADO_TICK)
+			_spin_robots(eye, core, pull)
+			_hurt_structures(eye, core, TORNADO_TOWER_DAMAGE, TORNADO_CORE_DAMAGE)
+			get_tree().call_group("map_ruin", "hurt_at", eye, core + 1.0, TORNADO_RUIN * TORNADO_TICK * (0.4 + 0.6 * force))
+			if has_satellites():
+				for i in SATELLITES:
+					_toss_robots(get_satellite(i))
+		_throw_wait -= delta
+		if _throw_wait <= 0.0 and force > 0.4:
+			_throw_wait = randf_range(THROW_GAP.x, THROW_GAP.y) / (0.5 + 0.5 * force)
+			_throw.rpc(eye, _pick_throw(eye, core))
 	if Network.mode == Network.Mode.SERVER:
 		return
 	if is_instance_valid(_twister):
 		var ground: Vector3 = _find_ground(eye)
 		_twister.global_position = Vector3(eye.x, lerpf(_twister.global_position.y, minf(ground.y, 12.0), delta * 2.0), eye.z)
+		_twister.set_force(force)
+	_move_satellites()
+	if force > 0.97 and not _is_peak_told:
+		_is_peak_told = true
+		get_tree().call_group("hud", "show_news", tr("Смерч набрал полную силу"), Color(1.0, 0.45, 0.25))
 	_shake_wait -= delta
 	if _shake_wait <= 0.0:
 		_shake_wait = 0.3
-		CameraShake.add(get_viewport().get_camera_3d(), eye, 0.3)
-		get_tree().call_group("map_style", "shake_at", eye, 2.2)
-	_blow_hero(eye, delta)
+		CameraShake.add(get_viewport().get_camera_3d(), eye, 0.15 + 0.25 * force)
+		get_tree().call_group("map_style", "shake_at", eye, core * 0.28)
+	_blow_hero(eye, delta, core, pull)
 
 
-func _spin_robots(eye: Vector3) -> void:
+## Малые вихри появляются и пропадают вместе с силой столба.
+func _move_satellites() -> void:
+	var wanted: int = SATELLITES if has_satellites() else 0
+	while _satellites.size() < wanted:
+		var small := Twister.new()
+		small.size = 0.3
+		add_child(small)
+		small.global_position = get_satellite(_satellites.size())
+		_satellites.append(small)
+	while _satellites.size() > wanted:
+		var gone: Twister = _satellites.pop_back()
+		if is_instance_valid(gone):
+			gone.fade()
+	for i in _satellites.size():
+		var spot: Vector3 = get_satellite(i)
+		_satellites[i].global_position = Vector3(spot.x, minf(_find_ground(spot).y, 12.0), spot.z)
+
+
+func _spin_robots(eye: Vector3, core: float, pull_reach: float) -> void:
 	for robot: Robot in get_tree().get_nodes_in_group("enemies"):
 		if not robot.health.is_alive():
 			continue
 		var way: Vector3 = (robot.global_position - eye) * Vector3(1, 0, 1)
-		var reach: float = TORNADO_CORE * (1.8 if robot.is_flying else 1.0)
+		var reach: float = core * (1.8 if robot.is_flying else 1.0)
 		var is_giant: bool = robot is Boss or not robot.is_head_deadly
 		var around: Vector3 = way.normalized().cross(Vector3.UP)
 		if way.length() > reach:
 			# Кого смерч уже выбросил или кто ещё падает, того второй раз не тянет.
 			var is_thrown: bool = Time.get_ticks_msec() < int(robot.get_meta(&"thrown", 0)) or (not robot.is_flying and robot.global_position.y - eye.y > 4.0)
-			if way.length() < TORNADO_PULL and not is_thrown:
+			if way.length() < pull_reach and not is_thrown:
 				robot.chill(0.6, 0.5)
 				# Тянет к себе по спирали, чем ближе, тем сильнее. Великаны только вязнут.
-				var pull: float = 4.0 + 10.0 * (1.0 - way.length() / TORNADO_PULL)
+				var pull: float = 4.0 + 10.0 * (1.0 - way.length() / pull_reach)
 				robot.hurl(-way.normalized() * pull + around * pull * 0.5 + Vector3.UP * 0.5, TORNADO_TICK + 0.1)
 			continue
 		if not is_giant and Time.get_ticks_msec() < int(robot.get_meta(&"thrown", 0)):
@@ -372,30 +487,155 @@ func _spin_robots(eye: Vector3) -> void:
 		robot.take_damage(TORNADO_ROBOT_DAMAGE / 2)
 
 
-## Своего героя ветер тянет к смерчу, а вблизи подбрасывает и ранит.
-func _blow_hero(eye: Vector3, delta: float) -> void:
+## Малый вихрь подбрасывает и отшвыривает, но не затягивает.
+func _toss_robots(spot: Vector3) -> void:
+	for robot: Robot in get_tree().get_nodes_in_group("enemies"):
+		if not robot.health.is_alive() or robot is Boss or not robot.is_head_deadly or robot.is_flying:
+			continue
+		var way: Vector3 = (robot.global_position - spot) * Vector3(1, 0, 1)
+		if way.length() > SATELLITE_CORE or Time.get_ticks_msec() < int(robot.get_meta(&"thrown", 0)):
+			continue
+		var out: Vector3 = way.normalized() if way.length() > 0.1 else Vector3.RIGHT
+		robot.hurl(out * 9.0 + Vector3.UP * 11.0, 0.5)
+		robot.set_meta(&"thrown", Time.get_ticks_msec() + 2500)
+		robot.take_damage(SATELLITE_DAMAGE + roundi(robot.health.maximum * 0.05))
+
+
+## Куда упадёт обломок: чаще во врагов рядом, иногда в героя или башню.
+func _pick_throw(eye: Vector3, core: float) -> Vector3:
+	var near: Array = get_tree().get_nodes_in_group("enemies").filter(func(robot: Variant) -> bool:
+		if not is_instance_valid(robot) or not robot.health.is_alive():
+			return false
+		var far: float = ((robot.global_position - eye) * Vector3(1, 0, 1)).length()
+		return far > core + THROW_RADIUS and far < THROW_REACH.y)
+	if near and randf() < 0.55:
+		return _find_ground(near.pick_random().global_position + _random_flat(2.5))
+	var way: Vector2 = Vector2.from_angle(randf() * TAU) * randf_range(THROW_REACH.x, THROW_REACH.y)
+	return _find_ground(eye + Vector3(way.x, 0.0, way.y))
+
+
+## Обломок вылетает из столба и падает в названное сервером место.
+@rpc("authority", "call_local", "reliable")
+func _throw(from: Vector3, point: Vector3) -> void:
+	if Network.mode != Network.Mode.SERVER:
+		DangerZone.show_at(self, point, THROW_RADIUS, THROW_FLIGHT)
+		_show_chunk(from + Vector3.UP * 16.0, point)
+	await get_tree().create_timer(THROW_FLIGHT, false).timeout
+	if not is_inside_tree():
+		return
+	if Network.is_host():
+		_hurt_robots(point, THROW_RADIUS, THROW_ROBOT_DAMAGE, THROW_ROBOT_SHARE, THROW_GIANT_DAMAGE)
+		_hurt_structures(point, THROW_RADIUS, THROW_TOWER_DAMAGE, THROW_CORE_DAMAGE)
+		get_tree().call_group("map_ruin", "hurt_at", point, THROW_RADIUS, 22.0)
+	if Network.mode == Network.Mode.SERVER:
+		return
+	Debris.throw_plates(self, point + Vector3.UP, 10, 1.6, Color(0.2, 0.19, 0.18), Vector3.UP * 5.0)
+	Blast.burst(self, point + Vector3.UP * 0.4, 1.5)
+	GroundMarks.add_crater(self, point, THROW_RADIUS * 0.5)
+	CameraShake.add(get_viewport().get_camera_3d(), point, 0.8)
+	get_tree().call_group("map_style", "shake_at", point, 1.2)
+	_hit_hero(point, THROW_RADIUS, THROW_HERO_DAMAGE, Kind.TORNADO, 8.0)
+
+
+## Летящий обломок: мятый лист железа кувыркается по дуге.
+func _show_chunk(from: Vector3, to: Vector3) -> void:
+	var chunk := MeshInstance3D.new()
+	var plate := BoxMesh.new()
+	plate.size = Vector3(randf_range(1.6, 2.8), randf_range(0.18, 0.5), randf_range(1.0, 1.8))
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.13, 0.125, 0.12)
+	metal.roughness = 0.75
+	metal.metallic = 0.5
+	plate.material = metal
+	chunk.mesh = plate
+	chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	chunk.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(chunk)
+	chunk.global_position = from
+	var top: float = maxf(from.y, to.y) + 14.0
+	var spin := Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
+	var fly := func(part: float) -> void:
+		if not is_instance_valid(chunk):
+			return
+		var flat: Vector3 = from.lerp(to, part)
+		# Дуга: вверх от столба и вниз к цели.
+		flat.y = lerpf(lerpf(from.y, top, part), lerpf(top, to.y, part), part)
+		chunk.global_position = flat
+		chunk.rotation = spin * part
+	var tween: Tween = chunk.create_tween()
+	tween.tween_method(fly, 0.0, 1.0, THROW_FLIGHT).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tween.tween_callback(chunk.queue_free)
+
+
+## Своего героя ветер тянет к смерчу, а в столбе кружит, поднимает и выбрасывает.
+## Под крышей ветер слабее и от земли не отрывает: от смерча можно укрыться в здании.
+func _blow_hero(eye: Vector3, delta: float, core: float, pull_reach: float) -> void:
 	var hero: Player = Player.find_local(get_tree())
 	_hero_wait -= delta
 	if hero == null or not hero.health.is_alive() or hero.is_inside:
 		_set_wind(Vector3.ZERO)
+		_grip = 0.0
 		return
 	var way: Vector3 = (eye - hero.global_position) * Vector3(1, 0, 1)
 	var far: float = way.length()
+	var around: Vector3 = Vector3.UP.cross(way.normalized())
+	if _grip > 0.0:
+		_hold_hero(hero, eye, way, around, delta)
+		return
+	_blow_from_satellites(hero)
 	# Столб высокий: вертолёт и самолёт он достаёт и в небе.
-	if far > TORNADO_PULL or absf(hero.global_position.y - eye.y) > 70.0:
+	if far > pull_reach or absf(hero.global_position.y - eye.y) > 70.0:
 		_set_wind(Vector3.ZERO)
 		return
-	var around: Vector3 = Vector3.UP.cross(way.normalized())
+	var is_sheltered: bool = hero.vehicle == null and _is_sheltered(hero.global_position)
 	# Тянет к столбу и закручивает вокруг него; машину ветер тоже тащит (см. Player).
-	hero.wind = (way.normalized() + around * 0.6) * TORNADO_WIND * (1.0 - far / TORNADO_PULL)
-	if far < TORNADO_LIFT and _hero_wait <= 0.0:
-		_hero_wait = 2.2
-		var is_flying: bool = hero.vehicle is Flyer
+	hero.wind = (way.normalized() + around * 0.6) * TORNADO_WIND * (1.0 - far / pull_reach) * (0.6 + 0.6 * get_force()) * (SHELTER_WIND if is_sheltered else 1.0)
+	if far < maxf(core, TORNADO_LIFT * 0.6) and _hero_wait <= 0.0 and not is_sheltered:
+		_grip = GRIP_TIME
+		_grip_tick = 0.0
 		if hero.vehicle:
 			hero.vehicle.toss()
-		hero.launch(around * (16.0 if hero.vehicle else 12.0) - way.normalized() * 6.0 + Vector3.UP * (9.0 if is_flying else 19.0))
-		hero.take_damage(TORNADO_VEHICLE_DAMAGE if hero.vehicle else TORNADO_HERO_DAMAGE, Player.Source.OTHER, NAMES[Kind.TORNADO])
+		hero.take_damage(TORNADO_VEHICLE_DAMAGE if hero.vehicle else TORNADO_HERO_DAMAGE - 1, Player.Source.OTHER, NAMES[Kind.TORNADO])
 		CameraShake.add(get_viewport().get_camera_3d(), hero.global_position, 1.2)
+
+
+## Столб держит героя: кружит по кругу и поднимает, потом выбрасывает наружу.
+func _hold_hero(hero: Player, eye: Vector3, way: Vector3, around: Vector3, delta: float) -> void:
+	_grip -= delta
+	_grip_tick -= delta
+	hero.wind = Vector3.ZERO
+	var is_flying: bool = hero.vehicle is Flyer
+	if _grip <= 0.0:
+		_hero_wait = 5.0
+		hero.launch(-way.normalized() * 18.0 + around * 9.0 + Vector3.UP * (4.0 if is_flying else 8.0))
+		if hero.health.is_alive():
+			hero.take_damage(1, Player.Source.OTHER, NAMES[Kind.TORNADO])
+		CameraShake.add(get_viewport().get_camera_3d(), hero.global_position, 1.0)
+		return
+	if _grip_tick <= 0.0:
+		_grip_tick = GRIP_TICK
+		# Держит на расстоянии четырёх метров от оси и не выше двадцати над землёй.
+		var inward: Vector3 = way.normalized() * clampf((way.length() - 4.0) * 2.5, -8.0, 12.0)
+		var lift: float = 10.0 if hero.global_position.y - eye.y < 20.0 else 1.0
+		hero.launch(around * 14.0 + inward + Vector3.UP * (lift * (0.5 if is_flying else 1.0)))
+		CameraShake.add(get_viewport().get_camera_3d(), hero.global_position, 0.5)
+
+
+## Малый вихрь героя не держит, а подбрасывает.
+func _blow_from_satellites(hero: Player) -> void:
+	if _hero_wait > 0.0 or not has_satellites() or hero.vehicle is Flyer:
+		return
+	for i in SATELLITES:
+		var way: Vector3 = (hero.global_position - get_satellite(i)) * Vector3(1, 0, 1)
+		if way.length() < SATELLITE_CORE and absf(hero.global_position.y - get_eye().y) < 14.0 and not _is_sheltered(hero.global_position):
+			_hero_wait = 2.5
+			var out: Vector3 = way.normalized() if way.length() > 0.1 else Vector3.RIGHT
+			if hero.vehicle:
+				hero.vehicle.toss()
+			hero.launch(out * 9.0 + Vector3.UP * 12.0)
+			hero.take_damage(1, Player.Source.OTHER, NAMES[Kind.TORNADO])
+			CameraShake.add(get_viewport().get_camera_3d(), hero.global_position, 0.8)
+			return
 
 
 func _set_wind(wind: Vector3) -> void:
@@ -599,7 +839,7 @@ func _hit_hero(point: Vector3, radius: float, damage: int, what: Kind, push: flo
 	var hero: Player = Player.find_local(get_tree())
 	if hero == null or not hero.health.is_alive() or hero.is_inside or hero.global_position.distance_to(point) > radius:
 		return
-	if what == Kind.STORM and _is_sheltered(hero.global_position):
+	if what != Kind.METEORS and _is_sheltered(hero.global_position):
 		return
 	hero.take_damage(damage, Player.Source.OTHER, NAMES[what])
 	if push > 0.0 and hero.vehicle == null:

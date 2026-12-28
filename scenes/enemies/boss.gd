@@ -46,6 +46,9 @@ var _intro_time: float = INTRO_TIME
 enum Arrival { DROP, BURROW, DESCEND }
 var arrival: Arrival = Arrival.DROP
 ## Во сколько раз больше обычного. Гиганты выходят на поздних волнах.
+## Великан ломает вещи карты под собой: круг и сила за один шаг (0,4 с).
+const CRUSH_RADIUS: float = 3.2
+const CRUSH_POWER: float = 22.0
 @export var giant: float = 1.0
 ## Имя гиганта на экране. Пусто — прежнее имя босса.
 @export var giant_name: String = ""
@@ -135,6 +138,9 @@ func _physics_process(delta: float) -> void:
 
 func _crush() -> void:
 	Cover.hurt_all(get_tree(), global_position, 2.2, 1000)
+	# Ящики, контейнеры и стены под ногами тоже не выдерживают. Летающий босс ничего не давит.
+	if not is_flying:
+		get_tree().call_group("map_ruin", "hurt_at", global_position + Vector3.UP, CRUSH_RADIUS * sqrt(giant), CRUSH_POWER)
 
 
 func is_ready_to_fight() -> bool:
@@ -552,10 +558,11 @@ func _show_energy(delta: float) -> void:
 		var near: Player = Player.find_local(get_tree())
 		if near and near.team != team and near.global_position.distance_to(global_position) < SHOUT_RANGE:
 			_announce("ЩИТ ПОД ТОКОМ: НЕ ПОДХОДИ!")
-	_energy_power = move_toward(_energy_power, 1.0 if is_on else 0.0, delta * 3.0)
+	_energy_power = move_toward(_energy_power, 1.0 if is_on else 0.0, delta * 1.6)
 	_energy_ball.visible = _energy_power > 0.0
 	_energy_look.set_shader_parameter("power", _energy_power)
-	_energy_lamp.light_energy = _energy_power * randf_range(2.0, 4.0)
+	# Свет дышит плавно: случайное число в каждом кадре давало рябь.
+	_energy_lamp.light_energy = _energy_power * (2.6 + 0.6 * sin(Time.get_ticks_msec() * 0.004))
 	_shock_wait -= delta
 	if not is_on or _shock_wait > 0.0:
 		return

@@ -46,7 +46,7 @@ func _choose_plan() -> String:
 	if randf() < 0.2:
 		return "upgrade"
 	if game.fight_time > 60.0 and randf() < 0.12:
-		return CoreGuard.PRICES.keys().pick_random()
+		return ["shield", "guards", "wave"].pick_random()
 	# Базу компьютер прокачивает раз в пару минут.
 	var town: CoreTown = game.get_core(team).town
 	if game.fight_time > (170.0 if Network.is_four else 100.0) * town.level and town.level < CoreTown.MAX_LEVEL:

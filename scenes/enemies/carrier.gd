@@ -40,10 +40,224 @@ func _add_parts(shown: Node3D) -> void:
 		_bend(leg, leg.home)
 
 
+## Под носителем ломается всё: круг и сила за один шаг (0,4 с).
+const CRUSH_RADIUS: float = 6.0
+const CRUSH_POWER: float = 26.0
+
+var _crush_wait: float = 0.0
+
+## Броня: держит эту долю урона, пока не кончится запас (доля от здоровья).
+const ARMOR_SHARE: float = 0.6
+const ARMOR_STOCK: float = 0.5
+## Электрощит: столько секунд держится и столько отдыхает. Рядом бьёт током.
+const SHIELD_TIME: float = 6.0
+const SHIELD_PAUSE: float = 14.0
+const SHIELD_SIZE := Vector3(5.6, 4.6, 9.6)
+const SHOCK_REACH: float = 2.5
+const SHIELD_SHADER: Shader = preload("res://scenes/enemies/electric_shield.gdshader")
+## Падение: сколько секунд валится и сколько лежит остов.
+const FALL_TIME: float = 1.7
+const WRECK_TIME: float = 9.0
+const FALL_RADIUS: float = 9.0
+const FALL_DAMAGE: int = 6
+
+var _armor: float = -1.0
+var _armor_rest: float = 0.0
+var _has_armor: bool = true
+var _shield_wait: float = 8.0
+var _shield_ball: MeshInstance3D
+var _shield_look: ShaderMaterial
+var _shield_lamp: OmniLight3D
+var _shield_power: float = 0.0
+var _shock_wait: float = 0.0
+
+
+## Пока броня цела, большую часть урона берёт она. Сбитая — отлетает листами.
+func take_damage(amount: int) -> void:
+	if Network.is_host() and _has_armor and amount > 0:
+		if _armor < 0.0:
+			_armor = health.maximum * ARMOR_STOCK
+		var held: float = minf(amount * ARMOR_SHARE, _armor)
+		_armor -= held
+		_armor_rest += amount - held
+		amount = floori(_armor_rest + 0.001)
+		_armor_rest = maxf(_armor_rest - amount, 0.0)
+		if _armor <= 0.0:
+			_has_armor = false
+			_shed_armor.rpc()
+	super(amount)
+
+
+@rpc("authority", "call_local", "reliable")
+func _shed_armor() -> void:
+	_has_armor = false
+	if Network.mode == Network.Mode.SERVER or _hull == null:
+		return
+	for side: float in [-1.0, 1.0]:
+		for along: float in [-3.0, 0.0, 3.0]:
+			var point: Vector3 = _hull.global_transform * Vector3(side * 2.3, 0.4, along)
+			Debris.throw_plates(get_parent(), point, 5, 2.2, Color(0.2, 0.2, 0.21), _hull.global_basis.x * side * 6.0 + Vector3.UP * 4.0)
+			Impact.burst(get_tree(), point, _hull.global_basis.x * side, 2.0)
+	Blast.burst(get_parent(), _hull.global_position, 1.6)
+	CameraShake.add(get_viewport().get_camera_3d(), global_position, 1.0)
+	get_tree().call_group("hud", "show_news", tr("Броня носителя сбита"), Color(1.0, 0.7, 0.3))
+
+
+## Щит у носителя — шар, голубая плёнка на корпусе не нужна.
+func _has_ward_film() -> bool:
+	return false
+
+
+func get_status() -> String:
+	return "Носитель — броня цела" if _has_armor else "Носитель — броня сбита"
+
+
+## Шар щита и ток рядом с ним. Только у игроков.
+func _show_shield(delta: float) -> void:
+	var is_on: bool = is_warded and state != State.DEAD
+	if _shield_ball == null:
+		if not is_on:
+			return
+		_shield_look = ShaderMaterial.new()
+		_shield_look.shader = SHIELD_SHADER
+		_shield_look.set_shader_parameter("tint", Color(0.4, 0.8, 1.0))
+		var ball := SphereMesh.new()
+		ball.radius = 1.0
+		ball.height = 2.0
+		ball.material = _shield_look
+		_shield_ball = MeshInstance3D.new()
+		_shield_ball.mesh = ball
+		_shield_ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_shield_ball.set_meta(Toaster.KEEP, true)
+		_shield_ball.scale = SHIELD_SIZE
+		_shield_ball.position.y = -1.2
+		_hull.add_child(_shield_ball)
+		_shield_lamp = OmniLight3D.new()
+		_shield_lamp.light_color = Color(0.55, 0.85, 1.0)
+		_shield_lamp.omni_range = 26.0
+		_hull.add_child(_shield_lamp)
+	_shield_power = move_toward(_shield_power, 1.0 if is_on else 0.0, delta * 1.6)
+	_shield_ball.visible = _shield_power > 0.0
+	_shield_look.set_shader_parameter("power", _shield_power)
+	_shield_lamp.light_energy = _shield_power * (2.6 + 0.6 * sin(Time.get_ticks_msec() * 0.004))
+	_shock_wait -= delta
+	if not is_on or _shock_wait > 0.0:
+		return
+	_shock_wait = 1.0
+	var hero: Player = Player.find_local(get_tree())
+	if hero == null or hero.team == team or not hero.health.is_alive() or hero.is_inside:
+		return
+	# Шар вытянут вдоль корпуса: меряем в его же размерах.
+	var place: Vector3 = _shield_ball.global_transform.affine_inverse() * hero.get_aim_point()
+	if place.length() < 1.0 + SHOCK_REACH / SHIELD_SIZE.x:
+		hero.take_damage(1, Player.Source.OTHER, get_title())
+		Impact.burst(get_tree(), hero.get_aim_point(), Vector3.UP, 1.4)
+
+
+# --- Гибель ---
+
+## Носитель не лопается, а валится: ноги подламываются, корпус падает носом вперёд и давит всё под собой.
+func _die() -> void:
+	state = State.DEAD
+	get_tree().call_group("menders", "remember", self)
+	$CollisionShape3D.set_deferred("disabled", true)
+	$Visual/Hitbox.queue_free()
+	_walk_sound.stop()
+	_charge_sound.stop()
+	if Network.is_host():
+		var timer: SceneTreeTimer = get_tree().create_timer(FALL_TIME, false)
+		timer.timeout.connect(_crash)
+		var gone: Tween = create_tween()
+		gone.tween_interval(FALL_TIME + WRECK_TIME)
+		gone.tween_callback(queue_free)
+	if Network.mode == Network.Mode.SERVER or _hull == null:
+		return
+	if _shield_ball:
+		_shield_ball.visible = false
+		_shield_lamp.light_energy = 0.0
+	# Куда завалится: набок, в случайную сторону.
+	var roll: float = [-1.0, 1.0].pick_random() * randf_range(0.2, 0.42)
+	var from: float = _hull.position.y
+	var fall := func(part: float) -> void: _show_fall(part, from, roll)
+	var tween: Tween = create_tween()
+	tween.tween_method(fall, 0.0, 1.0, FALL_TIME)
+	tween.tween_callback(_show_crash)
+	# Пока падает, в корпусе рвётся боекомплект.
+	for i in 4:
+		var blast: SceneTreeTimer = get_tree().create_timer(0.12 + i * 0.36, false)
+		blast.timeout.connect(func() -> void:
+			if is_instance_valid(_hull):
+				Blast.burst(get_parent(), _hull.global_transform * Vector3(randf_range(-2.0, 2.0), randf_range(-0.5, 1.5), randf_range(-4.0, 4.0)), randf_range(0.9, 1.5)))
+
+
+## part от 0 до 1: сначала подламываются передние ноги и нос клюёт, потом корпус рушится на землю.
+func _show_fall(part: float, from: float, roll: float) -> void:
+	var drop: float = pow(part, 2.4)
+	_hull.position.y = lerpf(from, 1.7, drop)
+	_hull.rotation.x = -0.34 * sin(minf(part * 1.25, 1.0) * PI) - 0.07 * drop
+	_hull.rotation.z = roll * drop
+	_hull.position.z = -1.6 * drop
+	var frame_inverse: Transform3D = _model.global_transform.affine_inverse()
+	for leg: Dictionary in _legs:
+		# Бедро опускается вместе с корпусом, передние ноги сдают раньше задних.
+		var lead: float = clampf(part * (1.5 if leg.hip.z < 0.0 else 1.0), 0.0, 1.0)
+		var hip: Vector3 = leg.hip
+		leg.hip = Vector3(hip.x * (1.0 + 0.25 * drop), lerpf(HIP.y, 1.3, pow(lead, 2.0)), hip.z)
+		var foot: Vector3 = frame_inverse * leg.foot if leg.foot != Vector3.INF else leg.home
+		foot.x += signf(hip.x) * 1.6 * drop
+		_bend(leg, foot)
+		leg.hip = hip
+
+
+## Удар о землю: у всех вид, у сервера урон.
+func _show_crash() -> void:
+	if not is_instance_valid(_hull):
+		return
+	var point: Vector3 = _hull.global_position * Vector3(1, 0, 1) + Vector3.UP * global_position.y
+	Blast.burst(get_parent(), point + Vector3.UP * 1.5, 4.2)
+	for i in 3:
+		Debris.throw_plates(get_parent(), _hull.global_transform * Vector3(0.0, 0.5, (i - 1) * 3.6), 9, 2.6, Color(0.16, 0.16, 0.17), Vector3.UP * 7.0)
+	GroundMarks.add_crater(self, point, 5.0)
+	CameraShake.add(get_viewport().get_camera_3d(), point, 2.4)
+	get_tree().call_group("map_style", "shake_at", point, FALL_RADIUS * 0.4)
+	MapStyle.add_smoke(_hull, Vector3(0.0, 1.0, 1.5), Color(0.05, 0.05, 0.05, 0.8), 3.2, 1.6)
+	MapStyle.add_smoke(_hull, Vector3(0.6, 1.0, -3.0), Color(0.08, 0.06, 0.05, 0.7), 2.4, 1.3)
+	var fire := OmniLight3D.new()
+	fire.light_color = Color(1.0, 0.45, 0.12)
+	fire.omni_range = 16.0
+	fire.light_energy = 4.0
+	fire.position.y = 1.5
+	_hull.add_child(fire)
+	# Остов догорает и уходит в землю.
+	var sink: Tween = create_tween()
+	sink.tween_interval(WRECK_TIME - 2.5)
+	sink.tween_property(_model, "position:y", _model.position.y - 5.0, 2.3).set_ease(Tween.EASE_IN)
+
+
+func _crash() -> void:
+	var point: Vector3 = global_position - _visual.global_basis.z.normalized() * 1.6
+	get_tree().call_group("map_ruin", "hurt_at", point + Vector3.UP, FALL_RADIUS, 260.0)
+	Cover.hurt_all(get_tree(), point, FALL_RADIUS, 1000)
+	Team.hurt_by_mob(get_tree(), point, FALL_RADIUS, team, FALL_DAMAGE, get_title())
+	for other: Robot in get_tree().get_nodes_in_group("enemies"):
+		if other != self and other.health.is_alive() and not other.is_flying and other.global_position.distance_to(point) < FALL_RADIUS * 0.7:
+			other.take_damage(FALL_DAMAGE * 4)
+
+
 func _physics_process(delta: float) -> void:
 	super(delta)
 	if not Network.is_host() or state == State.DEAD or state == State.IDLE:
 		return
+	_crush_wait -= delta
+	if _crush_wait <= 0.0:
+		# Носитель не обходит ящики и стены, а давит их.
+		_crush_wait = 0.4
+		Cover.hurt_all(get_tree(), global_position, CRUSH_RADIUS, 1000)
+		get_tree().call_group("map_ruin", "hurt_at", global_position + Vector3.UP, CRUSH_RADIUS, CRUSH_POWER)
+	_shield_wait -= delta
+	if _shield_wait <= 0.0:
+		_shield_wait = SHIELD_TIME + SHIELD_PAUSE / Difficulty.get_value("rate")
+		ward(SHIELD_TIME)
 	_launch_wait -= delta * Difficulty.get_value("rate")
 	if _launch_wait <= 0.0:
 		_launch_wait = LAUNCH_GAP
@@ -97,6 +311,7 @@ func _show_launch() -> void:
 func _move_parts(delta: float, speed: float, _turned: float) -> void:
 	if _hull == null:
 		return
+	_show_shield(delta)
 	var frame: Transform3D = _model.global_transform
 	var lead: Vector3 = Vector3(velocity.x, 0.0, velocity.z) * STEP_TIME * 1.1
 	var lift: float = 0.0
