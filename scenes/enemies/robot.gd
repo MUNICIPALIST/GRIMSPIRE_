@@ -79,6 +79,9 @@ const PATH_AGE_LIMIT: float = 10.0
 ## Поиск дороги по большой карте — около миллисекунды. Больше стольких
 ## поисков за шаг физики не делаем, остальные мобы ждут следующего шага.
 const PATHS_PER_STEP: int = 2
+## Как часто враг заново выбирает цель (с) и проверяет, видит ли её (шагов физики).
+const CHOOSE_GAP: float = 0.25
+const SEE_STEPS: int = 8
 ## Враг дальше этого от героев и от цели думает и шагает через шаг физики, зато вдвое дальше:
 ## в толпе процессор сервера не успевал за всеми.
 const FAR_RANGE: float = 55.0
@@ -213,6 +216,10 @@ var is_cloaked: bool = false
 var _is_enraged: bool = false
 var is_warded: bool = false
 var _ward_time: float = 0.0
+var _choose_wait: float = 0.0
+var _off_hero: bool = false
+var _sight_step: int = 0
+var _sight: bool = false
 var _color_before_ward := Color(0, 0, 0, 0)
 var _ward_rest: float = 0.0
 ## Биты: какие щиты или детали уже сбиты.
@@ -495,7 +502,7 @@ func feel_hit(part: int, push: Vector3, amount: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request_hit(part: int, push: Vector3, amount: int) -> void:
-	if Network.is_host() and push.is_finite() and HitGuard.find_shooter(self, team):
+	if Network.is_host() and part >= 0 and part < 64 and push.is_finite() and HitGuard.find_shooter(self, team):
 		_react(part, push.limit_length(1.0), clampi(amount, 0, health.maximum))
 
 
@@ -884,7 +891,12 @@ func _obey(delta: float) -> void:
 
 ## Решает, что делать прямо сейчас.
 func _think(delta: float) -> void:
-	_choose_target()
+	# Цель выбираем раз в четверть секунды или когда прежняя пропала: перебор всех башен
+	# и героев каждым врагом на каждом шаге стоил серверу нескольких миллисекунд.
+	_choose_wait -= delta
+	if _choose_wait <= 0.0 or not is_instance_valid(_target) or not _target.health.is_alive():
+		_choose_wait = CHOOSE_GAP * randf_range(0.85, 1.15)
+		_choose_target()
 	if _target == null:
 		state = State.IDLE
 		_move(Vector3.ZERO, delta)
@@ -1017,6 +1029,16 @@ func _get_distance_to_target() -> float:
 
 ## Пускает невидимый луч от глаз к герою: не мешает ли стена?
 func _can_see_player() -> bool:
+	# Луч пускаем не каждый шаг и только когда цель в пределах зрения или выстрела.
+	var step: int = Engine.get_physics_frames()
+	if step < _sight_step:
+		return _sight
+	_sight_step = step + SEE_STEPS
+	_sight = _get_distance_to_target() <= maxf(sight_range, attack_range + 2.0) + 4.0 and _look_at_target()
+	return _sight
+
+
+func _look_at_target() -> bool:
 	var eyes: Vector3 = global_position + Vector3.UP * EYE_HEIGHT
 	if _target is Robot:
 		# Своих и чужих бойцов на пути не считаем, мешают только стены.
@@ -1133,9 +1155,13 @@ func _step_off() -> void:
 		return
 	for i in get_slide_collision_count():
 		var hit: KinematicCollision3D = get_slide_collision(i)
-		if hit.get_normal().y > 0.5 and hit.get_collider() is Robot:
+		# На машину героя тоже не встаём: босс так оставался стоять на танке.
+		if hit.get_normal().y > 0.5 and (hit.get_collider() is Robot or hit.get_collider() is Player):
 			_free_time = 1.0
 			set_collision_mask_value(2, false)
+			if hit.get_collider() is Player:
+				set_collision_mask_value(4, false)
+				_off_hero = true
 			return
 
 
@@ -1144,6 +1170,9 @@ func _escape_jam(is_walking: bool, delta: float) -> void:
 		_free_time -= delta
 		if _free_time <= 0.0:
 			set_collision_mask_value(2, true)
+			if _off_hero:
+				_off_hero = false
+				set_collision_mask_value(4, true)
 		return
 	if not is_walking or global_position.distance_to(_jam_point) > 0.8:
 		_jam_point = global_position

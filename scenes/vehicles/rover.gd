@@ -376,6 +376,9 @@ func get_help() -> String:
 func _ask_exit(place: Vector3, yaw: float) -> void:
 	if Network.is_host() and driver != 0 and _get_sender() == driver:
 		# Слишком далёкой точке не верим: берём то, что видит сервер.
+		if not place.is_finite() or not is_finite(yaw):
+			place = _hero.global_position if _hero else global_position
+			yaw = 0.0
 		if _hero and _hero.global_position.distance_to(place) > 30.0:
 			place = _hero.global_position
 		_park(place, yaw)

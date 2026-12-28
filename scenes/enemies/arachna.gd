@@ -128,6 +128,9 @@ func _bend(leg: Dictionary, foot: Vector3, body: Vector3) -> void:
 	var length: float = clampf(way.length(), 0.13, THIGH + SHIN - 0.004)
 	var forward: Vector3 = way.normalized()
 	var flat: Vector3 = Vector3(way.x, 0, way.z).normalized()
+	# Ступня ровно под бедром или тело сплющено (выход из ворот): оси сгиба нет.
+	if flat.length_squared() < 0.5 or not way.is_finite():
+		return
 	var axis: Vector3 = flat.cross(Vector3.UP).normalized()
 	var bend: float = acos(clampf((THIGH * THIGH + length * length - SHIN * SHIN) / (2.0 * THIGH * length), -1.0, 1.0))
 	var thigh_way: Vector3 = forward.rotated(axis, bend)
@@ -169,7 +172,8 @@ func _use_powers(delta: float) -> void:
 		var prey: Player = _find_victim(40.0)
 		if prey and prey.global_position.distance_to(global_position) > 7.0:
 			var point: Vector3 = NavigationServer3D.map_get_closest_point(_agent.get_navigation_map(), prey.global_position)
-			if point.distance_to(prey.global_position) < 5.0:
+			# На крыши и ящики не прыгает: оттуда она «висела» в воздухе.
+			if point.distance_to(prey.global_position) < 5.0 and absf(point.y - global_position.y) < 1.5:
 				_jump.rpc(point)
 
 

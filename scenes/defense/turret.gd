@@ -138,7 +138,8 @@ var driver: int = 0
 var _cooldown: float = 0.0
 ## Моб, а в режиме «Две базы» ещё и чужой герой.
 var _target: CharacterBody3D
-var _search_time: float = 0.0
+## Башни ищут цель не в один и тот же шаг: иначе сорок башен перебирают двести врагов разом.
+var _search_time: float = randf() * 0.25
 var _wait_for_trigger_release: bool = false
 var _model: TurretModel
 var _idle_time: float = randf() * 10.0
@@ -424,7 +425,9 @@ func _control_by_itself(delta: float) -> bool:
 	_search_time -= delta
 	if not is_instance_valid(_target):
 		_target = null
-	if _search_time <= 0.0 or _target == null or not _is_good_target(_target):
+	# Без цели башня ищет раз в четверть секунды, а не каждый шаг: на большой карте
+	# у большинства башен врагов рядом нет, и перебор всех врагов съедал шаг сервера.
+	if _search_time <= 0.0 or (_target != null and not _is_good_target(_target)):
 		_search_time = 0.25
 		_target = _find_target()
 	if _target == null:
@@ -453,10 +456,9 @@ func _find_target() -> CharacterBody3D:
 	if Network.is_bases:
 		targets.append_array(get_tree().get_nodes_in_group("player"))
 	for body: CharacterBody3D in targets:
-		if not _is_good_target(body):
-			continue
+		# Сначала дешёвое сравнение, потом проверка с лучом: лучей выходит в разы меньше.
 		var distance: float = body.global_position.distance_to(core.global_position)
-		if distance < best_distance:
+		if distance < best_distance and _is_good_target(body):
 			best = body
 			best_distance = distance
 	return best

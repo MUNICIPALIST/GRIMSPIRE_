@@ -50,6 +50,7 @@ var _quiet_time: float = 0.0
 var _charge: float = 0.0
 var _guard_time: float = 0.0
 var _pulse_time: float = 0.0
+var _pulse_check: float = 0.0
 var _sent_power: int = 0
 var _send_time: float = 0.0
 
@@ -138,7 +139,13 @@ func _physics_process(delta: float) -> void:
 		_guard_time = GUARD_INTERVAL
 		_shoot_guards()
 	_pulse_time -= delta
-	if levels.wave > 0 and _pulse_time <= 0.0 and _find_foes(_core.radius + PULSE_TRIGGER).size() > 0:
+	# Готовый импульс проверяет врагов раз в четверть секунды, а не каждый шаг.
+	_pulse_check -= delta
+	if levels.wave > 0 and _pulse_time <= 0.0 and _pulse_check <= 0.0:
+		_pulse_check = 0.25
+	else:
+		return
+	if _find_foes(_core.radius + PULSE_TRIGGER).size() > 0:
 		_pulse_time = PULSE_COOLDOWN[levels.wave]
 		_strike_pulse.rpc()
 

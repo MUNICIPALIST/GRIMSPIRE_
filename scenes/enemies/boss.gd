@@ -15,6 +15,10 @@ const SHIELD_FACTOR: float = 0.6
 const PHASES: Array[float] = [0.66, 0.33]
 const FLAG_INTRO: int = 1 << 8
 const INTRO_TIME: float = 4.6
+## Ворота ближе этого — босс выходит из них: сколько ворота копят силу и сколько он идёт.
+const GATE_RANGE: float = 40.0
+const GATE_WAIT: float = 1.5
+const GATE_WALK: float = 2.4
 const FALL_TIME: float = 1.0
 const FALL_DELAY: float = 1.3
 ## Ошеломлён, когда отстрелили деталь или сменилась фаза.
@@ -316,6 +320,11 @@ func _stomp(_delta: float) -> void:
 ## Появление. У каждого босса своё: см. `arrival`.
 func _show_intro() -> void:
 	_base_scale = _visual.scale
+	# Рядом ворота: босс выходит из них. Падение с орбиты и прочее — только там, где ворот нет.
+	var gate: EnemyPortal = _find_gate()
+	if gate:
+		_show_gate(gate)
+		return
 	match arrival:
 		Arrival.BURROW:
 			_show_burrow()
@@ -323,6 +332,76 @@ func _show_intro() -> void:
 			_show_descent()
 		_:
 			_show_drop()
+
+
+func _find_gate() -> EnemyPortal:
+	var best: EnemyPortal = null
+	for portal: Node in get_tree().get_nodes_in_group("enemy_portals"):
+		if portal is EnemyPortal and portal.global_position.distance_to(global_position) < GATE_RANGE \
+				and (best == null or portal.global_position.distance_to(global_position) < best.global_position.distance_to(global_position)):
+			best = portal
+	return best
+
+
+## Босс выходит из ворот: ворота раздуваются и бьют молниями, тело вытягивается из их плоскости
+## и шагает на место. Позади плоскости оно сплюснуто, поэтому за воротами его не видно.
+func _show_gate(gate: EnemyPortal) -> void:
+	var body: AABB = _measure_body()
+	var tall: float = maxf(body.size.y * _base_scale.y, 4.0)
+	var center: Vector3 = goal.global_position if goal else Vector3.ZERO
+	var out: Vector3 = ((center - gate.global_position) * Vector3(1, 0, 1)).normalized()
+	if out == Vector3.ZERO:
+		out = Vector3.BACK
+	# Босс встаёт перед воротами на глубину своего корпуса.
+	var from: Vector3 = gate.global_position * Vector3(1, 0, 1) + Vector3.UP * global_position.y
+	# Число без замера модели: у сервера моделей нет, а место должно совпасть у всех.
+	var to: Vector3 = from + out * (6.0 * maxf(giant, 1.0))
+	var home: Vector3 = _visual.position
+	gate.surge(GATE_WAIT + GATE_WALK + 0.6, tall * 1.25)
+	_visual.rotation.y = atan2(-out.x, -out.z)
+	# Сплющиваем только модель: хитбокс под Visual такого масштаба не терпит.
+	var model_scale: Vector3 = _model.scale
+	_model.scale = model_scale * Vector3(1.0, 1.0, 0.02)
+	# Тело сразу стоит на месте (решает сервер), а вид идёт к нему от ворот.
+	if Network.is_host():
+		global_position = Vector3(to.x, global_position.y, to.z)
+		reset_physics_interpolation()
+	_visual.global_position = Vector3(from.x, global_position.y + home.y, from.z)
+	_visual.reset_physics_interpolation()
+	var parent: Node = get_parent()
+	var glow := Color(1.0, 0.35, 0.2)
+	var tween: Tween = create_tween()
+	# Ворота набирают силу: вспышки, кольца, дрожь.
+	for i in 4:
+		tween.tween_callback(func() -> void:
+			BossArrival.flash(parent, from + Vector3.UP * tall * randf_range(0.3, 0.9), glow, 50.0 + i * 20.0 + tall * 2.0, 0.3)
+			BossArrival.send_ring(parent, from, (9.0 + i * 5.0) * maxf(tall / 9.0, 1.0), glow, 0.5)
+			CameraShake.add(get_viewport().get_camera_3d(), from, 0.35 + i * 0.2))
+		tween.tween_interval(GATE_WAIT / 4.0)
+	tween.tween_callback(func() -> void:
+		if walk_clip and _player.has_animation(walk_clip):
+			_player.play(walk_clip, 0.2)
+		Blast.burst(parent, from + Vector3.UP * tall * 0.5, 2.5, Blast.Look.PLASMA))
+	# Выход: позиция идёт от плоскости ворот к месту, толщина растёт с пройденным путём.
+	var emerge := func(part: float) -> void:
+		var place: Vector3 = from.lerp(to, part)
+		_visual.global_position = Vector3(place.x, global_position.y + home.y, place.z)
+		_model.scale = model_scale * Vector3(1.0, 1.0, clampf(part * 1.6, 0.02, 1.0))
+	tween.tween_method(emerge, 0.0, 1.0, GATE_WALK).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	for i in 4:
+		tween.parallel().tween_callback(func() -> void:
+			BossArrival.kick_dust(parent, _visual.global_position * Vector3(1, 0, 1) + Vector3.UP * global_position.y, 3.0, 3, 0.9)
+			CameraShake.add(get_viewport().get_camera_3d(), _visual.global_position, 0.7)).set_delay(GATE_WALK * (i + 0.5) / 4.0)
+	tween.tween_callback(func() -> void:
+		_visual.position = home
+		_model.scale = model_scale
+		BossArrival.send_ring(parent, to, 26.0, glow, 0.8)
+		BossArrival.send_ring(parent, to, 14.0, Color(1.0, 0.9, 0.7), 0.45)
+		BossArrival.kick_dust(parent, to, 6.0, 8, 1.1)
+		BossArrival.shove_hero(get_tree(), to, 14.0, 14.0)
+		CameraShake.add(get_viewport().get_camera_3d(), to, 1.3))
+	tween.tween_interval(0.25)
+	tween.tween_callback(_roar)
 
 
 ## Титан падает с орбиты: столб света, огненный след, удар и волна по земле.

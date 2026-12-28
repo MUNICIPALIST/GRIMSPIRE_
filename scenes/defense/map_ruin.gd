@@ -51,6 +51,8 @@ class Prop:
 
 
 var _props: Array[Prop] = []
+## Чья модель: точная деталь → вещь. Собирается при первой поломке.
+var _owners: Dictionary = {}
 var _buildings: Array[Node] = []
 var _ruins: Dictionary[int, BuildingRuin] = {}
 var _ages: Dictionary[int, int] = {}
@@ -93,7 +95,7 @@ func chip_at(point: Vector3, radius: float, damage: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _ask_chip(point: Vector3, radius: float, damage: int) -> void:
-	if Network.is_host() and point.is_finite() and HitGuard.find_shooter(self):
+	if Network.is_host() and point.is_finite() and is_finite(radius) and HitGuard.find_shooter(self):
 		_hurt(point, clampf(radius, 0.1, 12.0), clampi(damage, 0, 300))
 
 
@@ -443,6 +445,11 @@ func _show_props(items: PackedInt32Array, is_broken: bool, is_quiet: bool = fals
 			prop.hidden.clear()
 			if is_instance_valid(prop.rubble):
 				prop.rubble.queue_free()
+	# После починки заново прячем то, что всё ещё сломано: соседи делят место.
+	if not is_broken:
+		for prop: Prop in _props:
+			if prop.is_broken:
+				_hide_prop(prop)
 
 
 ## Прячет всё, что видно на месте вещи: и снежный вид, и вид других стилей.
@@ -474,6 +481,10 @@ func _hide_prop(prop: Prop) -> void:
 			var thing := node as Node3D
 			if thing == null or thing is MultiMeshInstance3D or not room.has_point(prop.body.to_local(_get_middle(thing))):
 				continue
+			# Модель соседней вещи (контейнер сверху) не трогаем: у неё своя запись.
+			# Иначе починка нижнего возвращала вид верхнему, а столкновений у того уже нет.
+			if _is_foreign(thing, prop):
+				continue
 			for item: Node in [thing] + thing.find_children("*", "Node3D", true, false):
 				# Уже спрятанное не трогаем: иначе при починке вернули бы ему «ничего не видно».
 				if item is Light3D and item.light_energy > 0.0:
@@ -493,6 +504,18 @@ func _hide_prop(prop: Prop) -> void:
 	if prop.body.layers != 0:
 		prop.hidden.append([prop.body, "layers", prop.body.layers])
 		prop.body.layers = 0
+
+
+func _is_foreign(thing: Node3D, prop: Prop) -> bool:
+	if _owners.is_empty():
+		for other: Prop in _props:
+			for solid: Variant in other.body.get_meta("exact", []):
+				if is_instance_valid(solid):
+					_owners[solid.get_parent()] = other
+	for item: Node in [thing] + thing.find_children("*", "VisualInstance3D", true, false):
+		if _owners.has(item):
+			return _owners[item] != prop
+	return false
 
 
 ## Вещь могла стоять на другой или на уступе: обломки падают до опоры, а не висят.

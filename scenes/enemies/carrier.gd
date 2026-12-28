@@ -52,7 +52,7 @@ const ARMOR_STOCK: float = 0.5
 ## Электрощит: столько секунд держится и столько отдыхает. Рядом бьёт током.
 const SHIELD_TIME: float = 6.0
 const SHIELD_PAUSE: float = 14.0
-const SHIELD_SIZE := Vector3(5.6, 4.6, 9.6)
+const SHIELD_SIZE := Vector3(8.8, 8.4, 12.8)
 const SHOCK_REACH: float = 2.5
 const SHIELD_SHADER: Shader = preload("res://scenes/enemies/electric_shield.gdshader")
 ## Падение: сколько секунд валится и сколько лежит остов.
@@ -126,7 +126,8 @@ func _show_shield(delta: float) -> void:
 		_shield_ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_shield_ball.set_meta(Toaster.KEEP, true)
 		_shield_ball.scale = SHIELD_SIZE
-		_shield_ball.position.y = -1.2
+		# Шар накрывает носителя целиком, вместе с ногами.
+		_shield_ball.position.y = -2.4
 		_hull.add_child(_shield_ball)
 		_shield_lamp = OmniLight3D.new()
 		_shield_lamp.light_color = Color(0.55, 0.85, 1.0)
