@@ -66,7 +66,7 @@ func _fall(model: Node3D, size: float, tips_over: bool) -> void:
 		# Уже лежит. Если модель осталась выше земли (у летающих она поднята), опускаем.
 		var low: float = INF
 		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-			if mesh.mesh and mesh.visible:
+			if mesh.mesh and mesh.is_visible_in_tree() and not _is_leaving_tree(mesh, model):
 				var box: AABB = mesh.global_transform * mesh.get_aabb()
 				low = minf(low, box.position.y)
 		var floor_hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(ray)
@@ -90,6 +90,15 @@ func _fall(model: Node3D, size: float, tips_over: bool) -> void:
 			model.transform = from.interpolate_with(lying, part), 0.0, 1.0, time).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tween.tween_interval(LIFE)
 	tween.tween_callback(fade)
+
+
+## Деталь или её родитель уже удаляются (пламя двигателя): в размер остова не входят.
+static func _is_leaving_tree(node: Node, top: Node) -> bool:
+	while node and node != top:
+		if node.is_queued_for_deletion():
+			return true
+		node = node.get_parent()
+	return false
 
 
 ## Остов уходит в землю и пропадает.
