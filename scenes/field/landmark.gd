@@ -23,6 +23,7 @@ var _time: float = 0.0
 var _next_spark: float = 2.0
 var _bursts: Array[GPUParticles3D] = []
 var _flash: OmniLight3D
+var _rocket_home := Vector3.INF
 
 
 func _ready() -> void:
@@ -82,6 +83,56 @@ func _process(delta: float) -> void:
 		burst.restart()
 		_flash.position = burst.position
 		_flash.light_energy = randf_range(2.0, 5.0)
+
+
+## Задание у сооружения выполнено. Ракета стартует, остальные вспыхивают.
+func celebrate() -> void:
+	if Network.mode == Network.Mode.SERVER or Toaster.is_on:
+		return
+	var rocket := $Model.find_child("RocketBody*", true, false) as Node3D
+	var top: Vector3 = global_position + Vector3.UP * 12.0
+	if rocket == null:
+		BossArrival.flash(get_parent(), top, Color(0.4, 0.8, 1.0), 90.0, 1.2)
+		BossArrival.send_ring(get_parent(), global_position + Vector3.UP * 0.5, 40.0, Color(0.4, 0.8, 1.0), 1.2)
+		return
+	if _rocket_home == Vector3.INF:
+		_rocket_home = rocket.position
+	rocket.position = _rocket_home
+	rocket.show()
+	var flame: JetFlame = JetFlame.create(3.4, 26.0, Color(1.0, 0.62, 0.25))
+	rocket.add_child(flame)
+	flame.rotation.x = PI * 0.5
+	flame.set_power(0.25)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.7, 0.4)
+	glow.omni_range = 70.0
+	glow.light_energy = 0.0
+	rocket.add_child(glow)
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	var tween: Tween = create_tween()
+	# Зажигание: пламя и дым под столом, земля дрожит.
+	for i in 5:
+		tween.tween_callback(func() -> void:
+			flame.set_power(0.3 + i * 0.17)
+			glow.light_energy = 3.0 + i * 2.0
+			Blast.burst(get_parent(), global_position + Vector3(randf_range(-4, 4), 1.5, randf_range(-4, 4)), 1.6 + i * 0.3)
+			BossArrival.kick_dust(get_parent(), global_position, 9.0, 6, 1.6)
+			CameraShake.add(get_viewport().get_camera_3d(), global_position, 0.4 + i * 0.15))
+		tween.tween_interval(0.45)
+	tween.tween_property(rocket, "position:y", _rocket_home.y + 520.0, 9.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_callback(func() -> void:
+		BossArrival.send_ring(get_parent(), global_position + Vector3.UP * 1.3, 46.0, Color(1.0, 0.7, 0.4), 1.4)
+		CameraShake.add(camera, global_position, 1.2))
+	tween.tween_callback(func() -> void:
+		rocket.hide()
+		flame.queue_free()
+		glow.queue_free()
+		BossArrival.flash(get_parent(), global_position + Vector3.UP * 300.0, Color(1.0, 0.9, 0.7), 500.0, 1.5))
+	# Новую ракету привозят к следующей волне.
+	tween.tween_interval(60.0)
+	tween.tween_callback(func() -> void:
+		rocket.position = _rocket_home
+		rocket.show())
 
 
 func _add_burst(spot: Vector3) -> void:

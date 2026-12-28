@@ -34,7 +34,11 @@ const SITES: Dictionary[String, Dictionary] = {
 	"Zone": {"kind": Kind.HOLD, "text": "Удержи зону высадки", "bonus": "credits", "gift": "двойная награда"},
 	"Relay": {"kind": Kind.RELAY, "text": "Включи три маяка связи", "bonus": "strikes", "gift": "удары с орбиты по врагам"},
 	# Задания у больших ориентиров карты: `place` — узел в Field. Здания нет, место рядом с ним.
-	"Wreck": {"kind": Kind.LAUNCH, "place": "Wreck", "text": "Запусти реактор крейсера", "bonus": "power", "gift": "башни стреляют на 50% быстрее"},
+	"Wreck": {"kind": Kind.LAUNCH, "place": "Wreck", "text": "Запусти реактор крейсера", "bonus": "ammo", "gift": "урон героев на 50% больше"},
+	"Reactor": {"kind": Kind.LAUNCH, "place": "Reactor", "text": "Запусти термоядерный реактор", "bonus": "power", "gift": "башни стреляют на 50% быстрее"},
+	"Radar": {"kind": Kind.LAUNCH, "place": "Radar", "text": "Наведи радар на флот врага", "bonus": "strikes", "gift": "удары с орбиты по врагам"},
+	"Launch": {"kind": Kind.LAUNCH, "place": "Launch", "text": "Запусти ракету со стартового стола", "bonus": "repair", "gift": "база и башни починены"},
+	"Rig": {"kind": Kind.CARGO, "place": "Rig", "text": "Вынеси топливные стержни с буровой", "bonus": "credits", "gift": "двойная награда"},
 	"Spire": {"kind": Kind.LAUNCH, "place": "Spire", "text": "Включи передатчик у вышки", "bonus": "strikes", "gift": "удары с орбиты по врагам"},
 	"Colossus": {"kind": Kind.CARGO, "place": "Colossus", "text": "Вынеси ядро гиганта", "bonus": "skill", "gift": "очко прокачки"},
 }
@@ -60,6 +64,8 @@ const DANGER := Color(1.0, 0.35, 0.2)
 const GOOD := Color(0.4, 1.0, 0.55)
 ## Сколько секунд ждёт задание и сколько даётся после начала засады.
 const WAIT_TIME: float = 100.0
+## До дальних сооружений ещё надо добраться.
+const FAR_WAIT_TIME: float = 170.0
 const FIGHT_TIME: float = 90.0
 const PICK_RADIUS: float = 1.8
 ## На каком расстоянии от базы груз считается доставленным.
@@ -110,6 +116,8 @@ static func launch(waves: DefenseWaves, id: int, site: String, point: Vector3, v
 	mission.reward = value
 	if mission.kind == Kind.DEFUSE:
 		mission.time_left = BOMB_TIME
+	elif SITES[site].has("place"):
+		mission.time_left = FAR_WAIT_TIME
 	mission._waves = waves
 	mission.position = point
 	waves.add_child(mission)
@@ -551,6 +559,10 @@ func _finish(result: State) -> void:
 			get_tree().call_group("hud", "show_news", "+%d кредитов, %s" % [value, get_site().gift], GOOD)
 			get_tree().call_group("progress", "finish_mission")
 			get_tree().call_group("battle_sound", "say", "Задание выполнено", true)
+			# У сооружения своя радость: ракета уходит в небо, реактор разгорается.
+			var mark: Node = _waves.get_node_or_null("../Field/" + String(get_site().get("place", "-")))
+			if mark and mark.has_method("celebrate"):
+				mark.celebrate()
 		else:
 			_paint(DANGER)
 			get_tree().call_group("hud", "show_news", "Задание провалено", DANGER)

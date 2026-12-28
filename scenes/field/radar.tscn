@@ -1,0 +1,51 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/landmarks/radar.glb" id="model"]
+[ext_resource type="Script" path="res://scenes/field/landmark.gd" id="script"]
+
+[sub_resource type="CylinderShape3D" id="s0"]
+height = 0.6
+radius = 14.5
+
+[sub_resource type="BoxShape3D" id="s1"]
+size = Vector3(11, 6, 8)
+
+[sub_resource type="CylinderShape3D" id="s2"]
+height = 12
+radius = 3.6
+
+[sub_resource type="CylinderShape3D" id="s3"]
+height = 14
+radius = 0.9
+
+[sub_resource type="CylinderShape3D" id="s4"]
+height = 14
+radius = 0.9
+
+[node name="Radar" type="StaticBody3D"]
+collision_mask = 0
+script = ExtResource("script")
+spin = 0.12
+blink = 1.0
+
+[node name="Model" parent="." instance=ExtResource("model")]
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.3, 0)
+shape = SubResource("s0")
+
+[node name="Shape1" type="CollisionShape3D" parent="."]
+position = Vector3(-7, 3, -4)
+shape = SubResource("s1")
+
+[node name="Shape2" type="CollisionShape3D" parent="."]
+position = Vector3(5, 6, 0)
+shape = SubResource("s2")
+
+[node name="Shape3" type="CollisionShape3D" parent="."]
+position = Vector3(10.0922, 7, -5.5134)
+shape = SubResource("s3")
+
+[node name="Shape4" type="CollisionShape3D" parent="."]
+position = Vector3(-0.2714, 7, 11.4968)
+shape = SubResource("s4")

@@ -88,6 +88,10 @@
 [ext_resource type="PackedScene" path="res://scenes/field/colossus.tscn" id="f_colossus"]
 [ext_resource type="PackedScene" path="res://scenes/field/skyrail.tscn" id="f_skyrail"]
 [ext_resource type="Script" path="res://scenes/defense/sky_life.gd" id="sky_life"]
+[ext_resource type="PackedScene" path="res://scenes/field/reactor.tscn" id="f_reactor"]
+[ext_resource type="PackedScene" path="res://scenes/field/rig.tscn" id="f_rig"]
+[ext_resource type="PackedScene" path="res://scenes/field/radar.tscn" id="f_radar"]
+[ext_resource type="PackedScene" path="res://scenes/field/launch.tscn" id="f_launch"]
 
 [sub_resource type="BoxShape3D" id="bound"]
 size = Vector3(186.5, 90, 1)
@@ -5425,10 +5429,6 @@ rotation = Vector3(0, 0.3023, 0)
 position = Vector3(127.7661, 0, 163.9189)
 rotation = Vector3(0, 1.9911, 0)
 
-[node name="Ring0Low9" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_low")]
-position = Vector3(100.9883, 0, 206.189)
-rotation = Vector3(0, 0.4272, 0)
-
 [node name="Ring0High10" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_high")]
 position = Vector3(93.7731, 0, 201.8949)
 rotation = Vector3(0, 1.7052, 0)
@@ -5605,10 +5605,6 @@ rotation = Vector3(0, 2.0152, 0)
 position = Vector3(-50.5726, 0, 200.716)
 rotation = Vector3(0, 0.8764, 0)
 
-[node name="Ring5Low9" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_low")]
-position = Vector3(-117.6419, 0, 201.9813)
-rotation = Vector3(0, 1.4444, 0)
-
 [node name="Ring5High10" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_high")]
 position = Vector3(-153.6863, 0, 164.0355)
 rotation = Vector3(0, 6.0495, 0)
@@ -5636,10 +5632,6 @@ rotation = Vector3(0, 3.0931, 0)
 [node name="Outer0High7" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_high")]
 position = Vector3(228.2129, 0, 208.9785)
 rotation = Vector3(0, 1.3973, 0)
-
-[node name="Outer0Crates8" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_crates")]
-position = Vector3(138.3212, 0, 215.0542)
-rotation = Vector3(0, 2.8786, 0)
 
 [node name="Outer0Low9" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_low")]
 position = Vector3(193.1785, 0, 259.7734)
@@ -5724,10 +5716,6 @@ rotation = Vector3(0, 1.1183, 0)
 [node name="Outer1High16" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_high")]
 position = Vector3(297.926, 0, 101.2927)
 rotation = Vector3(0, 6.0159, 0)
-
-[node name="Outer2High4" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_high")]
-position = Vector3(113.2564, 0, -230.9206)
-rotation = Vector3(0, 0.9652, 0)
 
 [node name="Outer2Crates5" parent="Covers" groups=["navigation_source"] instance=ExtResource("cov_crates")]
 position = Vector3(47.0794, 0, -271.3994)
@@ -6265,10 +6253,6 @@ rotation = Vector3(0, 5.8555, 0)
 position = Vector3(26.0854, 0, 236.5609)
 rotation = Vector3(0, 5.7056, 0)
 
-[node name="RingShelter5" parent="Field" groups=["navigation_source"] instance=ExtResource("f_shelter")]
-position = Vector3(129.2015, 0, 198.0873)
-rotation = Vector3(0, 3.8526, 0)
-
 [node name="RingFuelTank6" parent="Field" groups=["navigation_source"] instance=ExtResource("f_fuel_tank")]
 position = Vector3(152.5866, 0, 120.5605)
 rotation = Vector3(0, 1.9382, 0)
@@ -6280,10 +6264,6 @@ rotation = Vector3(0, 0.1805, 0)
 [node name="RingPillbox8" parent="Field" groups=["navigation_source"] instance=ExtResource("f_pillbox")]
 position = Vector3(165.3345, 0, 134.747)
 rotation = Vector3(0, 1.1247, 0)
-
-[node name="RingFuelTank10" parent="Field" groups=["navigation_source"] instance=ExtResource("f_fuel_tank")]
-position = Vector3(226.8908, 0, -5.4769)
-rotation = Vector3(0, 2.703, 0)
 
 [node name="RingMast11" parent="Field" groups=["navigation_source"] instance=ExtResource("f_mast")]
 position = Vector3(225.0629, 0, -49.7055)
@@ -6316,10 +6296,6 @@ rotation = Vector3(0, 5.8941, 0)
 [node name="RingPillbox18" parent="Field" groups=["navigation_source"] instance=ExtResource("f_pillbox")]
 position = Vector3(191.5421, 0, -24.1251)
 rotation = Vector3(0, 3.3361, 0)
-
-[node name="RingFuelTank20" parent="Field" groups=["navigation_source"] instance=ExtResource("f_fuel_tank")]
-position = Vector3(113.846, 0, -196.9772)
-rotation = Vector3(0, 3.0352, 0)
 
 [node name="RingMast21" parent="Field" groups=["navigation_source"] instance=ExtResource("f_mast")]
 position = Vector3(40.686, 0, -190.236)
@@ -6489,10 +6465,6 @@ rotation = Vector3(0, 1.9468, 0)
 position = Vector3(64.4562, 0, 259.2877)
 rotation = Vector3(0, 4.5111, 0)
 
-[node name="OuterFarMast7" parent="Field" groups=["navigation_source"] instance=ExtResource("f_mast")]
-position = Vector3(146.1826, 0, 232.3733)
-rotation = Vector3(0, 4.2959, 0)
-
 [node name="OuterFarPillbox8" parent="Field" groups=["navigation_source"] instance=ExtResource("f_pillbox")]
 position = Vector3(56.0868, 0, 299.7871)
 rotation = Vector3(0, 0.4703, 0)
@@ -6553,10 +6525,6 @@ rotation = Vector3(0, 1.0083, 0)
 position = Vector3(248.9718, 0, -107.0534)
 rotation = Vector3(0, 3.2805, 0)
 
-[node name="OuterFarPillbox31" parent="Field" groups=["navigation_source"] instance=ExtResource("f_pillbox")]
-position = Vector3(259.6872, 0, -13.1109)
-rotation = Vector3(0, 5.0114, 0)
-
 [node name="OuterFarFuelTank40" parent="Field" groups=["navigation_source"] instance=ExtResource("f_fuel_tank")]
 position = Vector3(117.7995, 0, -301.0315)
 rotation = Vector3(0, 5.3443, 0)
@@ -6576,10 +6544,6 @@ rotation = Vector3(0, 3.7677, 0)
 [node name="OuterFarPillbox44" parent="Field" groups=["navigation_source"] instance=ExtResource("f_pillbox")]
 position = Vector3(54.2469, 0, -307.0782)
 rotation = Vector3(0, 5.4499, 0)
-
-[node name="OuterFarShelter45" parent="Field" groups=["navigation_source"] instance=ExtResource("f_shelter")]
-position = Vector3(133.9212, 0, -227.6804)
-rotation = Vector3(0, 6.0943, 0)
 
 [node name="OuterFarFuelTank46" parent="Field" groups=["navigation_source"] instance=ExtResource("f_fuel_tank")]
 position = Vector3(72.8481, 0, -265.1986)
@@ -6748,6 +6712,22 @@ rotation = Vector3(0, 3.0652, 0)
 [node name="OuterFarPillbox111" parent="Field" groups=["navigation_source"] instance=ExtResource("f_pillbox")]
 position = Vector3(-198.1245, 0, 246.2949)
 rotation = Vector3(0, 1.8853, 0)
+
+[node name="Reactor" parent="Field" groups=["navigation_source"] instance=ExtResource("f_reactor")]
+position = Vector3(250, 0, 0)
+rotation = Vector3(0, -1.5708, 0)
+
+[node name="Rig" parent="Field" groups=["navigation_source"] instance=ExtResource("f_rig")]
+position = Vector3(125, 0, 216.5064)
+rotation = Vector3(0, -2.618, 0)
+
+[node name="Radar" parent="Field" groups=["navigation_source"] instance=ExtResource("f_radar")]
+position = Vector3(-125, 0, 216.5064)
+rotation = Vector3(0, -3.6652, 0)
+
+[node name="Launch" parent="Field" groups=["navigation_source"] instance=ExtResource("f_launch")]
+position = Vector3(126, 0, -218.2384)
+rotation = Vector3(0, -6.8068, 0)
 
 [node name="Gadgets" type="Node3D" parent="."]
 

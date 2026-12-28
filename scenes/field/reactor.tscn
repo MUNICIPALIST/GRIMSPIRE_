@@ -1,0 +1,102 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/landmarks/reactor.glb" id="model"]
+[ext_resource type="Script" path="res://scenes/field/landmark.gd" id="script"]
+
+[sub_resource type="CylinderShape3D" id="s0"]
+height = 0.8
+radius = 20
+
+[sub_resource type="BoxShape3D" id="s1"]
+size = Vector3(3.4, 4.2, 3.4)
+
+[sub_resource type="BoxShape3D" id="s2"]
+size = Vector3(3.4, 4.2, 3.4)
+
+[sub_resource type="BoxShape3D" id="s3"]
+size = Vector3(3.4, 4.2, 3.4)
+
+[sub_resource type="BoxShape3D" id="s4"]
+size = Vector3(3.4, 4.2, 3.4)
+
+[sub_resource type="CylinderShape3D" id="s5"]
+height = 20
+radius = 4.2
+
+[sub_resource type="CylinderShape3D" id="s6"]
+height = 9
+radius = 3.1
+
+[sub_resource type="CylinderShape3D" id="s7"]
+height = 9
+radius = 3.1
+
+[sub_resource type="CylinderShape3D" id="s8"]
+height = 9
+radius = 3.1
+
+[sub_resource type="CylinderShape3D" id="s9"]
+height = 9
+radius = 3.1
+
+[sub_resource type="BoxShape3D" id="s10"]
+size = Vector3(11.1836, 0.24, 3.2)
+
+[node name="Reactor" type="StaticBody3D"]
+collision_mask = 0
+script = ExtResource("script")
+smokes = PackedVector3Array(12.0208, 9.5, -12.0208, -12.0208, 9.5, -12.0208, -12.0208, 9.5, 12.0208, 12.0208, 9.5, 12.0208)
+smoke_size = 3.0
+sparks = PackedVector3Array(12, 4.5, 3)
+blink = 0.6
+
+[node name="Model" parent="." instance=ExtResource("model")]
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.4, 0)
+shape = SubResource("s0")
+
+[node name="Shape1" type="CollisionShape3D" parent="."]
+position = Vector3(7.7782, 2.1, -7.7782)
+rotation = Vector3(0, 0.7854, 0)
+shape = SubResource("s1")
+
+[node name="Shape2" type="CollisionShape3D" parent="."]
+position = Vector3(-7.7782, 2.1, -7.7782)
+rotation = Vector3(0, 2.3562, 0)
+shape = SubResource("s2")
+
+[node name="Shape3" type="CollisionShape3D" parent="."]
+position = Vector3(-7.7782, 2.1, 7.7782)
+rotation = Vector3(0, 3.927, 0)
+shape = SubResource("s3")
+
+[node name="Shape4" type="CollisionShape3D" parent="."]
+position = Vector3(7.7782, 2.1, 7.7782)
+rotation = Vector3(0, 5.4978, 0)
+shape = SubResource("s4")
+
+[node name="Shape5" type="CollisionShape3D" parent="."]
+position = Vector3(0, 10, 0)
+shape = SubResource("s5")
+
+[node name="Shape6" type="CollisionShape3D" parent="."]
+position = Vector3(12.0208, 4.5, -12.0208)
+shape = SubResource("s6")
+
+[node name="Shape7" type="CollisionShape3D" parent="."]
+position = Vector3(-12.0208, 4.5, -12.0208)
+shape = SubResource("s7")
+
+[node name="Shape8" type="CollisionShape3D" parent="."]
+position = Vector3(-12.0208, 4.5, 12.0208)
+shape = SubResource("s8")
+
+[node name="Shape9" type="CollisionShape3D" parent="."]
+position = Vector3(12.0208, 4.5, 12.0208)
+shape = SubResource("s9")
+
+[node name="Shape10" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.805, 22.25)
+rotation = Vector3(0, 1.5708, 0.3514)
+shape = SubResource("s10")

@@ -302,6 +302,18 @@ func _get_bodies() -> Array[Vector3]:
 	return bodies
 
 
+## Новый бой начинается с целой карты: чиним всё, что не занято.
+func reset() -> void:
+	if not Network.is_host():
+		return
+	for i: int in _ruins:
+		_ages[i] = HEAL_WAVES + 1
+	for prop: Prop in _props:
+		if prop.is_broken:
+			prop.age = HEAL_WAVES + 1
+	_heal()
+
+
 func _heal() -> void:
 	var bodies: Array[Vector3] = _get_bodies()
 	for i: int in _ruins:

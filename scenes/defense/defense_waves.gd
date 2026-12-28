@@ -1016,7 +1016,7 @@ func _find_landmark_place(mark: Node3D) -> Vector3:
 	var flat: Vector3 = mark.global_position * Vector3(1, 0, 1) + Vector3.UP * home.y
 	var back: Vector3 = (home - flat).normalized()
 	for i in 24:
-		var want: Vector3 = flat + back.rotated(Vector3.UP, randf_range(-1.2, 1.2)) * randf_range(6.0, 26.0)
+		var want: Vector3 = flat + back.rotated(Vector3.UP, randf_range(-1.2, 1.2)) * randf_range(10.0, 34.0)
 		var point: Vector3 = NavigationServer3D.map_get_closest_point(map, want)
 		if absf(point.y - home.y) > 1.5 or point.distance_to(want) > 3.0:
 			continue
@@ -1210,6 +1210,7 @@ func stop_match() -> void:
 	power_time = 0.0
 	ammo_time = 0.0
 	_sites.clear()
+	get_tree().call_group("map_ruin", "reset")
 	if _raids:
 		_raids.reset()
 	if _disasters and Network.is_host():
