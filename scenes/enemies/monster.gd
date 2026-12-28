@@ -79,7 +79,7 @@ func _ready() -> void:
 ## Высоко летящий враг поднимается над выросшей базой, а не летит сквозь неё.
 ## Мелкие дроны летают низко и к базе подходят вплотную: их не трогаем.
 func _get_base_roof() -> float:
-	if hover_height < BASE_FLY_OVER or goal == null or goal.town == null or not is_instance_valid(goal):
+	if hover_height < BASE_FLY_OVER or goal == null or not is_instance_valid(goal) or goal.town == null:
 		return 0.0
 	var far: float = ((goal.global_position - global_position) * Vector3(1, 0, 1)).length()
 	var room: float = goal.radius + 14.0 + _visual.scale.y * 3.0

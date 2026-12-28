@@ -51,8 +51,15 @@ func set_rank(value: int) -> void:
 		_show_turrets()
 
 
+## У игроков поезд едет каждый кадр: по шагам физики он дёргался бы на быстром экране.
+func _process(delta: float) -> void:
+	if Network.mode != Network.Mode.SERVER:
+		way = fposmod(way + SkyLife.TRAIN_SPEED * delta, TAU * SkyLife.RAIL_RADIUS)
+
+
 func _physics_process(delta: float) -> void:
-	way = fposmod(way + SkyLife.TRAIN_SPEED * delta, TAU * SkyLife.RAIL_RADIUS)
+	if Network.mode == Network.Mode.SERVER:
+		way = fposmod(way + SkyLife.TRAIN_SPEED * delta, TAU * SkyLife.RAIL_RADIUS)
 	if not Network.is_host():
 		return
 	_sync_time -= delta
@@ -131,7 +138,8 @@ func _show_shot(gun: int, point: Vector3) -> void:
 	if not turret.is_inside_tree():
 		return
 	var from: Vector3 = turret.global_position + Vector3.UP * 0.5
-	if from.distance_to(point) > 0.5:
+	# Враг прямо под вагоном: поворачивать башню некуда.
+	if Vector2(point.x - from.x, point.z - from.z).length() > 0.5:
 		turret.look_at(Vector3(point.x, turret.global_position.y, point.z), Vector3.UP)
 	_add_beam(from, point, 0.12, 0.12)
 	Impact.burst(get_tree(), point, (from - point).normalized(), 1.0)

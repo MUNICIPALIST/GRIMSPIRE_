@@ -108,10 +108,6 @@ func _has_ward_film() -> bool:
 	return false
 
 
-func get_status() -> String:
-	return "Носитель — броня цела" if _has_armor else "Носитель — броня сбита"
-
-
 ## Шар щита и ток рядом с ним. Только у игроков.
 func _show_shield(delta: float) -> void:
 	var is_on: bool = is_warded and state != State.DEAD
@@ -310,6 +306,10 @@ func _show_launch() -> void:
 
 func _move_parts(delta: float, speed: float, _turned: float) -> void:
 	if _hull == null:
+		return
+	# Вошедший посреди боя застал бы погибшего носителя стоящим: прячем его.
+	if not health.is_alive():
+		_visual.hide()
 		return
 	_show_shield(delta)
 	var frame: Transform3D = _model.global_transform
