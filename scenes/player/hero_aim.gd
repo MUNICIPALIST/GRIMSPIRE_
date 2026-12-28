@@ -57,6 +57,10 @@ var _grip_weight: float = 0.0
 
 var _right: Arm
 var _left: Arm
+## Тяжёлая труба (ракетница, гранатомёт): её держат стволом вперёд и без прицела.
+const SHOULDERED: float = 0.86
+var is_shouldered: bool = false
+
 var _shoulder: Vector3
 var _scale: float = 1.0
 
@@ -134,10 +138,12 @@ func _get_gun_pose() -> Transform3D:
 	var lifted: float = pitch + _kick * 0.2
 	var aimed := Basis.looking_at(Vector3(0.0, sin(lifted), cos(lifted)))
 	var carried := Basis.looking_at(CARRY_DIRECTION)
-	var turn := Basis(Quaternion(carried).slerp(Quaternion(aimed), weight))
+	# Трубу ракетницы наискось не носят: она всегда смотрит почти вперёд.
+	var ready: float = maxf(weight, SHOULDERED) if is_shouldered else weight
+	var turn := Basis(Quaternion(carried).slerp(Quaternion(aimed), ready))
 	# Плечо — ось: при наклоне пушка идёт по дуге вокруг него.
-	var lean := Basis(Vector3.RIGHT, -pitch * weight)
-	return Transform3D(turn.scaled_local(Vector3.ONE / _scale), _shoulder + lean * (CARRY_PLACE.lerp(AIM_PLACE, weight) + Vector3(0.0, 0.02, -0.14) * _kick))
+	var lean := Basis(Vector3.RIGHT, -pitch * ready)
+	return Transform3D(turn.scaled_local(Vector3.ONE / _scale), _shoulder + lean * (CARRY_PLACE.lerp(AIM_PLACE, ready) + Vector3(0.0, 0.02, -0.14) * _kick))
 
 
 ## Сгибает руку так, чтобы кисть оказалась в нужном месте. pole — куда локоть.

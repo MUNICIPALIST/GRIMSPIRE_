@@ -161,6 +161,7 @@ static func hold(skeleton: Skeleton3D, weapon: WeaponData) -> void:
 	var aim: HeroAim = skeleton.get_node("Aim")
 	aim.barrel_tip = weapon.get_tip()
 	aim.support = weapon.hand_mount
+	aim.is_shouldered = weapon.shell > 0
 	var mount: BoneAttachment3D = skeleton.get_node_or_null("WeaponMount")
 	if mount == null:
 		mount = BoneAttachment3D.new()

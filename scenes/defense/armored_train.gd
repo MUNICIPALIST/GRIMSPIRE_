@@ -141,7 +141,7 @@ func _show_shot(gun: int, point: Vector3) -> void:
 	# Враг прямо под вагоном: поворачивать башню некуда.
 	if Vector2(point.x - from.x, point.z - from.z).length() > 0.5:
 		turret.look_at(Vector3(point.x, turret.global_position.y, point.z), Vector3.UP)
-	_add_beam(from, point, 0.12, 0.12)
+	_add_beam(from, point, 0.05, 0.1)
 	Impact.burst(get_tree(), point, (from - point).normalized(), 1.0)
 
 
@@ -150,7 +150,7 @@ func _show_cannon(point: Vector3) -> void:
 	if Network.mode == Network.Mode.SERVER:
 		return
 	var from: Vector3 = get_car_place(0) + Vector3.UP * 4.5
-	_add_beam(from, point, 0.5, 0.45)
+	_add_beam(from, point, 0.22, 0.4)
 	Blast.burst(self, from, 1.2)
 	Blast.burst(self, point + Vector3.UP * 0.5, 3.0, Blast.Look.PLASMA)
 	GroundMarks.add_crater(self, point, CANNON_RADIUS * 0.45)
