@@ -436,7 +436,15 @@ func _on_view_input(event: InputEvent, view: SubViewportContainer) -> void:
 func _create_model(item: String) -> Node3D:
 	if item in VEHICLES:
 		var sample: Rover = _find_vehicle(item)
-		return _copy_look(sample.get_node("Model")) if sample else Node3D.new()
+		if sample == null:
+			return Node3D.new()
+		# Значок снимаем с чистой копии модели из файла. Машина на карте для этого
+		# не годится: её детали двигаются, прячутся и обрастают эффектами, и у
+		# игроков значок иногда выходил снятым изнутри корпуса.
+		var path: String = sample.get_node("Model").scene_file_path
+		if path != "" and ResourceLoader.exists(path):
+			return (load(path) as PackedScene).instantiate()
+		return _copy_look(sample.get_node("Model"))
 	if item == "core":
 		return _create_core_model()
 	if item in CoreGuard.PRICES:

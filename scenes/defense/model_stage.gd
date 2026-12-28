@@ -37,6 +37,10 @@ func show_model(model: Node3D, yaw: float = start_yaw) -> void:
 	# Крутим вокруг вертикали, поэтому важна самая широкая сторона.
 	var width: float = Vector2(box.size.x, box.size.z).length() * minf(1.0, float(size.y) / size.x)
 	var fit: float = maxf(box.size.y, width) * 0.5 * MARGIN
+	# Размер не нашёлся: без этого камера оказалась бы внутри модели.
+	if not is_finite(fit) or fit < 0.05:
+		fit = 3.0
+		model.position = Vector3.ZERO
 	$Camera.position.z = fit / tan(deg_to_rad($Camera.fov * 0.5)) + box.size.z * 0.25
 	$Camera.position.y = $Camera.position.z * 0.22
 	$Camera.look_at_from_position($Camera.position, Vector3.ZERO)

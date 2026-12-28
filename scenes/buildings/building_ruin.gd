@@ -38,6 +38,8 @@ var is_collapsed: bool = false
 ## Мебель, лестницы и прочее, что пропадает только вместе со зданием.
 var _others: Array[CollisionShape3D] = []
 var _base_count: int = 0
+## Номера соседних кусков для каждого куска. Заполняется при первом обвале.
+var _near: Array[PackedInt32Array] = []
 var _origin: Vector3
 var _cells: Vector3i
 var _bytes: PackedByteArray
@@ -114,22 +116,64 @@ func hurt(point: Vector3, radius: float, damage: float) -> Array[PackedInt32Arra
 
 
 ## Кусок, под которым пусто и который не держат соседи, тоже упадёт.
+## Соседей каждого куска считаем один раз: в больших зданиях кусков полторы тысячи,
+## и перебор «каждый с каждым» на каждый взрыв подвешивал игру на полсекунды.
 func _find_loose(gone: PackedInt32Array) -> void:
+	if _near.is_empty():
+		_find_neighbours()
+	var is_gone := PackedByteArray()
+	is_gone.resize(pieces.size())
+	for index: int in gone:
+		is_gone[index] = 1
 	var from: int = 0
 	while from < gone.size():
 		var broken: AABB = pieces[gone[from]].box
+		var around: PackedInt32Array = _near[gone[from]]
 		from += 1
-		for i in pieces.size():
+		for i: int in around:
 			var piece: Piece = pieces[i]
-			if piece.stage == 2 or i in gone or piece.box.position.y < broken.end.y - 0.3 or not piece.box.grow(0.1).intersects(broken):
+			if piece.stage == 2 or is_gone[i] == 1 or piece.box.position.y < broken.end.y - 0.3:
 				continue
 			var support: int = 0
-			for k in pieces.size():
+			for k: int in _near[i]:
 				var other: Piece = pieces[k]
-				if k != i and other.stage < 2 and k not in gone and other.box.position.y < piece.box.end.y - 0.2 and other.box.grow(0.1).intersects(piece.box):
+				if other.stage < 2 and is_gone[k] == 0 and other.box.position.y < piece.box.end.y - 0.2:
 					support += 1
 			if support <= 1:
 				gone.append(i)
+				is_gone[i] = 1
+
+
+## Кто кого касается. Куски раскладываем по клеткам, чтобы не сравнивать все со всеми.
+func _find_neighbours() -> void:
+	const CELL_SIZE: float = 3.0
+	var cells: Dictionary[Vector3i, PackedInt32Array] = {}
+	for i in pieces.size():
+		var box: AABB = pieces[i].box.grow(0.1)
+		var low := Vector3i((box.position / CELL_SIZE).floor())
+		var high := Vector3i((box.end / CELL_SIZE).floor())
+		for x in range(low.x, high.x + 1):
+			for y in range(low.y, high.y + 1):
+				for z in range(low.z, high.z + 1):
+					var key := Vector3i(x, y, z)
+					if not cells.has(key):
+						cells[key] = PackedInt32Array()
+					cells[key].append(i)
+	_near.resize(pieces.size())
+	for i in pieces.size():
+		var box: AABB = pieces[i].box.grow(0.1)
+		var low := Vector3i((box.position / CELL_SIZE).floor())
+		var high := Vector3i((box.end / CELL_SIZE).floor())
+		var found: Dictionary[int, bool] = {}
+		for x in range(low.x, high.x + 1):
+			for y in range(low.y, high.y + 1):
+				for z in range(low.z, high.z + 1):
+					for k: int in cells[Vector3i(x, y, z)]:
+						if k != i and not found.has(k) and box.intersects(pieces[k].box):
+							found[k] = true
+		var list := PackedInt32Array(found.keys())
+		list.sort()
+		_near[i] = list
 
 
 func is_too_weak() -> bool:

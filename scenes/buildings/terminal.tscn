@@ -918,7 +918,7 @@ transform = Transform3D(-1, 0, 1.225e-16, 0, 1, -0, -1.225e-16, -0, -1, -21, 0.4
 shape = SubResource("b75")
 
 [node name="S153" type="CollisionShape3D" parent="Body"]
-transform = Transform3D(-1, 0, 1.225e-16, 0, 1, -0, -1.225e-16, -0, -1, -17.5, 0.4, 13.7)
+transform = Transform3D(-1, 0, 1.225e-16, 0, 1, -0, -1.225e-16, -0, -1, -13.5, 0.4, 13.7)
 shape = SubResource("b76")
 
 [node name="S154" type="CollisionShape3D" parent="Body"]
@@ -1090,7 +1090,7 @@ transform = Transform3D(6.123e-17, 0, 1, 0, 1, -0, -1, 0, 6.123e-17, 19, 1.2, -5
 shape = SubResource("b85")
 
 [node name="S196" type="CollisionShape3D" parent="Body"]
-transform = Transform3D(-1, 0, 1.225e-16, 0, 1, -0, -1.225e-16, -0, -1, 13.2, 0.5, -3)
+transform = Transform3D(-1, 0, 1.225e-16, 0, 1, -0, -1.225e-16, -0, -1, 17.5, 0.5, -3)
 shape = SubResource("b86")
 
 [node name="S197" type="CollisionShape3D" parent="Body"]
