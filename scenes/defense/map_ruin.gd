@@ -286,8 +286,32 @@ func _hurt(point: Vector3, radius: float, damage: float) -> void:
 			prop.age = 0
 			broken.append(i)
 	if broken:
+		_drop_stacked(broken)
 		_show_props.rpc(broken, true)
 		_navigation_wait = NAVIGATION_DELAY
+
+
+## То, что стояло на сломанном, рушится следом: иначе верхний контейнер оставался висеть в воздухе.
+## Идём вверх по стопке, пока есть что ронять.
+func _drop_stacked(broken: PackedInt32Array) -> void:
+	var checked: int = 0
+	while checked < broken.size():
+		var low: Prop = _props[broken[checked]]
+		checked += 1
+		var top: float = low.body.global_position.y + low.body.size.y * 0.5
+		var half: Vector3 = low.body.size * 0.5 + Vector3(0.3, 0.0, 0.3)
+		for i in _props.size():
+			var prop: Prop = _props[i]
+			if prop.is_broken or broken.has(i):
+				continue
+			var foot: float = prop.body.global_position.y - prop.body.size.y * 0.5
+			if absf(foot - top) > 0.6:
+				continue
+			var own: Vector3 = low.body.to_local(prop.body.global_position)
+			if absf(own.x) < half.x and absf(own.z) < half.z:
+				prop.left = 0.0
+				prop.age = low.age
+				broken.append(i)
 
 
 ## Крыша падает на головы: достаётся и врагам, и героям.
@@ -345,9 +369,32 @@ func _heal() -> void:
 		var room := AABB(-prop.body.size * 0.5, prop.body.size).grow(1.2)
 		if not bodies.any(func(point: Vector3) -> bool: return room.has_point(prop.body.to_local(point))) and not _has_tower(prop):
 			fixed.append(i)
+	# Верхний не чиним раньше нижнего: иначе он появится в воздухе.
+	var is_settled: bool = false
+	while not is_settled:
+		is_settled = true
+		for i: int in fixed.duplicate():
+			var under: int = _find_support(i)
+			if under >= 0 and _props[under].is_broken and not fixed.has(under):
+				fixed.remove_at(fixed.find(i))
+				is_settled = false
 	if fixed:
 		_show_props.rpc(fixed, false)
 		_navigation_wait = 1.0
+
+
+## На чём стоит вещь: номер вещи под ней или минус один, если она на земле.
+func _find_support(index: int) -> int:
+	var prop: Prop = _props[index]
+	var foot: float = prop.body.global_position.y - prop.body.size.y * 0.5
+	for i in _props.size():
+		var low: Prop = _props[i]
+		if i == index or absf(foot - (low.body.global_position.y + low.body.size.y * 0.5)) > 0.6:
+			continue
+		var own: Vector3 = low.body.to_local(prop.body.global_position)
+		if absf(own.x) < low.body.size.x * 0.5 + 0.3 and absf(own.z) < low.body.size.z * 0.5 + 0.3:
+			return i
+	return -1
 
 
 ## На освободившемся месте могли построить башню.

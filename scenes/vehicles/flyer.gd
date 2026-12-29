@@ -36,6 +36,16 @@ var _height: float = 0.0
 var _homing: Tween
 var _aimed_time: float = 0.0
 var _mark: Vector3 = Vector3.INF
+## Для живого полёта: ускорение в осях машины, фаза покачивания, угол винта, доля выпуска шасси.
+var _last_speed := Vector3.ZERO
+var _push := Vector3.ZERO
+var _sway_time: float = 0.0
+var _rotor_turn: float = 0.0
+var _gear_out: float = 1.0
+var _gear_size := Vector3.ONE
+var _rotor_rest := Basis.IDENTITY
+var _was_up: bool = false
+var _bump: float = 0.0
 
 
 func _find_parts() -> void:
@@ -44,6 +54,7 @@ func _find_parts() -> void:
 	_barrels = _muzzle
 	if is_jet:
 		_gear = model.find_child("GearJoint")
+		_gear_size = _gear.scale
 		_bombs = [model.find_child("BombL"), model.find_child("BombR")]
 		for jet: String in ["JetL", "JetR"]:
 			var flame: JetFlame = JetFlame.create(0.4, 3.6, Color(0.25, 0.5, 1.0))
@@ -53,6 +64,7 @@ func _find_parts() -> void:
 	_gun = model.find_child("Yaw")
 	_barrels = _gun.get_node("Pitch")
 	_rotor = model.find_child("RotorJoint")
+	_rotor_rest = _rotor.basis
 	_tail_rotor = model.find_child("TailRotorJoint")
 	_pods = [model.find_child("PodL"), model.find_child("PodR")]
 	_disc = MeshInstance3D.new()
@@ -247,18 +259,36 @@ func _follow_hero(delta: float) -> float:
 	var speed: Vector3 = _hero.velocity.rotated(Vector3.UP, -_yaw)
 	var ground: Dictionary = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(point + Vector3.UP, point + Vector3.DOWN * 12.0, Player.WORLD_LAYER))
 	_height = point.y - ground.position.y if ground else 12.0
+	# Ускорение в осях машины: разгон клонит нос вниз, торможение задирает, рывок вбок кренит.
+	_push = _push.lerp(((speed - _last_speed) / maxf(delta, 0.001)).limit_length(40.0), 1.0 - exp(-6.0 * delta))
+	_last_speed = speed
+	var in_air: float = smoothstep(0.2, 2.0, _height)
 	var wish: Vector2
 	if is_jet:
 		var pace: float = smoothstep(6.0, 22.0, -speed.z)
 		wish = Vector2(atan2(speed.y, maxf(-speed.z, 1.0)) * pace, clampf(_yaw_speed * (0.25 + 0.75 * pace), -1.15, 1.15) - speed.x * 0.02)
+		# Тормоз задирает нос, форсаж прижимает его; на вираже нос чуть тянет вверх.
+		wish.x += clampf(_push.z * 0.012, -0.12, 0.22) + absf(wish.y) * 0.12 * pace
 	else:
 		wish = Vector2(clampf(speed.z * 0.014, -0.4, 0.3), clampf(-speed.x * 0.016 + _yaw_speed * 0.12, -0.4, 0.4))
+		wish += Vector2(clampf(_push.z * 0.022, -0.22, 0.22), clampf(-_push.x * 0.022, -0.22, 0.22))
 	# На земле машина стоит ровно.
-	wish *= smoothstep(0.2, 2.0, _height)
+	wish *= in_air
 	_tilt = _tilt.lerp(wish, 1.0 - exp(-5.0 * delta))
-	var turned: Basis = Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _tilt.x) * Basis(Vector3.BACK, _tilt.y)
+	# В висении машину покачивает: чем быстрее летит, тем ровнее идёт.
+	_sway_time += delta
+	var calm: float = in_air * (1.0 - smoothstep(4.0, 26.0, speed.length())) * (0.55 if is_jet else 1.0)
+	var sway := Vector3(cos(_sway_time * 0.8) * 0.02, sin(_sway_time * 1.25) * 0.13, sin(_sway_time * 0.95 + 1.0) * 0.028) * calm
+	# Касание земли: корпус приседает на стойках и возвращается.
+	var is_up: bool = _height > 0.6
+	if _was_up and not is_up:
+		_bump = clampf(-_hero.velocity.y * 0.06, 0.08, 0.3)
+	_was_up = is_up
+	_bump = move_toward(_bump, 0.0, delta * 0.9)
+	var turned: Basis = Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _tilt.x + sway.x) * Basis(Vector3.BACK, _tilt.y + sway.z)
 	var middle := Vector3.UP * 1.7
-	global_transform = Transform3D(turned, point + middle - turned * middle)
+	var dip: float = sin(_bump / 0.3 * PI) * _bump * 0.6
+	global_transform = Transform3D(turned, point + middle - turned * middle + Vector3.UP * (sway.y - dip))
 	return -speed.z
 
 
@@ -271,13 +301,21 @@ func _animate(delta: float, moving: float) -> void:
 		var power: float = 0.0 if not is_on else 0.3 + clampf(moving / max_speed, 0.0, 1.0) * 0.7 + (0.7 if is_boosting else 0.0)
 		for flame: JetFlame in _flames:
 			flame.set_power(power)
-		_gear.visible = not is_on or _height < 5.0 and moving < 16.0
+		# Шасси не пропадает разом, а убирается за полсекунды.
+		var wants_gear: bool = not is_on or _height < 5.0 and moving < 16.0
+		_gear_out = move_toward(_gear_out, 1.0 if wants_gear else 0.0, delta * 2.0)
+		_gear.visible = _gear_out > 0.02
+		_gear.scale = _gear_size * Vector3(1.0, maxf(_gear_out, 0.02), 1.0)
 		for bomb: Node3D in _bombs:
 			bomb.visible = heavy_ready >= 1.0
 		return
 	var is_homing: bool = _homing != null and _homing.is_running()
 	_rotor_speed = move_toward(_rotor_speed, 26.0 if is_on or is_homing else 0.0, delta * (18.0 if is_on else 7.0))
-	_rotor.rotate_y(_rotor_speed * delta)
+	# Винт наклоняется туда, куда тянет машину, и чуть бьётся, пока раскручивается.
+	_rotor_turn = fmod(_rotor_turn + _rotor_speed * delta, TAU)
+	var spool: float = sin(clampf(_rotor_speed / 26.0, 0.0, 1.0) * PI)
+	var lean := Vector2(_tilt.x * 0.35 + sin(_rotor_turn) * 0.012 * spool, _tilt.y * 0.35 + cos(_rotor_turn) * 0.012 * spool)
+	_rotor.basis = _rotor_rest * Basis(Vector3.RIGHT, lean.x) * Basis(Vector3.BACK, lean.y) * Basis(Vector3.UP, _rotor_turn)
 	_tail_rotor.rotate_x(_rotor_speed * 1.7 * delta)
 	_disc.mesh.material.albedo_color.a = smoothstep(8.0, 24.0, _rotor_speed) * 0.2
 	_gun.rotation.y = lerp_angle(_gun.rotation.y, (_aim.x - _yaw) if is_on else 0.0, 1.0 - exp(-22.0 * delta))
