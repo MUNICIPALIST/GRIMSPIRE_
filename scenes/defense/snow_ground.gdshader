@@ -131,10 +131,12 @@ void fragment() {
 		// Плиты лили в разное время: у каждой свой тон, свежие заплаты темнее.
 		asphalt *= mix(0.7, 1.22, cell.y) * mix(1.0, 0.55, step(0.86, cell.z));
 		// Мелкий камень в бетоне вблизи.
-		float gravel = 1.0 - smoothstep(5.0, 16.0, far);
+		// Мельче точки экрана рисунок рябит, поэтому гаснет.
+		float pixel = max(length(px), length(py));
+		float gravel = (1.0 - smoothstep(5.0, 16.0, far)) * (1.0 - smoothstep(0.3, 0.8, pixel * 46.0));
 		if (gravel > 0.0) {
 			float pebble = grain_noise(p * 46.0);
-			asphalt *= 1.0 + (smoothstep(0.62, 0.86, pebble) * 0.5 - smoothstep(0.35, 0.1, pebble) * 0.3) * gravel;
+			asphalt *= 1.0 + (smoothstep(0.62, 0.86, pebble) * 0.5 - (1.0 - smoothstep(0.1, 0.35, pebble)) * 0.3) * gravel;
 		}
 		// Песок наметает и на дороги.
 		vec3 sweep = mix(cover.rgb * 0.62, dust.rgb, soil);
@@ -143,11 +145,11 @@ void fragment() {
 		asphalt *= 1.0 - rut * 0.35;
 		// Стык: щель с отколотыми краями, в ней земля. Дальше щель тоньше точки экрана — гаснет.
 		float chip = 0.018 + smoothstep(0.5, 0.78, small) * 0.14 * step(0.3, cell.y);
-		joint = smoothstep(chip + 0.02, chip, rim) * (1.0 - smoothstep(50.0, 110.0, far) * 0.7);
+		joint = (1.0 - smoothstep(chip, chip + 0.02, rim)) * (1.0 - smoothstep(50.0, 110.0, far) * 0.7);
 		// Трещины: у части плит, каждая по своему рисунку.
 		if (cell.z < 0.62 && far < 70.0) {
 			float vein = textureLod(noise_texture, p * 0.13 + cell.xy * 3.0, 1.0).r + (small - 0.5) * 0.22;
-			split = smoothstep(0.016, 0.005, abs(vein - 0.5)) * (1.0 - smoothstep(30.0, 70.0, far));
+			split = (1.0 - smoothstep(0.005, 0.016, abs(vein - 0.5))) * (1.0 - smoothstep(0.03, 0.12, pixel));
 		}
 		vec3 filling = mix(asphalt * 0.4, min(sweep * 0.5, asphalt * 0.75), soil);
 		asphalt = mix(asphalt, filling, max(joint, split * 0.85));
@@ -188,21 +190,24 @@ void fragment() {
 	float shore = 0.6 - puddle * 0.1;
 	float frozen = road * step(0.01, extra.r);
 	float ice = smoothstep(shore, shore + 0.012, pool) * frozen;
+	// Берег лужи резкий: на плавном солнце рисовало белую обводку.
+	float water = smoothstep(0.45, 0.6, ice);
 	// Вокруг лужи бетон сырой: темнеет постепенно и не блестит.
-	float damp = smoothstep(shore - 0.11, shore, pool) * frozen;
+	float damp = 0.7 * smoothstep(shore - 0.05, shore, pool) * frozen;
 	// Дождь: лужи растут, вода собирается в ямках бетона и в колеях.
 	float close = 1.0 - smoothstep(14.0, 30.0, far);
 	float film = 0.0;
 	if (style_wet > 0.01) {
 		float low = middle * 0.7 + small * 0.2 + (0.5 - arh.b) * 0.22 + rut * 0.1 + joint * road * 0.05;
 		float edge = 0.62 - style_wet * 0.13;
-		ice = max(ice, smoothstep(edge, edge + 0.018, low) * style_wet * (1.0 - sand));
-		damp = max(damp, smoothstep(edge - 0.12, edge, low) * style_wet * (1.0 - sand));
+		float shape = smoothstep(edge, edge + 0.018, low);
+		ice = max(ice, shape * style_wet * (1.0 - sand));
+		water = max(water, smoothstep(0.45, 0.6, shape) * style_wet * (1.0 - sand));
 		film = style_wet * (1.0 - ice);
+		// Под дождём сырое всё: отдельной каймы у луж нет.
+		damp *= 1.0 - film;
 	}
 	// Лёд ровный: неровности бетона под ним не видны, а сам он темнее.
-	// Берег лужи резкий: на плавном солнце рисовало белую обводку.
-	float water = smoothstep(0.45, 0.6, ice);
 	normal = mix(normal, vec3(0.5, 0.5, 1.0), max(water * 0.95, film * 0.35 * road));
 	if (style_rain > 0.01 && close > 0.0) {
 		// Круги от капель: в лужах чёткие, на мокром бетоне едва видны.
