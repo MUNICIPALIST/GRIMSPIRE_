@@ -2,7 +2,7 @@ class_name CabinLift
 extends Node3D
 ## Луч у стены базы: поднимает героя в рубку через окно. Кнопок не нужно,
 ## достаточно встать на площадку. Каждый двигает своего героя сам, поэтому
-## сети здесь нет. Спуститься: пробел в рубке (`BaseBridge._check_exit`) или выпрыгнуть в окно.
+## сети здесь нет. Спуститься: пробел в рубке (`BaseBridge._check_exit`).
 
 const MODEL: PackedScene = preload("res://assets/models/gadgets/jump_pad.glb")
 const RADIUS: float = 1.0
@@ -60,6 +60,9 @@ func _ready() -> void:
 
 ## Луч тянется до пола рубки. Нет рубки — нет и луча.
 func fit() -> void:
+	# Кто стоял на месте луча, когда он появился, сам решит, ехать ли: сойти и встать.
+	if bridge.is_open() and not visible:
+		_has_left = false
 	visible = bridge.is_open()
 	var height: float = bridge.get_place().origin.y
 	_beam.scale.y = maxf(height, 0.1)
@@ -82,25 +85,4 @@ func _physics_process(_delta: float) -> void:
 
 ## Вверх вдоль стены, потом внутрь через окно.
 func _get_path(from: Vector3) -> Curve3D:
-	var cabin: Transform3D = bridge.get_parent().global_transform * bridge.get_place()
-	var size: float = bridge.get_place().basis.get_scale().x
-	var way: Vector3 = -global_basis.z.normalized()
-	var over: Vector3 = cabin.origin + way * 5.6 * size + Vector3.UP * 0.86 * size
-	var path := Curve3D.new()
-	path.add_point(from, Vector3.ZERO, Vector3.UP * 2.0)
-	path.add_point(over, Vector3.DOWN * 2.0, Vector3.UP * 0.2 - way * 0.5)
-	path.add_point(cabin.origin + way * 3.7 * size + Vector3.UP * 0.84 * size, way * 0.5, -way * 0.4)
-	path.add_point(cabin.origin + way * 2.4 * size + Vector3.UP * 0.12, (way + Vector3.UP) * 0.4)
-	return path
-
-
-## Обратная дорога: из рубки в окно и вниз на площадку.
-func get_way_down(from: Vector3) -> Curve3D:
-	var up: Curve3D = _get_path(global_position + Vector3.UP * 0.1)
-	var path := Curve3D.new()
-	path.add_point(from, Vector3.ZERO, Vector3.UP * 0.3)
-	for i in range(up.point_count - 2, -1, -1):
-		path.add_point(up.get_point_position(i), up.get_point_out(i), up.get_point_in(i))
-	# Приехал на площадку: вверх она повезёт только после того, как с неё сойдут.
-	_has_left = false
-	return path
+	return bridge.get_way_up(from)

@@ -1,19 +1,27 @@
 class_name BaseBridge
 extends Node3D
-## Командный мостик: рубка на вершине базы, открывается со второго уровня.
-## Герой входит по E, видит карту из окон (или снаружи, клавиша V) и ведёт
+## Командный мостик: стеклянная рубка на вершине базы, открывается со второго уровня.
+## Герой садится за пульт по E, и стены с крышей становятся экраном: видно всё вокруг
+## (снаружи — клавиша V). Отсюда он ведёт
 ## бой всей базой: пушки, залпы ракет с захватом целей, артиллерия, приказы башням.
 ## Узел одинаковый у всех. Кто на мостике и что запущено, решает сервер,
 ## а попадания пушек и ракет, как у башен, считает сам командир.
 
+## Отсюда берутся гнёзда и площадки башен. Сама вышка — TowerLook.MODEL.
 const MODEL: PackedScene = preload("res://assets/models/center_base/bridge.glb")
+const EYE_SHELL: Shader = preload("res://scenes/defense/eye_shell.gdshader")
 const RAY: PackedScene = preload("res://scenes/weapons/laser_beam.tscn")
 const FIRST_LEVEL: int = 2
-## Высота пола рубки на каждом уровне базы.
 ## Во сколько раз рубка маленькой базы крупнее самой базы.
 const ROOMY: float = 1.18
+## Высота пола рубки на каждом уровне базы.
 const FLOOR: Array[float] = [0.0, 9.1, 9.1, 13.9, 13.9]
-const EYE := Vector3(0.0, 1.72, -2.35)
+## Глаз командира у самого края: земля видна почти от стены базы.
+const EYE := Vector3(0.0, 1.9, -3.4)
+## Проёмов между стойками восемь, стойки стоят по сторонам света.
+const BAY: float = TAU / 8.0
+const CABIN_RADIUS: float = 4.6
+const GLASS_GROUP: StringName = &"cabin_glass"
 const FOV: float = 80.0
 const ZOOM_FOV: float = 32.0
 const REACH: float = 110.0
@@ -76,7 +84,15 @@ var _focus_time: float = 0.0
 var _rest: float = 0.0
 var _model: Node3D
 var _guns: Node3D
-var _console: Node3D
+var _table: MeshInstance3D
+var _glass: ShaderMaterial
+var _lamp: OmniLight3D
+## Экран вокруг командира, пока он за пультом.
+var _eye: MeshInstance3D
+var _eye_tween: Tween
+## Стекло держит героя внутри: на улицу ведут пробел и лучи подъёма.
+var _wall: CabinGlass
+var _table_time: float = 0.0
 var _lifts: Array[CabinLift] = []
 var _camera := Camera3D.new()
 var _shot_sound := AudioStreamPlayer3D.new()
@@ -100,45 +116,113 @@ func _ready() -> void:
 	add_child(_shot_sound)
 	if Network.mode == Network.Mode.SERVER:
 		return
-	_model = MODEL.instantiate()
-	add_child(_model)
-	for part: String in ["Deck", "Nest"]:
-		_model.find_child(part).free()
-	_guns = _model.find_child("Guns")
-	_console = _model.find_child("Console")
-	# Окна без стёкол: из рубки стреляют, а внутрь залезают.
-	_model.find_child("Glass").free()
-	var hologram := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.95, 0.39)
-	hologram.mesh = quad
-	hologram.material_override = BridgeRadar.create_material()
-	hologram.position = Vector3(0, 1.17, -2.98)
-	hologram.rotation.x = -0.5
-	hologram.name = "Hologram"
-	hologram.hide()
-	_console.add_child(hologram)
-	# Экраны пульта у самых глаз: обычное свечение слепило бы.
-	var console: MeshInstance3D = _console
-	for i in console.mesh.get_surface_count():
-		var material := console.mesh.surface_get_material(i) as StandardMaterial3D
-		if material and material.emission_enabled:
-			material = material.duplicate()
-			material.albedo_color = Color(0.02, 0.06, 0.09)
-			material.emission_energy_multiplier = 0.22
-			console.set_surface_override_material(i, material)
-	var lamp := OmniLight3D.new()
-	lamp.light_color = Team.COLORS[town.get_parent().team].lerp(Color.WHITE, 0.2)
-	lamp.light_energy = 1.4
-	lamp.omni_range = 7.0
-	lamp.position.y = 2.0
-	add_child(lamp)
-	# Пульт виден, только когда за ним кто-то стоит: иначе мешал бы ходить.
-	_console.hide()
+	_build()
 	for i in 2:
 		_lifts.append(CabinLift.create(self, PI / 8.0 + PI * i))
 		town.add_child.call_deferred(_lifts[i])
 	fit()
+
+
+## Рубка: стены, стекло, стол с картой и экран командира.
+func _build() -> void:
+	var team: int = get_team()
+	var glow: Color = TowerLook.get_glow(team)
+	_model = TowerLook.MODEL.instantiate()
+	add_child(_model)
+	for part: Node in _model.get_children():
+		if part.name not in TowerLook.CABIN:
+			part.free()
+		else:
+			TowerLook.dress(part, team)
+	_guns = _model.find_child("Guns")
+	_glass = ShaderMaterial.new()
+	_glass.shader = TowerLook.GLASS
+	_glass.set_shader_parameter("tint", glow)
+	var glass: MeshInstance3D = _model.find_child("Glass")
+	glass.material_override = _glass
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_table = BridgeRadar.create_table(glow.lightened(0.2))
+	_table.rotation.x = -PI / 2.0
+	_table.position.y = 1.0
+	_model.add_child(_table)
+	_lamp = OmniLight3D.new()
+	_lamp.light_color = glow.lerp(Color.WHITE, 0.55)
+	_lamp.light_energy = 1.1
+	_lamp.omni_range = 6.5
+	_lamp.position.y = 2.5
+	add_child(_lamp)
+	var tube := CylinderMesh.new()
+	tube.top_radius = 5.7
+	tube.bottom_radius = 4.7
+	tube.height = 3.4
+	tube.radial_segments = 64
+	tube.cap_top = false
+	tube.cap_bottom = false
+	var screen := ShaderMaterial.new()
+	screen.shader = EYE_SHELL
+	screen.set_shader_parameter("tint", glow.lerp(Color.WHITE, 0.25))
+	tube.material = screen
+	_eye = MeshInstance3D.new()
+	_eye.mesh = tube
+	_eye.position.y = 1.7
+	_eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_eye.hide()
+	add_child(_eye)
+	var form := ConcavePolygonShape3D.new()
+	form.backface_collision = true
+	form.set_faces(Transform3D(get_place().basis) * glass.mesh.get_faces())
+	var shape := CollisionShape3D.new()
+	shape.shape = form
+	_wall = CabinGlass.new()
+	_wall.add_to_group(GLASS_GROUP)
+	_wall.collision_mask = 0
+	_wall.add_child(shape)
+	town.add_child.call_deferred(_wall)
+
+
+## Стены видят все, кроме самого командира: у него вместо них экран.
+func _show_walls() -> void:
+	if _model == null:
+		return
+	var is_eye: bool = is_manual and not is_outside and _camera.current
+	for part: Node3D in _model.get_children():
+		if part.name in TowerLook.CABIN and part != _guns:
+			part.visible = not is_eye and TowerLook.has_part(part.name, town.level)
+	_table.visible = not is_eye
+	_lamp.visible = not is_eye
+	if is_eye == _eye.visible:
+		return
+	_eye.visible = is_eye
+	if _eye_tween:
+		_eye_tween.kill()
+	if is_eye:
+		_set_eye(0.0)
+		_eye_tween = create_tween()
+		_eye_tween.tween_method(_set_eye, 0.0, 1.0, 0.7).set_trans(Tween.TRANS_SINE)
+
+
+func _set_eye(power: float) -> void:
+	((_eye.mesh as CylinderMesh).material as ShaderMaterial).set_shader_parameter("power", power)
+
+
+## Стекло расходится перед героем: подъём, спуск и выстрел вплотную.
+func _part_glass() -> void:
+	var gate := Vector4.ZERO
+	var near: float = 1.5
+	for hero: Player in get_tree().get_nodes_in_group("player"):
+		if hero.is_inside or not hero.visible:
+			continue
+		var own: Vector3 = global_transform.affine_inverse() * (hero.global_position + Vector3.UP * 1.1)
+		if own.y < -1.0 or own.y > 4.0:
+			continue
+		var flat := Vector2(own.x, own.z)
+		var wall: float = lerpf(4.66, 5.7, clampf((own.y - 0.28) / 2.94, 0.0, 1.0))
+		var away: float = absf(flat.length() - wall)
+		if away < near:
+			near = away
+			flat = flat.normalized() * wall
+			gate = Vector4(flat.x, own.y, flat.y, 1.25 * smoothstep(1.5, 0.7, away))
+	_glass.set_shader_parameter("gate", gate)
 
 
 func is_open() -> bool:
@@ -157,7 +241,7 @@ func is_in_cabin(point: Vector3) -> bool:
 	if not is_open():
 		return false
 	var own: Vector3 = (town.global_transform * get_place()).affine_inverse() * point
-	return own.y > -0.3 and own.y < 2.4 and Vector2(own.x, own.z).length() < 4.3
+	return own.y > -0.3 and own.y < 2.4 and Vector2(own.x, own.z).length() < CABIN_RADIUS
 
 
 ## Может ли герой спуститься из рубки по лучу прямо сейчас.
@@ -181,29 +265,37 @@ func leave_cabin(hero: Player) -> void:
 	if not can_leave(hero):
 		return
 	# Прыжок в сторону взгляда прямо из окна: раньше героя везло к ближнему лучу, и это было долго.
-	# Сторона округляется до окна (их шестнадцать), иначе герой летел сквозь стойку.
+	# Сторона округляется до проёма, иначе герой летел бы сквозь стойку.
 	var look: Vector3 = -hero.get_viewport().get_camera_3d().global_basis.z
 	var own: Vector3 = town.global_basis.orthonormalized().inverse() * look
-	var turn: float = snappedf(atan2(own.x, own.z), TAU / 16.0)
-	var way: Vector3 = town.global_basis.orthonormalized() * Vector3(sin(turn), 0.0, cos(turn))
+	var way: Vector3 = _get_bay(own)
 	# Садимся дальше лучей подъёма, иначе луч сразу увезёт обратно.
 	var reach: float = maxf((town.get_parent() as Structure).radius + 2.4, CabinLift.AWAY * town.get_scale_factor() + CabinLift.RADIUS + 0.6)
-	hero.hop_down(town.global_position, reach, way)
+	hero.hop_down(town.global_position, reach, way, [_wall.get_rid()])
 
 
-## Дорога в рубку с земли: вверх вдоль стены и внутрь через ближнее окно.
-## Окон шестнадцать, между ними стойки, поэтому сторону округляем до окна.
+## Середина ближнего проёма между стойками: направление от базы, в мире.
+func _get_bay(own: Vector3) -> Vector3:
+	var turn: float = (floorf(atan2(own.x, own.z) / BAY) + 0.5) * BAY
+	return (town.global_basis.orthonormalized() * Vector3(sin(turn), 0.0, cos(turn))).normalized()
+
+
+## Дорога в рубку с земли: вверх вдоль стены и внутрь через ближний проём.
+## Ровно между проёмами стоят орудия и пилоны, поэтому путь их не задевает.
 func get_way_up(from: Vector3) -> Curve3D:
 	var cabin: Transform3D = town.global_transform * get_place()
 	var size: float = get_place().basis.get_scale().x
-	var own: Vector3 = town.global_transform.affine_inverse() * from
-	var turn: float = snappedf(atan2(own.x, own.z), TAU / 16.0)
-	var way: Vector3 = (town.global_basis.orthonormalized() * Vector3(sin(turn), 0.0, cos(turn))).normalized()
+	var way: Vector3 = _get_bay(town.global_transform.affine_inverse() * from)
+	var over: Vector3 = cabin.origin + way * 6.3 * size + Vector3.UP * 0.95 * size
+	var side: Vector3 = town.global_position + way * maxf((town.get_parent() as Structure).radius + 1.0, 6.8 * size)
+	side.y = maxf(lerpf(from.y, over.y, 0.55), from.y)
 	var path := Curve3D.new()
-	path.add_point(from, Vector3.ZERO, Vector3.UP * 2.0)
-	path.add_point(cabin.origin + way * 5.6 * size + Vector3.UP * 0.86 * size, Vector3.DOWN * 2.0, Vector3.UP * 0.2 - way * 0.5)
-	path.add_point(cabin.origin + way * 3.7 * size + Vector3.UP * 0.84 * size, way * 0.5, -way * 0.4)
-	path.add_point(cabin.origin + way * 2.4 * size + Vector3.UP * 0.12, (way + Vector3.UP) * 0.4)
+	path.add_point(from, Vector3.ZERO, Vector3.UP * 1.5)
+	if over.y - from.y > 4.0:
+		path.add_point(side, Vector3.DOWN * 1.8, Vector3.UP * 1.8)
+	path.add_point(over, Vector3.DOWN * 1.6, Vector3.UP * 0.3 - way * 0.6)
+	path.add_point(cabin.origin + way * 4.2 * size + Vector3.UP * 0.55 * size, way * 0.6, -way * 0.4)
+	path.add_point(cabin.origin + way * 3.0 * size + Vector3.UP * 0.1, (way + Vector3.UP) * 0.3)
 	return path
 
 
@@ -222,6 +314,10 @@ func fit() -> void:
 		position.y = height
 	for lift: CabinLift in _lifts:
 		lift.fit()
+	if _wall:
+		_wall.position = place.origin
+		_wall.set_up(visible)
+		_show_walls()
 
 
 func get_team() -> int:
@@ -272,8 +368,20 @@ func _process(delta: float) -> void:
 		return
 	_guns.rotation.y = lerp_angle(_guns.rotation.y, _yaw, 1.0 - exp(-14.0 * delta))
 	if not is_manual:
+		var hero: Player = Player.find_local(get_tree())
+		if hero == null or hero.global_position.distance_to(global_position) > 60.0:
+			return
+		_part_glass()
+		if _model.has_node("Halo"):
+			(_model.get_node("Halo") as Node3D).rotation.y += delta * 0.5
+		_table_time -= delta
+		if _table_time <= 0.0 and is_in_cabin(hero.global_position):
+			_table_time = 0.1
+			BridgeRadar.update(_table, get_tree(), town.global_position, town.global_rotation.y, get_team())
 		return
-	_console.rotation.y = _yaw
+	# С мостика можно взглянуть на карту сверху (Tab): тогда стены снова на месте.
+	if _eye.visible != (not is_outside and _camera.current):
+		_show_walls()
 	var turn := Basis.from_euler(Vector3(_pitch, _yaw, 0.0))
 	if is_outside:
 		_camera.position = Vector3.UP * 3.5 + turn * Vector3(0.0, 2.0, 17.0)
@@ -284,7 +392,6 @@ func _process(delta: float) -> void:
 	_camera.basis = turn
 	var is_zoomed: bool = is_controlled and Input.is_action_pressed("sprint")
 	_camera.fov = lerpf(_camera.fov, ZOOM_FOV if is_zoomed else FOV, 1.0 - exp(-12.0 * delta))
-	BridgeRadar.update(_console.get_node("Hologram"), get_tree(), town.global_position, _yaw, get_team())
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -293,9 +400,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		var turn: Vector2 = event.screen_relative * deg_to_rad(0.1) * GameSettings.mouse_speed * (_camera.fov / FOV)
 		_yaw -= turn.x
-		_pitch = clampf(_pitch - turn.y, -1.1, 0.9)
+		_pitch = clampf(_pitch - turn.y, -1.35, 1.1)
 	elif event.is_action_pressed("toggle_view"):
 		is_outside = not is_outside
+		_show_walls()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("jump"):
 		is_auto = not is_auto
@@ -313,7 +421,7 @@ func start(view: BridgeView) -> void:
 	_view.bridge = self
 	_wait_for_release = true
 	_camera.make_current()
-	_console.get_node("Hologram").show()
+	_show_walls()
 
 
 func stop() -> void:
@@ -322,8 +430,7 @@ func stop() -> void:
 	locks.clear()
 	if _view:
 		_view.bridge = null
-	if _console:
-		_console.get_node("Hologram").hide()
+	_show_walls()
 
 
 func get_camera() -> Camera3D:
@@ -486,7 +593,7 @@ func _launch_volley(paths: Array[NodePath], is_real: bool) -> void:
 		rocket.agility = 6.5
 		get_tree().current_scene.add_child(rocket)
 		var side := Basis(Vector3.UP, PI / 4.0 + PI / 2.0 * (i % 4))
-		rocket.launch(global_transform * (side * Vector3(randf_range(-0.5, 0.5), 2.9, -4.0)), (side * Vector3(0.0, 1.1, -1.0)).normalized(), i * 0.06)
+		rocket.launch(global_transform * (side * Vector3(randf_range(-0.4, 0.4), 4.25, -4.1)), (side * Vector3(0.0, 1.1, -1.0)).normalized(), i * 0.06)
 	_play(preload("res://assets/audio/turret_rocket.wav"), -1.0)
 
 
@@ -543,9 +650,11 @@ func set_driver(peer: int) -> void:
 	for hero: Player in get_tree().get_nodes_in_group("player"):
 		if hero.peer_id == driver or hero.peer_id == peer:
 			hero.set_inside(hero.peer_id == peer)
+	var was_busy: bool = driver != 0
 	driver = peer
-	if _console:
-		_console.visible = peer != 0
+	# Рубку, где сидит командир, видно издалека: по стеклу бегут соты.
+	if _glass and was_busy != (peer != 0):
+		create_tween().tween_method(func(value: float) -> void: _glass.set_shader_parameter("busy", value), float(was_busy), float(peer != 0), 0.6)
 	town.refresh_boosts()
 	if peer != 0:
 		_play(preload("res://assets/audio/base_upgrade.wav"), -10.0)
@@ -597,7 +706,7 @@ func _use_power(id: String, point: Vector3, who: NodePath, luck: int) -> void:
 			dome.life_time = DOME_TIME
 			dome.color = Color(0.4, 0.85, 1.0)
 			get_tree().current_scene.add_child(dome)
-			dome.cover(DOME_RADIUS * scale.x, CoreTown.TOP[town.level - 1] * town.get_scale_factor() + 1.5)
+			dome.cover(DOME_RADIUS * scale.x, town.get_top() + 1.5)
 			dome.global_position = town.global_position + Vector3.UP * dome.position.y
 		"cannon":
 			town.sweep_laser(point)
@@ -629,7 +738,7 @@ func _start_barrage(point: Vector3, luck: int, damage: int) -> void:
 		shell.flight_time = 1.3 + i * 0.13
 		shell.arc_height = 12.0
 		get_tree().current_scene.add_child(shell)
-		shell.launch(global_position + Vector3.UP * 3.0, spot, damage)
+		shell.launch(global_position + Vector3.UP * 4.4, spot, damage)
 
 
 ## Луч ремонта тянется к каждой своей башне. Башни чинит целиком, базе возвращает пятую часть.
@@ -639,7 +748,7 @@ func _repair(is_host: bool) -> void:
 		if turret.team != get_team() or not turret.health.is_alive():
 			continue
 		if Network.mode != Network.Mode.SERVER:
-			Lightning.strike(get_tree().current_scene, global_position + Vector3.UP * 2.8, turret.global_position + Vector3.UP, Color(0.35, 1.0, 0.5))
+			Lightning.strike(get_tree().current_scene, global_position + Vector3.UP * 5.0, turret.global_position + Vector3.UP, Color(0.35, 1.0, 0.5))
 		if is_host:
 			turret.health.restore()
 	if is_host:

@@ -7,7 +7,6 @@ extends CanvasLayer
 @export var commander: Commander
 
 const STAGE: PackedScene = preload("res://scenes/defense/model_stage.tscn")
-const FORT: PackedScene = preload("res://assets/models/center_base/fort.glb")
 
 var _rows: Dictionary[String, Array] = {}
 var _stage: ModelStage
@@ -87,12 +86,7 @@ func _on_changed() -> void:
 
 ## Крепость такой, какой она станет после покупки.
 func _show_model() -> void:
-	var model: Node3D = FORT.instantiate()
-	var shown: int = mini(_town.level + 1, CoreTown.MAX_LEVEL)
-	for i in range(1, 6):
-		model.find_child("L%d" % i).visible = i <= shown
-	model.find_child("Halo").visible = shown >= 5
-	_stage.show_model(model)
+	_stage.show_model(TowerLook.create(mini(_town.level + 1, CoreTown.MAX_LEVEL), (_town.get_parent() as Structure).team))
 
 
 func _add_row(id: String) -> void:

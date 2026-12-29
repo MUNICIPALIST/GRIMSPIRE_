@@ -14,7 +14,6 @@ const NUKE_RANGE: float = 34.0
 const NUKE_COOLDOWN: float = 25.0
 const STAGE: PackedScene = preload("res://scenes/defense/model_stage.tscn")
 const HERO_MODEL: PackedScene = preload("res://assets/models/hero/hero.glb")
-const CORE_MODEL: PackedScene = preload("res://assets/models/center_base/fort.glb")
 const SKELETON: NodePath = ^"Robot_Skeleton/Skeleton3D"
 ## Порядок карточек в магазине.
 const ITEMS: Array[String] = ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "blade", "nuke", "jetpack", "armor", "speed", "regen", "shield", "guards", "wave", "train", "train_guns", "train_ring", "train_field", "train_lance", "train_shot", "core"] + VEHICLES
@@ -467,12 +466,9 @@ func _create_model(item: String) -> Node3D:
 	return parts
 
 
-## База первого уровня: остальные части крепости в магазине не нужны.
+## Вышка второго уровня: с неё у базы появляется рубка.
 func _create_core_model() -> Node3D:
-	var model: Node3D = CORE_MODEL.instantiate()
-	for part: String in ["L2", "L3", "L4", "L5", "Halo"]:
-		model.find_child(part).hide()
-	return model
+	return TowerLook.create(2)
 
 
 func _create_nuke_model() -> Node3D:

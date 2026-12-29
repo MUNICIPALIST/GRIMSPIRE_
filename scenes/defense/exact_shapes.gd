@@ -10,7 +10,7 @@ const COARSE_LAYER: int = 32
 const WORLD_LAYER: int = 1
 ## Для каких вещей нужна точная форма: слово в названии блока.
 const KINDS: Array[String] = ["Ridge", "Watch", "Drill", "Dish", "Habitat", "Truck", "Train", "Container", "Box"]
-const FORT: PackedScene = preload("res://assets/models/center_base/fort.glb")
+const FORT: PackedScene = preload("res://assets/models/center_base/command.glb")
 
 static var _shapes: Dictionary[Mesh, Shape3D] = {}
 static var _forts: Dictionary[String, Shape3D] = {}
@@ -152,15 +152,17 @@ static func get_fort(town: Node) -> Shape3D:
 		var size := Basis.from_scale(Vector3.ONE * town.get_scale_factor())
 		var fort: Node = FORT.instantiate()
 		for mesh: MeshInstance3D in fort.find_children("*", "MeshInstance3D", true, false):
-			var part: String = mesh.name
-			if part.begins_with("L") and int(part.substr(1)) > town.level or part == "Halo" and town.level < 5:
+			if mesh.name in TowerLook.CABIN or not TowerLook.has_part(mesh.name, town.level):
 				continue
 			faces.append_array(Transform3D(size) * mesh.transform * mesh.mesh.get_faces())
+		if town.bridge.is_open():
+			# Стекло и тонкие стойки в форму не входят: сквозь них стреляют.
+			for part: String in ["Shell", "Table", "Mast", "Crown"]:
+				if TowerLook.has_part(part, town.level):
+					faces.append_array(town.bridge.get_place() * (fort.find_child(part) as MeshInstance3D).mesh.get_faces())
 		fort.free()
 		# load, а не BaseBridge.MODEL: прямая ссылка замкнула бы скрипты в круг.
 		var top: Node = load("res://assets/models/center_base/bridge.glb").instantiate()
-		if town.bridge.is_open():
-			faces.append_array(town.bridge.get_place() * (top.find_child("Shell") as MeshInstance3D).mesh.get_faces())
 		var nest: PackedVector3Array = (top.find_child("Nest") as MeshInstance3D).mesh.get_faces()
 		for place: Transform3D in town.get_nest_places():
 			faces.append_array(place * nest)

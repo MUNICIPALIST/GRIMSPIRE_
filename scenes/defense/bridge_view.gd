@@ -8,6 +8,10 @@ const RED := Color(1.0, 0.32, 0.22)
 const DIM := Color(0.692, 0.692, 0.692, 0.55)
 const BOX := Vector2(104, 50)
 const GAP: float = 6.0
+## Клинья врагов за краем экрана: сколько сторон, как далеко видно и радиус круга.
+const SECTORS: int = 24
+const THREAT_RANGE: float = 140.0
+const THREAT_RING: float = 118.0
 
 var bridge: BaseBridge:
 	set(value):
@@ -63,6 +67,7 @@ func _draw() -> void:
 		return
 	_draw_sight(size * 0.5)
 	_draw_targets()
+	_draw_threats(size * 0.5)
 	_draw_powers()
 
 
@@ -108,6 +113,36 @@ func _draw_targets() -> void:
 			draw_line(corners[i], corners[i + 1], color, 2.0 if is_locked or is_focus else 1.0, true)
 		if is_locked or is_focus:
 			_write(point + Vector2(0, reach + 14.0), "%d" % roundi(far) + " " + tr("м"), 12, color)
+
+
+## Враги за краем экрана: клинья вокруг прицела показывают, куда повернуться.
+## Чем ближе враг, тем ярче и длиннее клин.
+func _draw_threats(middle: Vector2) -> void:
+	var camera: Camera3D = bridge.get_camera()
+	var from: Vector3 = camera.global_position
+	var forward: Vector3 = -camera.global_basis.z
+	var half: float = atan(tan(deg_to_rad(camera.fov * 0.5)) * size.x / size.y)
+	var nearest := PackedFloat32Array()
+	nearest.resize(SECTORS)
+	nearest.fill(INF)
+	for robot: Robot in get_tree().get_nodes_in_group("enemies"):
+		if robot.team == bridge.get_team() or not robot.health.is_alive() or robot.is_cloaked:
+			continue
+		var offset: Vector3 = robot.global_position - from
+		var turn: float = Vector2(forward.x, forward.z).angle_to(Vector2(offset.x, offset.z))
+		if absf(turn) > half:
+			var sector: int = posmod(roundi(turn / TAU * SECTORS), SECTORS)
+			nearest[sector] = minf(nearest[sector], offset.length())
+	for i in SECTORS:
+		if nearest[i] > THREAT_RANGE:
+			continue
+		var power: float = 1.0 - nearest[i] / THREAT_RANGE
+		var way: Vector2 = Vector2.UP.rotated(TAU * i / SECTORS)
+		var side: Vector2 = way.orthogonal() * (5.0 + 6.0 * power)
+		var tip: Vector2 = middle + way * (THREAT_RING + 12.0 + 12.0 * power)
+		var color := Color(RED, 0.35 + 0.6 * power)
+		draw_line(middle + way * THREAT_RING + side, tip, color, 2.5, true)
+		draw_line(middle + way * THREAT_RING - side, tip, color, 2.5, true)
 
 
 func _draw_powers() -> void:

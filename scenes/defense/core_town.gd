@@ -19,20 +19,20 @@ const HEALTH: Array[int] = [0, 120, 280, 480, 750]
 const INCOME: Array[float] = [1.5, 3.0, 5.0, 7.5, 10.0]
 const RADIUS: Array[float] = [3.4, 4.4, 5.7, 5.7, 6.9]
 ## Из чего сложено столкновение башни на каждом уровне: радиус, низ, верх.
-## Повторяет модель: широкие стены внизу, тонкая башня, корона и шпиль.
+## Повторяет модель: броневой пояс внизу, тонкий ствол, рубка и главное орудие.
 const SOLIDS: Array[Array] = [
-	[[3.2, 0.0, 3.0], [2.65, 3.0, 7.7]],
-	[[4.5, 0.0, 2.4], [2.65, 2.4, 8.4], [4.2, 8.7, 11.8]],
-	[[5.0, 0.0, 2.4], [2.65, 2.4, 8.4], [4.2, 8.7, 11.8]],
-	[[5.0, 0.0, 2.4], [2.65, 2.4, 10.0], [4.7, 10.0, 12.0], [1.9, 12.0, 13.5], [4.2, 13.5, 16.6]],
-	[[6.8, 0.0, 2.6], [2.65, 2.6, 10.0], [4.7, 10.0, 12.0], [4.2, 13.5, 16.6], [1.9, 16.6, 20.3], [1.9, 12.0, 13.5]],
+	[[3.2, 0.0, 2.6], [2.3, 2.6, 9.0]],
+	[[4.5, 0.0, 2.4], [2.3, 2.4, 8.4], [4.2, 8.7, 12.9]],
+	[[5.0, 0.0, 2.4], [2.3, 2.4, 8.4], [4.2, 8.7, 12.9]],
+	[[5.0, 0.0, 2.4], [2.3, 2.4, 13.4], [4.2, 13.5, 17.7]],
+	[[6.8, 0.0, 2.2], [2.3, 2.2, 13.4], [4.2, 13.5, 17.7], [1.7, 17.7, 21.4]],
 ]
 ## Четыре пилона с пулемётами: место, ширина и высота.
-const PYLON := Vector3(3.05, 6.5, 3.05)
+const PYLON := Vector3(3.3, 5.3, 3.3)
 const PYLON_SIZE: float = 1.75
 const HEIGHT: Array[float] = [5.0, 8.0, 8.0, 13.0, 13.0]
 ## Верх щита над землёй: чуть выше самой высокой детали уровня.
-const TOP: Array[float] = [9.0, 15.0, 15.0, 19.5, 22.5]
+const TOP: Array[float] = [11.0, 15.0, 15.0, 19.5, 22.5]
 ## Что открывает уровень.
 const NEWS: Array[String] = [
 	"",
@@ -54,8 +54,8 @@ const RESEARCH: Dictionary[String, Array] = {
 const SMALL: float = 0.72
 ## Доход в «Двух базах» и без того есть, поэтому здесь половина.
 const BASES_INCOME: float = 0.5
-const GUN_POINTS: Array[Vector3] = [Vector3(3.43, 6.52, 3.43), Vector3(-3.43, 6.52, 3.43), Vector3(-3.43, 6.52, -3.43), Vector3(3.43, 6.52, -3.43)]
-const CROWN_POINTS: Array[Vector3] = [Vector3(0, 11.5, 3.4), Vector3(0, 11.5, -3.4), Vector3(3.4, 11.5, 0), Vector3(-3.4, 11.5, 0)]
+const GUN_POINTS: Array[Vector3] = [Vector3(3.43, 5.42, 3.43), Vector3(-3.43, 5.42, 3.43), Vector3(-3.43, 5.42, -3.43), Vector3(3.43, 5.42, -3.43)]
+const CROWN_POINTS: Array[Vector3] = [Vector3(0, 10.0, 4.9), Vector3(0, 10.0, -4.9), Vector3(4.9, 10.0, 0), Vector3(-4.9, 10.0, 0)]
 ## Гнёзда на стенах для башен игрока: место и с какого уровня базы.
 const MOUNTS: Array[Array] = [
 	[Vector3(0, 2.45, 4.6), 2], [Vector3(4.6, 2.45, 0), 2], [Vector3(0, 2.45, -4.6), 2], [Vector3(-4.6, 2.45, 0), 2],
@@ -73,7 +73,8 @@ const LASER_TICK: float = 0.15
 const LASER_WIDTH: float = 5.0
 const LASER_NEAR: float = 12.0
 const LASER_FAR: float = 110.0
-const CRYSTAL: Vector3 = Vector3(0, 18.4, 0)
+## Середина шара главного орудия над полом рубки.
+const CRYSTAL: Vector3 = Vector3(0, 6.0, 0)
 const RAY: PackedScene = preload("res://scenes/weapons/laser_beam.tscn")
 
 var level: int = 1
@@ -119,6 +120,17 @@ func _exit_tree() -> void:
 
 func get_scale_factor() -> float:
 	return SMALL if Network.is_bases else 1.0
+
+
+## Шар над крышей рубки: оттуда бьют главное орудие и лазерный залп.
+func get_crystal() -> Vector3:
+	return bridge.get_place() * CRYSTAL
+
+
+## Верх базы вместе с рубкой: до него достаёт щит, над ним пролетают враги.
+func get_top() -> float:
+	var factor: float = get_scale_factor()
+	return TOP[level - 1] * (factor if factor >= 1.0 or not bridge.is_open() else factor * BaseBridge.ROOMY)
 
 
 ## Доход в секунду на этом уровне.
@@ -205,7 +217,7 @@ func _apply() -> void:
 		_cabin = bridge.get_place() if bridge.is_open() else Transform3D()
 		if is_inside_tree() and _core.is_inside_tree():
 			get_tree().call_group("navigation_area", "rebuild")
-	_core.guard.fit(_core.radius, TOP[level - 1] * factor)
+	_core.guard.fit(_core.radius, get_top())
 	bridge.fit()
 	_show_nests()
 	refresh_boosts()
@@ -253,7 +265,7 @@ func _find_guest() -> Vector3:
 	if hero == null or _cabin == Transform3D() or not bridge.is_open():
 		return Vector3.INF
 	var own: Vector3 = _cabin.affine_inverse() * to_local(hero.global_position)
-	return own if own.y > -0.3 and own.y < 2.4 and Vector2(own.x, own.z).length() < 4.3 else Vector3.INF
+	return own if own.y > -0.3 and own.y < 2.4 and Vector2(own.x, own.z).length() < BaseBridge.CABIN_RADIUS else Vector3.INF
 
 
 ## Где на стенах стоят гнёзда, относительно базы.
@@ -321,7 +333,7 @@ func _build_solids(factor: float) -> void:
 
 
 ## На сервере моделей нет, а роботы там решают, видят ли героя. Поэтому вместо
-## сплошного цилиндра рубки ставим пол, крышу, столб и подоконники.
+## сплошного цилиндра рубки ставим пол, крышу, стол и порожек у стекла.
 func _open_cabin() -> void:
 	if not bridge.is_open():
 		return
@@ -329,7 +341,7 @@ func _open_cabin() -> void:
 	for solid: CollisionShape3D in _solids + [_core.get_node("Shape") as CollisionShape3D]:
 		if solid.shape is CylinderShape3D and absf(solid.shape.radius - 4.2 * get_scale_factor()) < 0.01:
 			solid.disabled = true
-	for row: Array in [[4.15, -0.4, 0.02], [4.7, 2.3, 2.7], [1.35, 0.0, 2.3]]:
+	for row: Array in [[4.6, -0.6, 0.0], [5.9, 3.2, 3.8], [0.8, 0.0, 0.9]]:
 		var solid: CollisionShape3D = _add_solid()
 		var form := CylinderShape3D.new()
 		form.radius = row[0] * place.basis.x.x
@@ -339,11 +351,11 @@ func _open_cabin() -> void:
 	for i in 16:
 		var solid: CollisionShape3D = _add_solid()
 		var form := BoxShape3D.new()
-		form.size = Vector3(1.7, 0.78, 0.7) * place.basis.x.x
+		form.size = Vector3(1.9, 0.3, 0.2) * place.basis.x.x
 		solid.shape = form
 		var turn := Basis(Vector3.UP, TAU * i / 16.0)
 		solid.basis = turn
-		solid.position = place * (turn * Vector3(0, 0.39, 3.95))
+		solid.position = place * (turn * Vector3(0, 0.15, 4.6))
 
 
 func _add_solid() -> CollisionShape3D:
@@ -452,7 +464,7 @@ func _fire_cannon(point: Vector3) -> void:
 	if not is_inside_tree() or level < MAX_LEVEL:
 		return
 	if Network.mode != Network.Mode.SERVER:
-		var from: Vector3 = global_position + CRYSTAL * get_scale_factor()
+		var from: Vector3 = to_global(get_crystal())
 		var beam: LaserBeam = RAY.instantiate()
 		beam.fade_time = 0.5
 		add_child(beam)
@@ -475,7 +487,7 @@ func _fire_cannon(point: Vector3) -> void:
 func sweep_laser(point: Vector3) -> void:
 	var way: Vector3 = (point - global_position) * Vector3(1, 0, 1)
 	way = way.normalized() if way.length() > 1.0 else -global_basis.z
-	var from: Vector3 = global_position + Vector3.UP * TOP[level - 1] * get_scale_factor()
+	var from: Vector3 = to_global(get_crystal())
 	var start: Vector3 = global_position * Vector3(1, 0, 1) + way * LASER_NEAR
 	var end: Vector3 = global_position * Vector3(1, 0, 1) + way * LASER_FAR
 	var beam: Node3D = null

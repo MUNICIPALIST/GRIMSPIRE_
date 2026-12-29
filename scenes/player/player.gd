@@ -870,7 +870,8 @@ func _exit_tree() -> void:
 ## Прыжок вниз с рубки или площадки: быстрая дуга до земли в сторону взгляда.
 ## reach — на сколько метров от середины постройки приземлиться.
 ## wish — готовое направление (рубка даёт сторону ближнего окна), иначе берётся взгляд.
-func hop_down(middle: Vector3, reach: float, wish: Vector3 = Vector3.ZERO) -> void:
+## skip — что не считается преградой: стекло рубки герой пролетает насквозь.
+func hop_down(middle: Vector3, reach: float, wish: Vector3 = Vector3.ZERO, skip: Array[RID] = []) -> void:
 	var way: Vector3 = wish if wish != Vector3.ZERO else -_camera.global_basis.z * Vector3(1, 0, 1)
 	way = way.normalized() if way.length() > 0.1 else (global_position - middle) * Vector3(1, 0, 1)
 	way = way.normalized() if way.length() > 0.1 else Vector3.BACK
@@ -881,7 +882,7 @@ func hop_down(middle: Vector3, reach: float, wish: Vector3 = Vector3.ZERO) -> vo
 	var over: Vector3 = start + way * reach
 	# Если на пути скала или стена, приземляемся перед ней, а не внутри.
 	var from: Vector3 = Vector3(global_position.x, global_position.y + 1.2, global_position.z)
-	var wall: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(from, over + Vector3.UP * 1.2, solid, [get_rid()]))
+	var wall: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(from, over + Vector3.UP * 1.2, solid, skip + [get_rid()] as Array[RID]))
 	if wall:
 		var free: float = maxf(((wall.position - start) * Vector3(1, 0, 1)).length() - 0.9, 0.0)
 		over = start + way * minf(free, reach)

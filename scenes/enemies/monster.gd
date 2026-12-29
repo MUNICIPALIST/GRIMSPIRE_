@@ -85,7 +85,7 @@ func _get_base_roof() -> float:
 	var room: float = goal.radius + 14.0 + _visual.scale.y * 3.0
 	if far > room + BASE_APPROACH:
 		return 0.0
-	var top: float = goal.global_position.y + CoreTown.TOP[goal.town.level - 1] * goal.town.get_scale_factor() + BASE_MARGIN + _visual.scale.y * 3.0
+	var top: float = goal.global_position.y + goal.town.get_top() + BASE_MARGIN + _visual.scale.y * 3.0
 	# Подъём начинается заранее и плавно.
 	return lerpf(0.0, top, clampf((room + BASE_APPROACH - far) / BASE_APPROACH, 0.0, 1.0))
 

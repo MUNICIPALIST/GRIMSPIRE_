@@ -8,10 +8,19 @@ const MAX_POINTS: int = 40
 const RANGE: float = 90.0
 
 
-static func create_material() -> ShaderMaterial:
+## Круглая карта на столе посреди рубки.
+static func create_table(color: Color) -> MeshInstance3D:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.5 * 2.42, 1.5)
+	var table := MeshInstance3D.new()
+	table.mesh = quad
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
-	return material
+	material.set_shader_parameter("is_table", true)
+	material.set_shader_parameter("tint", color)
+	table.material_override = material
+	table.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return table
 
 
 static func update(mesh: MeshInstance3D, tree: SceneTree, center: Vector3, yaw: float, team: int) -> void:

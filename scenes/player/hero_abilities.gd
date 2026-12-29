@@ -137,9 +137,18 @@ func _unhandled_input(event: InputEvent) -> void:
 func _throw_hook() -> void:
 	var from: Vector3 = _hero.get_aim_point()
 	var direction: Vector3 = from.direction_to(_hero.get_look_point())
-	var wall: Dictionary = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + direction * HOOK_RANGE, SOLID_LAYERS))
+	var wall: Dictionary = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + direction * HOOK_RANGE, SOLID_LAYERS, _get_glass()))
 	if wall and wall.collider.collision_layer & 1 and from.distance_to(wall.position) > 3.0:
+		get_tree().call_group(BaseBridge.GLASS_GROUP, "open_for", 1.5)
 		_use(from, wall.position)
+
+
+## Стекло рубки способностям не преграда, как и выстрелам.
+func _get_glass() -> Array[RID]:
+	var glass: Array[RID] = []
+	for wall: CollisionObject3D in get_tree().get_nodes_in_group(BaseBridge.GLASS_GROUP):
+		glass.append(wall.get_rid())
+	return glass
 
 
 ## Форсаж: стреляем быстрее и бежим быстрее.
@@ -457,7 +466,7 @@ func _choose_point() -> void:
 	var distance: float = minf(chest.distance_to(target), RANGES[selected])
 	var direction: Vector3 = chest.direction_to(target)
 	# Смотрим от груди героя: сквозь стену прыгнуть нельзя.
-	var wall: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(chest, chest + direction * distance, SOLID_LAYERS))
+	var wall: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(chest, chest + direction * distance, SOLID_LAYERS, _get_glass()))
 	_point = wall.position + wall.normal * 0.6 if wall else chest + direction * distance
 	var ground: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(_point + Vector3.UP * 0.3, _point + Vector3.DOWN * 40.0, 1))
 	_is_point_good = not ground.is_empty()

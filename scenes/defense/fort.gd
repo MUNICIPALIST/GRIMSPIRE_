@@ -1,12 +1,13 @@
 extends Node3D
-## Вид базы: пять уровней крепости. Нижние остаются, новые вырастают вокруг.
+## Вид базы: пять уровней крепости под рубкой. Нижние остаются, новые вырастают вокруг.
+## Рубку на вершине ставит BaseBridge, краски — TowerLook.
 ## Кольца вращаются, пока база цела, и тем медленнее, чем она слабее.
 
 @export var health: Health
 ## У каждой команды светится своим цветом, у синих — как в модели.
 @export var structure: Structure
 
-const SPEEDS: Dictionary[String, float] = {"Ring1": 0.5, "Ring2": -0.35, "Ring3": 0.7, "Halo": 0.4}
+const SPEEDS: Dictionary[String, float] = {"Ring1": 0.5, "Ring2": -0.35, "Ring3": 0.7}
 const LIGHTS: Array[float] = [16.0, 18.0, 20.0, 26.0, 34.0]
 
 var _level: int = 0
@@ -22,8 +23,13 @@ var _flags: BaseFlags
 func _ready() -> void:
 	for part: String in SPEEDS:
 		_spinners[_model.find_child(part) as Node3D] = SPEEDS[part]
-	if structure.team != Team.BLUE:
-		_paint()
+	# Рубка лежит в той же модели, но её ставит мостик: у него свой размер и своя высота.
+	for part: String in TowerLook.CABIN:
+		_model.find_child(part).free()
+	_light.light_color = TowerLook.get_glow(structure.team)
+	if Network.mode != Network.Mode.SERVER:
+		for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D"):
+			TowerLook.dress(mesh, structure.team)
 	if Network.mode != Network.Mode.SERVER:
 		_flags = BaseFlags.new()
 		_flags.team = structure.team
@@ -31,32 +37,17 @@ func _ready() -> void:
 	show_level(maxi(_level, 1))
 
 
-func _paint() -> void:
-	var own: Color = Color(1.0, 0.2, 0.08) if structure.team == Team.RED else Team.COLORS[structure.team]
-	var glow: StandardMaterial3D = null
-	for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D"):
-		for i in mesh.mesh.get_surface_count():
-			var material := mesh.mesh.surface_get_material(i) as StandardMaterial3D
-			if material == null or not material.emission_enabled:
-				continue
-			if glow == null:
-				glow = material.duplicate()
-				glow.emission = own
-				glow.albedo_color = own.lightened(0.12)
-			mesh.set_surface_override_material(i, glow)
-	_light.light_color = own
-
-
 ## Показывает уровень. Новые части выезжают из земли.
 func show_level(value: int) -> void:
 	var town: CoreTown = structure.town
 	_model.scale = Vector3.ONE * (town.get_scale_factor() if town else 1.0)
 	for i in range(1, 6):
-		for part: Node3D in [_model.find_child("L%d" % i)] + ([_model.find_child("Halo")] if i == 5 else []):
-			var is_new: bool = value >= i and not part.visible and _level > 0
-			part.visible = value >= i
-			if is_new:
-				_grow(part, i)
+		var part: Node3D = _model.find_child("L%d" % i)
+		var is_new: bool = value >= i and not part.visible and _level > 0
+		part.visible = value >= i
+		if is_new:
+			_grow(part, i)
+	_model.find_child("Cap").visible = value == 1
 	if _flags:
 		_flags.fit(CoreTown.RADIUS[value - 1], town.get_scale_factor() if town else 1.0, _level > 0)
 	_level = value
@@ -81,8 +72,8 @@ func charge(time: float) -> void:
 		_ball = OmniLight3D.new()
 		_ball.light_color = _light.light_color
 		_ball.omni_range = 22.0
-		_ball.position = CoreTown.CRYSTAL
-		_model.add_child(_ball)
+		add_child(_ball)
+	_ball.position = structure.town.get_crystal()
 	_charge = 1.0
 	_ball.light_energy = 0.0
 	var tween: Tween = create_tween()
