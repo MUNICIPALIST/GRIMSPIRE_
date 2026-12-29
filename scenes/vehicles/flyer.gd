@@ -239,6 +239,9 @@ func _seat() -> void:
 		return
 	_throttle = 0.0
 	_nose = 0.0
+	_last_speed = Vector3.ZERO
+	_push = Vector3.ZERO
+	_tilt = Vector2.ZERO
 	if _homing:
 		_homing.kill()
 	$Model.transform = Transform3D.IDENTITY
@@ -294,6 +297,9 @@ func _follow_hero(delta: float) -> float:
 
 func _animate(delta: float, moving: float) -> void:
 	var is_on: bool = driver != 0
+	if not _has_hero():
+		# Без пилота наклон никто не считает: возвращаем его к нулю сами.
+		_tilt = _tilt.lerp(Vector2.ZERO, 1.0 - exp(-4.0 * delta))
 	_dust.emitting = is_on and _height < 7.0
 	if _dust.emitting:
 		_dust.global_position = Vector3(global_position.x, global_position.y - _height + 0.2, global_position.z)

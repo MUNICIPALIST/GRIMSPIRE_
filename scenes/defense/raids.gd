@@ -48,7 +48,9 @@ func _physics_process(delta: float) -> void:
 	if _check_time <= 0.0:
 		_check_time = 0.5
 		for robot: Robot in get_tree().get_nodes_in_group("enemies"):
-			robot.reveal(robot.health.is_alive())
+			# Охрана аванпостов и штурмовые отряды в волну не входят: их не подсвечиваем и не торопим.
+			if not robot.has_post():
+				robot.reveal(robot.health.is_alive())
 
 
 ## Началась передышка.
@@ -135,7 +137,7 @@ func on_wave_thinned(left: int) -> void:
 		return
 	_show_last.rpc(true)
 	for robot: Robot in get_tree().get_nodes_in_group("enemies"):
-		if robot.health.is_alive() and not robot is Boss:
+		if robot.health.is_alive() and not robot is Boss and not robot.has_post():
 			robot.walk_speed *= LAST_SPEED
 
 

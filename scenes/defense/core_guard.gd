@@ -135,7 +135,7 @@ func restore(data: Array) -> void:
 ## Старый бой: поезд был одной покупкой из пяти ступеней. Раздаём её по модулям.
 static func upgrade_train(saved: Dictionary) -> Dictionary:
 	var old: int = int(saved.get("train", 0))
-	if old <= 1 or saved.has("train_guns"):
+	if old < 1 or saved.has("train_guns"):
 		return saved
 	var fresh: Dictionary = saved.duplicate()
 	fresh["train"] = 1

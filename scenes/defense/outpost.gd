@@ -272,6 +272,8 @@ func reset() -> void:
 	garrison = get_garrison_size() if holder == Team.RED else 0
 	is_raided = false
 	is_prize_taken = false
+	# Ставим заново, даже если хозяин и уровень прежние: поле должно вернуться целым.
+	_gun_state = -1
 	_place_guns()
 
 

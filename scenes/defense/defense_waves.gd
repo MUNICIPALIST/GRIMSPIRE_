@@ -245,6 +245,8 @@ var _kill_income: int = 0
 var _form: float = 0.0
 var _wave_core: int = -1
 var _wave_deaths: int = 0
+## Доля здоровья базы, потерянная за волну: меряем в её конце, до починки и улучшений.
+var _wave_lost: float = 0.0
 var fight_time: float = 0.0
 var next_wave_time: float = 0.0
 ## Особые условия ближайшей волны, см. WaveTwist.
@@ -711,7 +713,7 @@ func _update_threat() -> void:
 		return
 	var heroes: int = maxi(get_tree().get_nodes_in_group("player").size(), 1)
 	if _wave_core >= 0 and wave > 0:
-		var lost: float = float(_wave_core - core.health.current) / maxf(core.health.maximum, 1.0)
+		var lost: float = _wave_lost
 		if lost <= 0.02 and _wave_deaths == 0:
 			_form += 0.1
 		elif lost > 0.12 or _wave_deaths >= heroes * 2:
@@ -719,7 +721,12 @@ func _update_threat() -> void:
 		_form = clampf(_form, -0.2, 0.3)
 	_wave_core = core.health.current
 	_wave_deaths = 0
-	var extra: float = clampf(float(earned - _kill_income - credits_per_wave * wave) / maxf(_kill_income, 300.0), 0.0, 1.5)
+	_wave_lost = 0.0
+	# Вложенное — это потраченное: сколько пришло минус сколько лежит. Сравниваем с тем, что дают
+	# одни убийства и награда за волну: кто тратит ровно столько, получает обычных врагов.
+	var plain: float = maxf(_kill_income + credits_per_wave * wave, 300.0)
+	var spent: float = maxf(start_credits + earned - credits, 0.0)
+	var extra: float = clampf(spent / plain - 1.0, 0.0, 1.5)
 	var top: float = THREAT_HIGH_EASY if Difficulty.level < Difficulty.NORMAL else THREAT_HIGH
 	var before: float = threat
 	threat = move_toward(threat, clampf(1.0 + THREAT_WEALTH * extra + _form, THREAT_LOW, top), THREAT_STEP)
@@ -1105,6 +1112,7 @@ func _on_post_taken(post: Outpost, before: int, level_was: int) -> void:
 		_release(post.guards, _post_squads.get(index))
 		post.garrison = 0
 	else:
+		_drop_dead(post.raiders)
 		post.guards.assign(post.raiders)
 		post.raiders.clear()
 		post.garrison = post.guards.size()
@@ -1170,6 +1178,11 @@ func _tend_guards(post: Outpost, heroes: Array[Vector3], step: float) -> void:
 		if _guard_wait[index] >= GUARD_REFILL:
 			_guard_wait[index] = 0.0
 			post.garrison += 1
+	# Под живым полем охрана прикрыта и от того, что бьёт мимо купола (супер-башни, поезд): урон вдвое меньше.
+	if post.has_live_shield():
+		for guard: Variant in post.guards:
+			if is_instance_valid(guard) and guard.health.is_alive():
+				guard.ward(0.6)
 	var nearest: float = INF
 	for point: Vector3 in heroes:
 		nearest = minf(nearest, point.distance_to(post.global_position))
@@ -1196,6 +1209,9 @@ func _send_guard(post: Outpost) -> void:
 	# Сверх волны: чтобы она закончилась, охрану выбивать не обязательно. Цель остаётся базой, место держит пост.
 	var robot: Robot = send_extra(kind, place)
 	robot.take_post(place)
+	# За охрану не платят: она возвращается каждые 25 с, и это была бы бесконечная добыча.
+	# Награда — за сам захват аванпоста.
+	robot.bounty = 0
 	if number < Outpost.GARRISON_ELITE[post.level - 1] and robot.elite == Robot.Elite.NONE and kind not in CHAMPIONS:
 		robot.make_elite(randi_range(1, 3) as Robot.Elite)
 	post.guards.append(robot)
@@ -1224,15 +1240,19 @@ func _stir_posts(groups: Array) -> Array:
 	for post: Outpost in field_posts:
 		if post.holder != Team.RED:
 			continue
-		if wave % POST_GROW_WAVES == 0 and post.level < Outpost.MAX_LEVEL:
+		var strength: int = post.level
+		# Пока герои сбили поле или занимают круг, аванпост не растёт: иначе рост возвращал поле и срывал штурм.
+		var is_under_siege: bool = post.progress > 0.0 or (post.level >= 2 and not post.has_live_shield())
+		if wave % POST_GROW_WAVES == 0 and post.level < Outpost.MAX_LEVEL and not is_under_siege:
 			post.grow()
 			grown.append(post.letter)
 		if wave < POST_HELP_WAVE:
 			continue
 		var flat: Vector3 = post.global_position * Vector3(1, 0, 1)
 		var way: Vector3 = flat.direction_to(core.global_position * Vector3(1, 0, 1))
-		for i in post.level:
-			var place: Vector3 = flat + way * 12.0 + way.cross(Vector3.UP) * (i - (post.level - 1) * 0.5) * 1.6
+		# Подкрепление считаем по уровню до роста: иначе на волнах роста приходил бы двойной скачок.
+		for i in strength:
+			var place: Vector3 = flat + way * 12.0 + way.cross(Vector3.UP) * (i - (strength - 1) * 0.5) * 1.6
 			help.append([[[pool.pick_random() if pool else "robot", 1.0]], NavigationServer3D.map_get_closest_point(map, place)])
 	if not grown.is_empty() or not help.is_empty():
 		_tell_stir.rpc(", ".join(grown), help.size())
@@ -1661,6 +1681,8 @@ func _on_robot_died() -> void:
 	if _robots_left <= 0:
 		return
 	if _robots_left == 1:
+		if core and _wave_core >= 0:
+			_wave_lost = float(_wave_core - core.health.current) / maxf(core.health.maximum, 1.0)
 		credits += credits_per_wave
 		earned += credits_per_wave
 		while is_endless and waves.size() <= wave:
@@ -1700,6 +1722,7 @@ func stop_match() -> void:
 	_portal_order.clear()
 	is_endless = false
 	waves = _first_waves.duplicate()
+	threat = 1.0
 	_count_waves()
 	var heroes: Array[Node] = get_tree().get_nodes_in_group("player")
 	credits = start_credits + credits_per_teammate * maxi(heroes.size() - 1, 0)
