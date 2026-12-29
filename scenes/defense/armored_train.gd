@@ -56,6 +56,8 @@ var speed: float = SkyLife.TRAIN_SPEED
 ## Сколько секунд до выстрела наводчика и до залпа.
 var shot_wait: float = 0.0
 var ring_wait: float = RING_INTERVAL
+## Сколько секунд до выстрела рельсотрона: только для экрана наводчика.
+var lance_wait: float = 0.0
 ## Путь носа поезда вдоль рельса, метров. У игроков подтягивается к серверному.
 var way: float = 0.0
 
@@ -124,6 +126,7 @@ func _physics_process(delta: float) -> void:
 	if Network.mode == Network.Mode.SERVER:
 		way = fposmod(way + speed * delta, TAU * SkyLife.RAIL_RADIUS)
 	shot_wait = maxf(shot_wait - delta, 0.0)
+	lance_wait = maxf(lance_wait - delta, 0.0)
 	if not Network.is_host():
 		if get_part("train_ring") > 0:
 			ring_wait = maxf(ring_wait - delta, 0.0)
@@ -287,6 +290,7 @@ func _show_ring(at_way: float) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _show_lance(end: Vector3) -> void:
+	lance_wait = LANCE_INTERVAL
 	if Network.mode == Network.Mode.SERVER:
 		return
 	var from: Vector3 = get_car_place(0) + Vector3.UP * 4.5

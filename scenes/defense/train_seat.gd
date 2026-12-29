@@ -50,6 +50,7 @@ func _ready() -> void:
 	_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	_label.add_theme_constant_override("outline_size", 5)
 	_layer.add_child(_label)
+	_layer.add_child(TrainPanel.new(_train))
 
 
 func _unhandled_input(event: InputEvent) -> void:
