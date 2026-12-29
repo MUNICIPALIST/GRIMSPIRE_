@@ -26,6 +26,7 @@ var _force: float = 1.0
 var _funnels: Array[MeshInstance3D] = []
 var _skirt: MeshInstance3D
 var _lid: MeshInstance3D
+var _flash: float = 0.0
 var _haze: GPUParticles3D
 
 ## Малый вихрь — тот же смерч в уменьшенном виде. Задаётся до добавления в сцену.
@@ -35,14 +36,15 @@ var size: float = 1.0
 func _ready() -> void:
 	# Столб из трёх слоёв: плотное ядро и два слоя клочьев вокруг. Ядро видно и изнутри.
 	_add_shell(SHADER, _make_funnel(0.78), {"density": 1.25, "spin": 1.0})
-	_add_shell(SHADER, _make_funnel(1.0), {"density": 1.0, "spin": 0.8, "twist": 6.5, "bump": 2.0})
-	_add_shell(SHADER, _make_funnel(1.4), {"density": 0.82, "spin": 0.55, "twist": 8.0, "bump": 3.2, "dark": Color(0.26, 0.255, 0.25), "light": Color(0.7, 0.69, 0.67)})
+	_add_shell(SHADER, _make_funnel(1.0), {"density": 1.0, "spin": 0.8, "twist": 6.5, "bump": 2.6, "top_alpha": 0.9})
+	_add_shell(SHADER, _make_funnel(1.4), {"density": 0.9, "spin": 0.55, "twist": 8.0, "bump": 4.2, "top_alpha": 0.7, "dark": Color(0.26, 0.255, 0.25), "light": Color(0.7, 0.69, 0.67)})
 	_add_shell(INSIDE, _make_funnel(0.78), {"density": 1.25, "spin": 1.0})
 	_add_lid()
 	_add_skirt()
-	_dust = _make_particles(260, 3.4, 15.0, Color(0.24, 0.2, 0.16, 0.5), null)
+	_dust = _make_particles(150, 3.6, 13.0, Color(0.5, 0.45, 0.4), null)
 	# Пыль, которую тянет к столбу по земле издалека.
-	_haze = _make_particles(140, 4.5, 22.0, Color(0.3, 0.26, 0.21, 0.28), null)
+	_haze = _make_particles(70, 4.5, 16.0, Color(0.62, 0.57, 0.5), null)
+	(_haze.draw_pass_1.surface_get_material(0) as ShaderMaterial).set_shader_parameter("density", 0.45)
 	var far: ParticleProcessMaterial = _haze.process_material
 	far.emission_ring_radius = 30.0
 	far.emission_ring_inner_radius = 14.0
@@ -99,11 +101,17 @@ func _process(delta: float) -> void:
 		material.set_shader_parameter("power", _power)
 	_sound.volume_db = lerpf(-30.0, lerpf(0.0, 9.0, _force), _power)
 	_bolt.light_energy = maxf(_bolt.light_energy - delta * 60.0, 0.0)
+	_flash = maxf(_flash - delta * 5.0, 0.0)
+	for material: ShaderMaterial in _layers:
+		material.set_shader_parameter("flash", _flash * _power)
 	_bolt_wait -= delta
 	if _bolt_wait <= 0.0 and _wanted > 0.0:
 		_bolt_wait = randf_range(0.5, 2.4)
 		_bolt.light_energy = randf_range(8.0, 16.0) * _power
 		_bolt.position.y = randf_range(10.0, 50.0)
+		_flash = 1.0
+		for material: ShaderMaterial in _layers:
+			material.set_shader_parameter("flash_height", _bolt.position.y / HEIGHT)
 	# Столб покачивается, как живой.
 	rotation.x = sin(Time.get_ticks_msec() * 0.0007) * 0.05
 	rotation.z = cos(Time.get_ticks_msec() * 0.0009) * 0.05
@@ -262,28 +270,19 @@ func _make_particles(amount: int, life: float, size: float, color: Color, shape:
 	material.albedo_color = color
 	material.vertex_color_use_as_albedo = true
 	material.set_meta(Toaster.KEEP, true)
+	var look: Material = material
 	if shape == null:
-		# Клуб пыли: мягкое круглое пятно, всегда лицом к камере.
-		var spot := Gradient.new()
-		spot.set_color(0, Color(1, 1, 1, 1))
-		spot.set_color(1, Color(1, 1, 1, 0))
-		var picture := GradientTexture2D.new()
-		picture.gradient = spot
-		picture.fill = GradientTexture2D.FILL_RADIAL
-		picture.fill_from = Vector2(0.5, 0.5)
-		picture.fill_to = Vector2(0.5, 0.0)
-		material.albedo_texture = picture
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		material.billboard_keep_scale = true
+		# Клуб пыли: тот же дым, что у взрывов, с рваными краями.
+		look = MobSmoke.create_material(color, 0.6)
+		look.set_shader_parameter("use_ground", 0.35)
+		look.set_shader_parameter("soft", 0.7)
 		var quad := QuadMesh.new()
 		quad.size = Vector2.ONE * size
 		shape = quad
 	else:
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.roughness = 0.8
-	shape.surface_set_material(0, material)
+	shape.surface_set_material(0, look)
 	var particles := GPUParticles3D.new()
 	particles.amount = amount
 	particles.lifetime = life

@@ -13,11 +13,14 @@ uniform float fade_from = 0.93;
 // 1 — слой у земли: весь цвета пыли.
 uniform float ground = 0.0;
 uniform vec3 sun = vec3(0.45, 0.7, 0.35);
+// Вспышка молнии внутри столба: от 0 до 1, и на какой высоте (доля).
+uniform float flash = 0.0;
+uniform float flash_height = 0.5;
+// Самая большая плотность слоя: наружные клочья остаются полупрозрачными.
+uniform float top_alpha = 1.0;
 
 float tw_hash(vec3 p) {
-	p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
-	p *= 17.0;
-	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
 }
 
 float tw_noise(vec3 p) {
@@ -59,7 +62,7 @@ float tw_bump(vec2 uv, float time) {
 vec4 tw_wall(vec2 uv, float face, vec3 world_normal, float time) {
 	float h = uv.y;
 	float angle = uv.x * 6.2831853 + h * twist - time * spin * (1.9 - h * 1.1);
-	vec3 p = vec3(cos(angle) * 2.3, h * 11.0 - time * 0.55, sin(angle) * 2.3);
+	vec3 p = vec3(cos(angle) * 2.6, h * 9.0 - time * 0.55, sin(angle) * 2.6);
 	float big = tw_fbm(p);
 	float fine = tw_fbm(p * 3.3 + vec3(7.0));
 	// Длинные струи вдоль закрутки.
@@ -70,13 +73,20 @@ vec4 tw_wall(vec2 uv, float face, vec3 world_normal, float time) {
 	float alpha = clamp((cloud - (0.85 - body * density * 0.8)) * 2.6, 0.0, 1.0);
 	alpha *= 1.0 - smoothstep(fade_from, 1.0, h);
 	// Сам край силуэта всегда мягкий.
-	alpha *= smoothstep(0.0, 0.3, face);
+	alpha *= smoothstep(0.0, 0.45, face) * top_alpha;
+	// У самой земли столб тонет в пыли, а не обрезан.
+	alpha *= mix(smoothstep(0.0, 0.05, h), 1.0, ground);
 	float lit = clamp(dot(world_normal, normalize(sun)) * 0.5 + 0.5, 0.0, 1.0);
 	// Клубы: светлые бока и тёмные провалы между ними, плюс тёмные витки вдоль закрутки.
-	float puff = smoothstep(0.15, 0.85, big * 0.75 + fine * 0.25);
+	float puff = smoothstep(0.2, 0.8, big * 0.7 + fine * 0.3);
 	float band = smoothstep(0.2, 0.8, streak);
 	vec3 color = mix(dark.rgb, light.rgb, clamp(lit * (0.3 + 0.7 * puff), 0.0, 1.0));
 	color = mix(dirt.rgb * (0.5 + lit * 0.8), color, clamp(smoothstep(0.0, 0.3, h) - ground, 0.0, 1.0));
-	color *= (0.62 + 0.5 * puff) * (0.88 + 0.12 * band);
+	color *= (0.5 + 0.65 * puff) * (0.9 + 0.1 * band);
+	// Освещённый край клуба светлее: столб читается как облако, а не как труба.
+	color += light.rgb * 0.18 * lit * smoothstep(0.55, 0.9, puff);
+	// Молния подсвечивает клубы изнутри: ярче в провалах между ними.
+	float near = exp(-pow((h - flash_height) * 5.0, 2.0));
+	color += vec3(0.6, 0.75, 1.0) * flash * near * (1.3 - puff) * 0.8;
 	return vec4(color, alpha * power);
 }
