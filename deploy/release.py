@@ -26,6 +26,13 @@ def run(*command, **options):
 
 
 def ssh(script):
+    """Код 255 — ssh не смог подключиться или связь оборвалась. До входа на сервер
+    команда не начиналась, поэтому подключение сначала проверяем и повторяем."""
+    for attempt in range(6):
+        if subprocess.run(["ssh", *map(str, SSH_OPTIONS), HOST, "true"]).returncode == 0:
+            break
+        print("Нет связи с сервером, повторяю", flush=True)
+        time.sleep(5)
     run("ssh", *SSH_OPTIONS, HOST, "set -e\n" + script)
 
 
