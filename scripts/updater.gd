@@ -50,6 +50,11 @@ static func is_supported() -> bool:
 	return OS.has_feature("template") and OS.has_feature("windows")
 
 
+## Собранная игра не для Windows (Mac): сама себя заменить не может, только сообщает о новой версии.
+static func is_notice_only() -> bool:
+	return OS.has_feature("template") and not OS.has_feature("windows") and not OS.has_feature("dedicated_server")
+
+
 ## Убирает файлы прошлого обновления.
 static func clean_up() -> void:
 	for suffix: String in [".old", ".new", ".download"]:
@@ -77,6 +82,9 @@ func run() -> void:
 		info = await _load_info()
 	if info.is_empty() or not _is_newer(info.version, Network.get_version()):
 		finished.emit("")
+		return
+	if is_notice_only():
+		finished.emit(tr("Вышла версия %s: скачайте её с сайта grimspire.jeanark.dev") % info.version)
 		return
 	print("Обновление: скачиваем версию ", info.version)
 	update_found.emit(info.version)

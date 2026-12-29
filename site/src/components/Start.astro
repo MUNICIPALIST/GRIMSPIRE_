@@ -1,5 +1,5 @@
 ---
-import { DOWNLOAD } from '../i18n/text';
+import { DOWNLOAD, DOWNLOAD_MAC } from '../i18n/text';
 const { t } = Astro.props;
 ---
 <section class="wrap" id="start">
@@ -13,4 +13,6 @@ const { t } = Astro.props;
   </div>
   <p class="needs">{t.start.needs}</p>
   <p class="act"><a class="get" href={DOWNLOAD} download>{t.download}</a><span class="meta phone">{t.start.phone}</span></p>
+  <p class="other"><a href={DOWNLOAD_MAC} download>{t.mac}</a></p>
+  <p class="other note">{t.macNote}</p>
 </section>

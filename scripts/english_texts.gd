@@ -253,6 +253,7 @@ const TEXTS: Dictionary[String, String] = {
 	"Пробел — спрыгнуть вниз     ": "Space — jump down     ",
 	"Угроза ×%s: враги усилены под вашу силу": "Threat ×%s: enemies scaled up to match your power",
 	"Угроза ×%s: враги ослаблены": "Threat ×%s: enemies eased off",
+	"Вышла версия %s: скачайте её с сайта grimspire.jeanark.dev": "Version %s is out: download it from grimspire.jeanark.dev",
 	"Не хватает кредитов на аванпост: нужно %d": "Not enough credits for the outpost: %d needed",
 	"E — улучшить аванпост: %d": "E — upgrade the outpost: %d",
 	"улучшение: %d": "upgrade: %d",

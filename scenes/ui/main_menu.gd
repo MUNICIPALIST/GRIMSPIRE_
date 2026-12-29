@@ -314,7 +314,7 @@ func _read_arguments() -> void:
 		_message.text = "Игра обновлена до версии " + Network.get_version()
 		# Прошлая версия ещё закрывается, её файл удалим чуть позже.
 		get_tree().create_timer(3.0).timeout.connect(Updater.clean_up)
-	elif Updater.is_supported():
+	elif Updater.is_supported() or Updater.is_notice_only():
 		_check_for_update(update_url)
 
 
