@@ -10,6 +10,13 @@ const CRATER: Shader = preload("res://scenes/defense/crater.gdshader")
 const NUKE_SCAR: Shader = preload("res://scenes/defense/nuke_scar.gdshader")
 ## Воронок от ядерных зарядов сразу, сколько секунд они лежат и сколько остывают.
 const SCARS: int = 5
+## Взрыв от такого размера оставляет воронку с валом, слабее — только пятно гари.
+const PIT_SIZE: float = 1.3
+## Радиус гари на единицу размера взрыва и во сколько раз вал выше обычного.
+const PIT_REACH: float = 1.25
+const PIT_DEPTH: float = 1.5
+const PITS: int = 10
+const PIT_TIME: float = 80.0
 const SCAR_TIME: float = 300.0
 const SCAR_HEAT: float = 40.0
 
@@ -19,6 +26,8 @@ var _steps: MultiMesh
 var _next: int = 0
 var _craters: Array = []
 var _scars: Array = []
+var _pits: Array = []
+var _pit_rims: Array[ArrayMesh] = []
 
 
 static func _find(tree: SceneTree) -> GroundMarks:
@@ -76,6 +85,9 @@ func _add_crater(point: Vector3, size: float) -> void:
 	var hit: Dictionary = _find_ground(point + Vector3.UP * 0.8, 2.2)
 	if hit.is_empty() or hit.normal.y < 0.7:
 		return
+	if size >= PIT_SIZE:
+		_add_pit(hit, size)
+		return
 	_craters = _craters.filter(func(old: Variant) -> bool: return is_instance_valid(old))
 	if _craters.size() >= CRATERS:
 		_craters.pop_front().queue_free()
@@ -96,6 +108,55 @@ func _add_crater(point: Vector3, size: float) -> void:
 	tween.tween_interval(CRATER_TIME)
 	tween.tween_method(func(value: float) -> void: material.set_shader_parameter("fade", value), 1.0, 0.0, 4.0)
 	tween.tween_callback(mark.queue_free)
+
+
+## Воронка сильного взрыва (ракета, снаряд, метеорит): тот же выжженный круг с валом,
+## что у ядерного заряда, только меньше. Чем сильнее взрыв, тем шире гарь, выше вал
+## и дольше тлеет середина.
+func _add_pit(hit: Dictionary, size: float) -> void:
+	_pits = _pits.filter(func(old: Variant) -> bool: return is_instance_valid(old))
+	if _pits.size() >= PITS:
+		_pits.pop_front().queue_free()
+	if _pit_rims.is_empty():
+		# Вал лепится долго, поэтому три готовых на все воронки.
+		for i in 3:
+			_pit_rims.append(_make_rim(1.0, 3.7 + i * 11.0))
+	var radius: float = size * PIT_REACH
+	var pit := Node3D.new()
+	add_child(pit)
+	pit.global_transform = Transform3D(_lie_on(hit.normal) * Basis(Vector3.UP, randf() * TAU), hit.position + hit.normal * (0.03 + _pits.size() * 0.003))
+	_pits.append(pit)
+	var seed_value: float = randf() * 50.0
+	var looks: Array[ShaderMaterial] = []
+	for kind in 2:
+		var material := ShaderMaterial.new()
+		material.shader = NUKE_SCAR
+		material.set_shader_parameter("seed", seed_value)
+		material.set_shader_parameter("kind", float(kind))
+		material.set_shader_parameter("grow", 0.0)
+		looks.append(material)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * radius * 2.6
+	var ground := MeshInstance3D.new()
+	ground.mesh = plane
+	ground.material_override = looks[0]
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pit.add_child(ground)
+	var rim := MeshInstance3D.new()
+	rim.mesh = _pit_rims[randi() % _pit_rims.size()]
+	rim.material_override = looks[1]
+	var wide: float = radius * 0.42
+	rim.scale = Vector3(wide, 0.01, wide)
+	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pit.add_child(rim)
+	var tween: Tween = pit.create_tween().set_parallel()
+	for material: ShaderMaterial in looks:
+		tween.tween_method(func(value: float) -> void: material.set_shader_parameter("grow", value), 0.0, 1.0, 0.35).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tween.tween_method(func(value: float) -> void: material.set_shader_parameter("heat", value), 1.0, 0.0, 3.0 + size * 2.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tween.tween_method(func(value: float) -> void: material.set_shader_parameter("fade", value), 1.0, 0.0, 5.0).set_delay(PIT_TIME)
+	# Вал выше, чем у ровного круга: так воронка читается как яма.
+	tween.tween_property(rim, "scale:y", wide * PIT_DEPTH, 0.3).set_delay(0.05).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	tween.tween_callback(pit.queue_free).set_delay(PIT_TIME + 5.0)
 
 
 ## Воронка ядерного заряда: выжженный круг, вал по краю, дым и угли. Остаётся надолго.
