@@ -17,6 +17,7 @@ void vertex() {
 	own_normal = NORMAL;
 #ifdef RUINED
 	world_point = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	VERTEX = ruin_fall(VERTEX, MODEL_MATRIX);
 #endif
 }
 

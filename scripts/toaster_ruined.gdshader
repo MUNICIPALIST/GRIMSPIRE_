@@ -13,6 +13,7 @@ void vertex() {
 	vec3 side = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	look = color.rgb * (0.5 + 0.22 * side.y + 0.3 * max(dot(side, vec3(0.45, 0.6, 0.66)), 0.0)) + shine.rgb;
 	world_point = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	VERTEX = ruin_fall(VERTEX, MODEL_MATRIX);
 }
 
 void fragment() {

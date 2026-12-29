@@ -7,7 +7,8 @@ const MAX_COUNT: int = 48
 const LIFETIME: float = 5.0
 
 static var _alive: Array = []
-static var _plate_material: StandardMaterial3D
+static var _shards: Array[ArrayMesh] = []
+static var _paints: Dictionary[Color, StandardMaterial3D] = {}
 
 
 ## Отрывает готовую модель. push — куда и как быстро летит.
@@ -46,19 +47,50 @@ static func throw_model(parent: Node, model: Node3D, place: Transform3D, push: V
 static func throw_plates(parent: Node, point: Vector3, count: int, size: float, color: Color, push: Vector3 = Vector3.ZERO) -> void:
 	if Network.mode == Network.Mode.SERVER or parent == null:
 		return
-	if _plate_material == null:
-		_plate_material = StandardMaterial3D.new()
-		_plate_material.metallic = 0.7
-		_plate_material.roughness = 0.45
-		_plate_material.vertex_color_use_as_albedo = false
+	if _shards.is_empty():
+		for i in 6:
+			_shards.append(_make_shard())
 	for i in count:
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(randf_range(0.2, 0.45), randf_range(0.04, 0.12), randf_range(0.15, 0.35)) * size
+		var plate := Vector3(randf_range(0.2, 0.45), randf_range(0.04, 0.12), randf_range(0.15, 0.35)) * size
 		var model := MeshInstance3D.new()
-		model.mesh = mesh
-		var material: StandardMaterial3D = _plate_material.duplicate()
-		material.albedo_color = color * randf_range(0.6, 1.0)
-		model.material_override = material
+		model.mesh = _shards.pick_random()
+		model.scale = plate
+		model.material_override = _get_paint(color * [0.62, 0.8, 0.98].pick_random())
 		var way := Vector3(randf_range(-1, 1), randf_range(0.5, 1.4), randf_range(-1, 1))
 		var place := Transform3D(Basis.from_euler(Vector3(randf(), randf(), randf()) * TAU), point + way * Vector3(1, 0, 1) * 0.3 * size)
-		throw_model(parent, model, place, way * 3.2 + push, mesh.size)
+		throw_model(parent, model, place, way * 3.2 + push, plate)
+
+
+## Краска одного цвета общая: раньше каждый обломок заводил свою.
+static func _get_paint(color: Color) -> StandardMaterial3D:
+	color = Color(snappedf(color.r, 0.02), snappedf(color.g, 0.02), snappedf(color.b, 0.02))
+	if not _paints.has(color):
+		var paint := StandardMaterial3D.new()
+		paint.metallic = 0.7
+		paint.roughness = 0.45
+		paint.albedo_color = color
+		_paints[color] = paint
+	return _paints[color]
+
+
+## Рваный лист размером в метр: неровный контур и помятая середина, а не ровный брусок.
+static func _make_shard() -> ArrayMesh:
+	const CORNERS: int = 7
+	var top: Array[Vector3] = []
+	var low: Array[Vector3] = []
+	for i in CORNERS:
+		var angle: float = TAU * (i + randf_range(-0.3, 0.3)) / CORNERS
+		var reach: float = randf_range(0.36, 0.62)
+		var point := Vector3(cos(angle) * reach, randf_range(-0.7, 0.7), sin(angle) * reach)
+		top.append(point + Vector3.UP * 0.5)
+		low.append(point * Vector3(0.94, 1.0, 0.94) - Vector3.UP * 0.5)
+	var bump := Vector3(0.0, randf_range(-0.8, 0.8), 0.0)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	for i in CORNERS:
+		var next: int = (i + 1) % CORNERS
+		for point: Vector3 in [bump + Vector3.UP * 0.5, top[i], top[next], bump - Vector3.UP * 0.5, low[next], low[i], top[i], low[i], top[next], top[next], low[i], low[next]]:
+			tool.add_vertex(point)
+	tool.generate_normals()
+	return tool.commit()

@@ -22,6 +22,9 @@ const COLORS: Dictionary[int, Array] = {
 static var _scene: PackedScene
 static var _pool: Array = []
 static var _materials: Dictionary = {}
+## Где и когда рвануло в последний раз: от этого места летят обломки стен.
+static var _last_place := Vector3.INF
+static var _last_time: int = -100000
 
 var _look: int = Look.FIRE
 var _tween: Tween
@@ -37,7 +40,14 @@ var _volume: float
 static func burst(parent: Node, point: Vector3, size: float, look: Look = Look.FIRE) -> void:
 	if Network.mode == Network.Mode.SERVER or parent == null or not parent.is_inside_tree():
 		return
+	_last_place = point
+	_last_time = Time.get_ticks_msec()
 	_take(parent.get_tree()).play(point, size, look)
+
+
+## Недавний взрыв рядом с этой точкой. Нет такого — Vector3.INF.
+static func get_recent(point: Vector3, radius: float) -> Vector3:
+	return _last_place if Time.get_ticks_msec() - _last_time < 1200 and _last_place.is_finite() and _last_place.distance_to(point) < radius else Vector3.INF
 
 
 ## Готовит взрывы заранее, пока игрок ещё ничего не делает: видеокарта

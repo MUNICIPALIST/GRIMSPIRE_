@@ -4,6 +4,22 @@ uniform sampler3D ruin_map : filter_linear, repeat_disable;
 uniform mat4 ruin_frame;
 uniform vec3 ruin_origin;
 uniform vec3 ruin_size = vec3(1.0);
+// На сколько метров здание уже осело, пока рушится.
+uniform float ruin_sink = 0.0;
+
+// Обвал: всё выше пола уходит вниз и чуть заваливается набок, верх сильнее.
+vec3 ruin_fall(vec3 vertex, mat4 model) {
+	if (ruin_sink <= 0.0) {
+		return vertex;
+	}
+	mat4 own_frame = ruin_frame * model;
+	vec3 own = (own_frame * vec4(vertex, 1.0)).xyz;
+	float high = max(own.y - 0.12, 0.0);
+	float loose = sin(own.x * 0.9 + own.z * 0.7) * 0.5 + 0.5;
+	own.xz += vec2(0.07, 0.045) * high * min(ruin_sink * 0.35, 1.0);
+	own.y -= min(ruin_sink * (0.8 + 0.4 * loose), high + 0.6) * step(0.001, high);
+	return (inverse(own_frame) * vec4(own, 1.0)).xyz;
+}
 
 // На целых числах: процессор считает то же самое в BuildingRuin.is_hole,
 // чтобы пули пролетали ровно там, где видна дыра.

@@ -16,6 +16,8 @@ const CELL: float = 0.5
 const WALL_HEALTH: float = 15.0
 ## Доля сломанных стен первого этажа, после которой здание не стоит.
 const COLLAPSE_SHARE: float = 0.5
+## Наружные стены: по ним выбираем краску обломков.
+const WALLS: Array[String] = ["clad", "clad2", "rustclad", "block", "white", "panel", "plaster"]
 ## Чем закрашены кубики треснувшего и сломанного куска.
 const CRACKED: int = 74
 const GONE: int = 255
@@ -46,6 +48,10 @@ var _origin: Vector3
 var _cells: Vector3i
 var _bytes: PackedByteArray
 var _texture: ImageTexture3D
+## Дырявые материалы здания: через них обвал опускает стены.
+var _worn: Array[ShaderMaterial] = []
+var _fall: Tween
+var _is_falling: bool = false
 
 
 func _init(owner: Building) -> void:
@@ -223,9 +229,11 @@ func set_stage(items: PackedInt32Array, stage: int) -> void:
 	_send_map()
 
 
-func collapse(value: bool) -> void:
+## is_shown — показать, как здание оседает. Вошедшему посреди боя не показываем.
+func collapse(value: bool, is_shown: bool = false) -> void:
 	_wear()
 	is_collapsed = value
+	_stop_fall()
 	for shape: CollisionShape3D in building.tops:
 		shape.set_deferred("disabled", value)
 	for shape: CollisionShape3D in _others:
@@ -237,6 +245,42 @@ func collapse(value: bool) -> void:
 			piece.shape.set_deferred("disabled", true)
 	if _texture:
 		building.get_node("Lights").visible = not value
+		if value and is_shown:
+			_start_fall()
+			return
+		_draw_collapse(value)
+
+
+## Здание уходит в землю с ускорением, и только потом на его месте остаются огрызки стен.
+func _start_fall() -> void:
+	_is_falling = true
+	_fall = building.create_tween()
+	var time: float = get_fall_time()
+	_fall.tween_method(func(now: float) -> void: _set_sink(0.5 * Wreckage.SINK_SPEED * now * now), 0.0, time, time)
+	_fall.tween_callback(func() -> void:
+		_stop_fall()
+		_draw_collapse(true))
+
+
+func get_fall_time() -> float:
+	return sqrt(2.0 * (building.size.y + 3.0) / 0.8 / Wreckage.SINK_SPEED)
+
+
+func _stop_fall() -> void:
+	_is_falling = false
+	if _fall:
+		_fall.kill()
+		_fall = null
+		_set_sink(0.0)
+
+
+func _set_sink(value: float) -> void:
+	for material: ShaderMaterial in _worn:
+		material.set_shader_parameter("ruin_sink", value)
+
+
+func _draw_collapse(value: bool) -> void:
+	if _texture:
 		_bytes.fill(0)
 		if value:
 			# Остаются пол и невысокие огрызки стен.
@@ -270,6 +314,8 @@ func describe() -> Array:
 func is_hole(point: Vector3) -> bool:
 	if _texture == null:
 		return false
+	if _is_falling:
+		return building.to_local(point).y > 0.4
 	var place: Vector3 = (building.to_local(point) - _origin) / CELL - Vector3.ONE * 0.5
 	var from := Vector3i(place.floor())
 	var part: Vector3 = place - Vector3(from)
@@ -297,6 +343,15 @@ static func _hash(cell: Vector3i) -> float:
 	var n: int = (cell.x * 73856093 ^ cell.y * 19349663 ^ cell.z * 83492791) & 0xFFFFFFFF
 	n = (n ^ n >> 13) * 1274126177 & 0xFFFFFFFF
 	return float((n ^ n >> 16) & 0xFFFF) / 65535.0
+
+
+## Из чего сделаны стены снаружи: этой же краской красим обломки.
+func get_wall_paint() -> ShaderMaterial:
+	for mesh: MeshInstance3D in building.get_node("Model").find_children("Shell*", "MeshInstance3D", true, false):
+		for i in mesh.mesh.get_surface_count():
+			if mesh.mesh.surface_get_material(i).resource_name in WALLS:
+				return building.get_paint(mesh, i) as ShaderMaterial
+	return null
 
 
 func get_center(index: int) -> Vector3:
@@ -370,6 +425,7 @@ func redress() -> void:
 ## Меняет материалы здания на такие же, но с дырами.
 func _dress() -> void:
 	var fresh: Dictionary[Material, ShaderMaterial] = {}
+	_worn.clear()
 	for mesh: MeshInstance3D in building.get_node("Model").find_children("*", "MeshInstance3D", true, false):
 		for i in mesh.mesh.get_surface_count():
 			var old: Material = building.get_paint(mesh, i)
@@ -379,6 +435,7 @@ func _dress() -> void:
 				old = Toaster.get_paint(old)
 			if not fresh.has(old):
 				fresh[old] = _make_ruined(old)
+				_worn.append(fresh[old])
 			mesh.set_surface_override_material(i, fresh[old])
 
 

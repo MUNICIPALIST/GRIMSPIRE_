@@ -19,6 +19,7 @@ const RISE_TIME: float = 0.6
 var stage: int = 0
 var _left: float
 var _cracks: ShaderMaterial
+var _wreck: Wreckage
 var _exact: Array[StaticBody3D] = []
 
 static var _faces: Dictionary[Mesh, Shape3D] = {}
@@ -110,13 +111,17 @@ func set_stage(value: int) -> void:
 	_model.visible = stage < 2
 	_show_cracks(stage == 1)
 	if stage == 0 and was == 2:
+		if is_instance_valid(_wreck):
+			_wreck.queue_free()
 		var tween: Tween = create_tween()
 		tween.tween_property(_model, "position:y", 0.0, RISE_TIME).from(-2.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 
 func _throw_chunks(power: int) -> void:
 	var center: Vector3 = global_position + Vector3.UP * middle
-	Debris.throw_plates(get_parent(), center, 4 if power == 1 else 9, chunk_size * (1.0 if power == 1 else 1.7), color, Vector3.UP * 1.5)
+	Debris.throw_plates(get_parent(), center, 4, chunk_size * (1.0 if power == 1 else 1.4), color, Vector3.UP * 1.5)
+	if power == 2:
+		_leave_wreck(center)
 	var sound := AudioStreamPlayer3D.new()
 	sound.stream = BREAK_SOUND
 	sound.bus = &"SFX"
@@ -126,6 +131,22 @@ func _throw_chunks(power: int) -> void:
 	add_child(sound)
 	sound.play()
 	sound.finished.connect(sound.queue_free)
+
+
+## Укрытие рассыпается на куски того же цвета. К новой волне их уже нет.
+func _leave_wreck(center: Vector3) -> void:
+	var parts: Array[AABB] = []
+	for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		var box: AABB = global_transform.affine_inverse() * mesh.global_transform * mesh.get_aabb()
+		var count := Vector3i((box.size / 1.5).ceil()).clamp(Vector3i.ONE, Vector3i(4, 2, 4))
+		var step: Vector3 = box.size / Vector3(count)
+		for x in count.x:
+			for y in count.y:
+				for z in count.z:
+					parts.append(AABB(box.position + step * Vector3(x, y, z), step))
+	_wreck = Wreckage.drop(get_parent(), parts, global_transform, Wreckage.make_look(Wreckage.Kind.CONCRETE, color), Blast.get_recent(center, 12.0), func(_point: Vector3) -> float: return global_position.y, 60)
+	if _wreck:
+		_wreck.fade_after(40.0)
 
 
 func _show_cracks(value: bool) -> void:

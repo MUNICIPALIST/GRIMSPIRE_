@@ -57,6 +57,8 @@ var _props: Array[Prop] = []
 ## Чья модель: точная деталь → вещь. Собирается при первой поломке.
 var _owners: Dictionary = {}
 var _has_owners: bool = false
+## Видимые вещи каждого узла карты: сколько их было и список с серединами.
+var _things: Dictionary[String, Array] = {}
 var _buildings: Array[Node] = []
 var _ruins: Dictionary[int, BuildingRuin] = {}
 var _ages: Dictionary[int, int] = {}
@@ -68,6 +70,8 @@ var _dust: Array[GPUParticles3D] = []
 
 static var _rubble_meshes: Array[Mesh] = []
 static var _stone_meshes: Array[Mesh] = []
+## Точки выпуклой оболочки каждой кучи и валуна.
+static var _solid_points: Dictionary[Mesh, PackedVector3Array] = {}
 static var _stone_looks: Array[Material] = []
 
 
@@ -206,10 +210,60 @@ func _ready() -> void:
 	for i in _buildings.size():
 		await get_tree().create_timer(0.1).timeout
 		_get_ruin(i)
+	if Network.mode != Network.Mode.SERVER:
+		_prepare()
+
+
+## Модели куч и валунов и их твёрдые оболочки готовим по одной: первая
+## взорванная скала иначе подвешивала игру на треть секунды.
+func _prepare() -> void:
+	_load_rubble()
+	for i in STONE_MODELS.size():
+		await get_tree().create_timer(0.1).timeout
+		_load_stone(i)
+	for mesh: Mesh in _rubble_meshes + _stone_meshes:
+		await get_tree().create_timer(0.1).timeout
+		_get_hull(mesh)
+	for holder: String in ["Decor", "Style", "Crystals"]:
+		_get_things(holder)
+
+
+func _load_rubble() -> void:
+	if not _rubble_meshes.is_empty():
+		return
+	var kit: Node = RUBBLE.instantiate()
+	for part: String in ["Rubble0", "Rubble1", "Scrap0"]:
+		_rubble_meshes.append(kit.find_child(part, true, false).mesh)
+	kit.free()
+
+
+func _load_stone(index: int) -> void:
+	if index < _stone_meshes.size():
+		return
+	var kit: Node = (load(STONE_MODELS[index]) as PackedScene).instantiate()
+	_stone_meshes.append((kit.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh)
+	_stone_looks.append(load(STONE_LOOKS[index]))
+	kit.free()
+
+
+## Точки выпуклой оболочки. Полная модель для этого слишком подробна: берём не больше трёхсот точек.
+func _get_hull(mesh: Mesh) -> PackedVector3Array:
+	if not _solid_points.has(mesh):
+		var source: PackedVector3Array = mesh.get_faces()
+		var few := PackedVector3Array()
+		for i in range(0, source.size(), maxi(source.size() / 300, 1)):
+			few.append(source[i])
+		_solid_points[mesh] = few
+	return _solid_points[mesh]
 
 
 ## Видеокарта собирает шейдеры дыр заранее, а не посреди боя.
 func _warm_up() -> void:
+	for kind: Wreckage.Kind in Wreckage.Kind.values():
+		var crumbs: Array[AABB] = [AABB(Vector3.ZERO, Vector3.ONE * 0.03)]
+		var pile: Wreckage = Wreckage.drop(self, crumbs, Transform3D(Basis.IDENTITY, Vector3(0, 0.5, 0)), Wreckage.make_look(kind), Vector3.INF, func(_point: Vector3) -> float: return 0.4)
+		if pile:
+			pile.fade_after(4.0)
 	var blank := ImageTexture3D.new()
 	blank.create(Image.FORMAT_R8, 1, 1, 1, false, [Image.create_empty(1, 1, false, Image.FORMAT_R8)])
 	for shader: Shader in [BuildingRuin.SHADER, BuildingRuin.GLOW]:
@@ -417,33 +471,41 @@ func _break(index: int, items: PackedInt32Array, stage: int) -> void:
 		_thin_heap(index)
 		return
 	if stage == 1:
-		Debris.throw_plates(self, house.get_center(items[0]), 3, 1.0, Color(0.55, 0.54, 0.52))
+		var crumbs: Array[AABB] = [AABB(house.pieces[items[0]].box.get_center() - Vector3.ONE * 0.35, Vector3.ONE * 0.7)]
+		_scatter(index, crumbs, Blast.get_recent(house.get_center(items[0]), 14.0), 8)
 		return
-	for i in mini(items.size(), 5):
-		var point: Vector3 = house.get_center(items[i])
-		Debris.throw_plates(self, point, 8, 2.4, Color(0.55, 0.54, 0.52), Vector3.UP * 5.0)
-		if i < 2:
-			_puff(point, 1.5)
+	# Падают те самые куски, которых в стене больше нет.
+	var parts: Array[AABB] = []
+	for item: int in items:
+		parts.append(house.pieces[item].box)
+	_scatter(index, parts, Blast.get_recent(house.get_center(items[0]), 14.0))
+	for i in mini(items.size(), 3):
+		_puff(house.get_center(items[i]), 1.8)
 	for item: int in items:
 		if house.pieces[item].is_base and _heaps.get(index, []).size() < 26:
 			var place: Vector3 = house.get_center(item)
 			place.y = _buildings[index].global_position.y
-			_heaps.get_or_add(index, []).append(_add_rubble(place, Vector3(2.6, 2.4, 2.6), item % 2))
+			_heaps.get_or_add(index, []).append(_add_rubble(place, Vector3(3.0, randf_range(0.9, 1.5), 3.0), item % 2))
 	_play(BREAK_SOUND, house.get_center(items[0]), 0.0, 0.7)
 
 
 @rpc("authority", "call_local", "reliable")
 func _collapse(index: int) -> void:
-	_get_ruin(index).collapse(true)
+	var house: BuildingRuin = _get_ruin(index)
+	# Обломки сыплются с тех стен, что ещё стояли.
+	var parts: Array[AABB] = []
+	for piece: BuildingRuin.Piece in house.pieces:
+		if piece.stage < 2:
+			parts.append(piece.box)
+	house.collapse(true, true)
 	if Network.mode == Network.Mode.SERVER:
 		return
 	var building: Building = _buildings[index]
-	_add_heap(index)
 	var middle: Vector3 = building.global_position
+	_drop_house(index, parts)
 	for i in 5:
 		var point: Vector3 = building.to_global(Vector3(randf_range(-0.4, 0.4) * building.size.x, 1.0, randf_range(-0.4, 0.4) * building.size.z))
 		_puff(point, 4.5)
-		Debris.throw_plates(self, point + Vector3.UP * 2.0, 5, 3.6, Color(0.5, 0.5, 0.5), Vector3.UP * 4.0)
 	_play(FALL_SOUND, middle, 4.0, 1.0)
 	CameraShake.add(get_viewport().get_camera_3d(), middle, 1.0)
 	get_tree().call_group("player_ui", "show_big", "ЗДАНИЕ РУХНУЛО")
@@ -478,6 +540,7 @@ func _show_props(items: PackedInt32Array, is_broken: bool, is_quiet: bool = fals
 		if is_broken:
 			_hide_prop(prop)
 			var size: Vector3 = prop.body.size
+			var blast: Vector3 = Blast.get_recent(center, 16.0)
 			prop.rubble = Node3D.new()
 			add_child(prop.rubble)
 			# Длинную вещь засыпаем несколькими кучами, иначе камни вытянутся.
@@ -486,7 +549,7 @@ func _show_props(items: PackedInt32Array, is_broken: bool, is_quiet: bool = fals
 				for z in count.y:
 					var spot := Vector3(((x + 0.5) / count.x - 0.5) * size.x, -size.y * 0.5, ((z + 0.5) / count.y - 0.5) * size.z)
 					# Камни встают горой, а железо ложится низкой кучей листов: высокая торчала чёрными шипами.
-					var tall: float = clampf(size.y * randf_range(1.2, 1.9), 1.6, 5.5) if prop.is_stone else clampf(size.y * randf_range(0.3, 0.45), 0.7, 1.7)
+					var tall: float = clampf(size.y * randf_range(1.2, 1.9), 1.6, 5.5) if prop.is_stone else clampf(size.y * randf_range(0.2, 0.3), 0.5, 1.1)
 					var ground: Vector3 = _drop(prop.body.to_global(spot))
 					var heap: Node3D
 					if prop.is_stone:
@@ -496,6 +559,7 @@ func _show_props(items: PackedInt32Array, is_broken: bool, is_quiet: bool = fals
 						heap = _add_rubble(ground, Vector3(size.x / count.x * 1.35, tall, size.z / count.y * 1.35), 2, prop.body.global_basis)
 					heap.reparent(prop.rubble)
 			loud -= 1
+			Wreckage.drop(prop.rubble, _cut_prop(prop), prop.body.global_transform, _get_prop_look(prop), blast, _find_rest, 110 if loud >= 0 else 24)
 			if loud < 0:
 				if not is_quiet:
 					_puff(center, clampf(size.length() * 0.28, 1.4, 3.5))
@@ -503,7 +567,6 @@ func _show_props(items: PackedInt32Array, is_broken: bool, is_quiet: bool = fals
 			for k in clampi(int(size.length() / 5.0), 1, 4):
 				var point: Vector3 = prop.body.to_global(Vector3(randf_range(-0.4, 0.4), 0.0, randf_range(-0.4, 0.4)) * size)
 				_puff(point, clampf(size.length() * 0.28, 1.4, 3.5))
-				Debris.throw_plates(self, point, 9, clampf(size.y * 0.8, 1.4, 3.6), Color(0.45, 0.42, 0.4), Vector3.UP * 6.0)
 			# Вещь не оседает, а рвётся: вспышка и клуб огня по её размеру.
 			Blast.burst(self, center, clampf(size.length() * 0.16, 0.7, 2.2))
 			_play(FALL_SOUND if prop.full > 60.0 else BREAK_SOUND, center, 0.0, 1.25)
@@ -548,12 +611,12 @@ func _hide_prop(prop: Prop) -> void:
 	var room := AABB(-prop.body.size * 0.5, prop.body.size).grow(0.9)
 	room.position.y -= 0.6
 	room.size.y += 2.5
+	var reach: float = room.size.length_squared()
 	for holder: String in ["Decor", "Style", "Crystals"]:
-		var parent: Node = get_parent().get_node_or_null(holder)
-		for node: Node in parent.get_children() if parent else []:
-			var thing := node as Node3D
-			if thing == null or thing is MultiMeshInstance3D or not room.has_point(prop.body.to_local(_get_middle(thing))):
+		for row: Array in _get_things(holder):
+			if row[1].distance_squared_to(prop.body.global_position) > reach or not is_instance_valid(row[0]) or not room.has_point(prop.body.to_local(row[1])):
 				continue
+			var thing: Node3D = row[0]
 			# Модель соседней вещи (контейнер сверху) не трогаем: у неё своя запись.
 			# Иначе починка нижнего возвращала вид верхнему, а столкновений у того уже нет.
 			if _is_foreign(thing, prop):
@@ -600,6 +663,26 @@ func _drop(point: Vector3) -> Vector3:
 	return hit.position if hit else point
 
 
+## Видимые вещи карты и их середины. Вещей больше двух тысяч, и обход на каждую
+## поломку занимал 9 мс. Они стоят на месте, поэтому список собираем заново,
+## только когда вещей стало больше или меньше: сменился вид карты.
+func _get_things(holder: String) -> Array:
+	var parent: Node = get_parent().get_node_or_null(holder)
+	if parent == null:
+		return []
+	var known: Array = _things.get(holder, [-1, []])
+	if known[0] != parent.get_child_count() or (known[1] and not is_instance_valid(known[1].back()[0])):
+		var list: Array = []
+		for node: Node in parent.get_children():
+			if not node is Node3D or node is MultiMeshInstance3D:
+				continue
+			if node is VisualInstance3D or not node.find_children("*", "VisualInstance3D", true, false).is_empty():
+				list.append([node, _get_middle(node)])
+		known = [parent.get_child_count(), list]
+		_things[holder] = known
+	return known[1]
+
+
 func _get_middle(thing: Node3D) -> Vector3:
 	if thing is MeshInstance3D and thing.mesh:
 		return thing.global_transform * thing.mesh.get_aabb().get_center()
@@ -612,11 +695,7 @@ func _get_middle(thing: Node3D) -> Vector3:
 # --- Обломки, пыль и звук ---
 
 func _add_rubble(place: Vector3, size: Vector3, kind: int, turn := Basis.IDENTITY) -> MeshInstance3D:
-	if _rubble_meshes.is_empty():
-		var kit: Node = RUBBLE.instantiate()
-		for part: String in ["Rubble0", "Rubble1", "Scrap0"]:
-			_rubble_meshes.append(kit.find_child(part, true, false).mesh)
-		kit.free()
+	_load_rubble()
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = _rubble_meshes[kind]
 	mesh.visibility_range_end = 95.0
@@ -626,15 +705,141 @@ func _add_rubble(place: Vector3, size: Vector3, kind: int, turn := Basis.IDENTIT
 	return mesh
 
 
+## Роняет куски стены. Столкновения сломанного исчезают через шаг физики,
+## поэтому место на земле ищем чуть позже: иначе плита ляжет на стену, которой уже нет.
+func _scatter(index: int, parts: Array[AABB], blast: Vector3, limit: int = Wreckage.MAX_PIECES) -> void:
+	var building: Building = _buildings[index]
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if not is_inside_tree():
+		return
+	var pile: Wreckage = Wreckage.drop(self, parts, building.global_transform, _get_wall_look(index), blast, _find_rest, limit)
+	if pile:
+		_heaps.get_or_add(index, []).append(pile)
+
+
+## Здание осело: гора щебня, сверху плиты, вокруг кольцо пыли.
+func _drop_house(index: int, parts: Array[AABB]) -> void:
+	var building: Building = _buildings[index]
+	var time: float = _ruins[index].get_fall_time()
+	var pile: Wreckage = Wreckage.drop(self, parts, building.global_transform, _get_wall_look(index), Vector3.INF, _find_pile.bind(building), Wreckage.MAX_PIECES * 2, time * 0.75)
+	if pile:
+		_heaps.get_or_add(index, []).append(pile)
+	await get_tree().create_timer(time * 0.55).timeout
+	if not is_inside_tree() or not _ruins[index].is_collapsed:
+		return
+	_add_heap(index)
+	for i in 8:
+		var side: Vector2 = Vector2.from_angle(TAU * i / 8.0) * 0.52
+		_puff(building.to_global(Vector3(side.x * building.size.x, 0.8, side.y * building.size.z)), 5.0)
+
+
+func _get_wall_look(index: int) -> ShaderMaterial:
+	return Wreckage.make_look(Wreckage.Kind.CONCRETE, Color(0.55, 0.54, 0.52), _ruins[index].get_wall_paint())
+
+
+## Из чего складывались скала, ящик или контейнер: камень колется на глыбы, железо — на стенки.
+func _cut_prop(prop: Prop) -> Array[AABB]:
+	var size: Vector3 = prop.body.size
+	var parts: Array[AABB] = []
+	if prop.is_stone:
+		var count := Vector3i((size / 2.4).ceil()).clamp(Vector3i.ONE, Vector3i(4, 2, 4))
+		var step: Vector3 = size / Vector3(count) * 0.55
+		for x in count.x:
+			for y in count.y:
+				for z in count.z:
+					parts.append(AABB((Vector3(x, y, z) / Vector3(count) - Vector3.ONE * 0.5) * size + step * 0.4, step))
+		return parts
+	const SHEET: float = 0.07
+	for thin in 3:
+		var wide: int = (thin + 1) % 3
+		var long: int = (thin + 2) % 3
+		var count := Vector2i(clampi(ceili(size[wide] / 2.6), 1, 4), clampi(ceili(size[long] / 2.6), 1, 4))
+		for side: float in [-0.5, 0.5]:
+			for a in count.x:
+				for b in count.y:
+					var box := AABB()
+					box.size[thin] = SHEET
+					box.size[wide] = size[wide] / count.x
+					box.size[long] = size[long] / count.y
+					box.position[thin] = side * size[thin]
+					box.position[wide] = (float(a) / count.x - 0.5) * size[wide]
+					box.position[long] = (float(b) / count.y - 0.5) * size[long]
+					parts.append(box)
+	return parts
+
+
+## Обломки того же цвета, что сама вещь: берём самую яркую краску с её модели.
+func _get_prop_look(prop: Prop) -> ShaderMaterial:
+	if prop.is_stone:
+		return Wreckage.make_look(Wreckage.Kind.STONE, Color.WHITE)
+	var best := Color(0.34, 0.33, 0.32)
+	var repaint: float = 0.5
+	for row: Array in prop.hidden:
+		var mesh := row[0] as MeshInstance3D
+		if mesh == null or mesh.mesh == null:
+			continue
+		for i in mesh.mesh.get_surface_count():
+			var paint := mesh.get_active_material(i) as ShaderMaterial
+			var tint: Variant = paint.get_shader_parameter("tint") if paint else null
+			if tint is Vector3:
+				tint = Color(tint.x, tint.y, tint.z)
+			if tint is Color and tint.s * tint.v > best.s * best.v:
+				best = tint
+				var share: Variant = paint.get_shader_parameter("repaint_share")
+				repaint = share if share != null else 0.0
+	var look: ShaderMaterial = Wreckage.make_look(Wreckage.Kind.METAL, best)
+	look.set_shader_parameter("repaint_share", repaint)
+	return look
+
+
+## Высота, на которой кусок ляжет: первое твёрдое под ним.
+func _find_rest(point: Vector3) -> float:
+	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.1, point - Vector3.UP * 40.0, 1 | ExactShapes.COARSE_LAYER)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.position.y if hit else point.y - 0.5
+
+
+## На рухнувшем здании плиты лежат поверх куч щебня: кучи стоят сеткой, как в _add_heap.
+func _find_pile(point: Vector3, building: Building) -> float:
+	var own: Vector3 = building.to_local(point)
+	var half: Vector3 = building.size * 0.5
+	if absf(own.x) > half.x or absf(own.z) > half.z:
+		return building.global_position.y
+	var count: Vector2 = _get_heap_grid(building)
+	var cell := Vector2((own.x / building.size.x + 0.5) * count.x, (own.z / building.size.z + 0.5) * count.y)
+	var away: float = (cell - cell.floor() - Vector2.ONE * 0.5).length() * 2.0
+	return building.global_position.y + 0.1 + 1.0 * maxf(1.0 - away * away, 0.0)
+
+
+func _get_heap_grid(building: Building) -> Vector2:
+	return Vector2(maxi(roundi(building.size.x / 6.0), 1), maxi(roundi(building.size.z / 6.0), 1))
+
+
+## Куча твёрдая для героя: сквозь гору щебня не пройти, на неё можно забраться.
+func _make_solid(mesh: MeshInstance3D) -> void:
+	var size: Vector3 = mesh.global_basis.get_scale()
+	var points := PackedVector3Array()
+	for point: Vector3 in _get_hull(mesh.mesh):
+		points.append(point * size * Vector3(0.9, 0.85, 0.9))
+	var form := ConvexPolygonShape3D.new()
+	form.points = points
+	var shape := CollisionShape3D.new()
+	shape.shape = form
+	var body := StaticBody3D.new()
+	body.collision_layer = 16
+	body.collision_mask = 0
+	body.add_child(shape)
+	mesh.add_child(body)
+	body.top_level = true
+	body.global_transform = Transform3D(mesh.global_basis.orthonormalized(), mesh.global_position)
+
+
 ## Россыпь валунов на месте скалы: пара крупных в середине, мелкие вокруг.
 ## Модели и материал — те же, что у целых камней, поэтому цвет идёт за видом карты.
 func _add_stones(place: Vector3, size: Vector3, turn: Basis) -> Node3D:
-	if _stone_meshes.is_empty():
-		for i in STONE_MODELS.size():
-			var kit: Node = (load(STONE_MODELS[i]) as PackedScene).instantiate()
-			_stone_meshes.append((kit.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh)
-			_stone_looks.append(load(STONE_LOOKS[i]))
-			kit.free()
+	for i in STONE_MODELS.size():
+		_load_stone(i)
 	var heap := Node3D.new()
 	heap.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(heap)
@@ -657,6 +862,8 @@ func _add_stones(place: Vector3, size: Vector3, turn: Basis) -> Node3D:
 		var tilt := Basis(Vector3.UP, dice.randf() * TAU) * Basis(Vector3.RIGHT, dice.randf_range(-0.2, 0.2)) * Basis(Vector3.BACK, dice.randf_range(-0.2, 0.2))
 		rock.transform = Transform3D(tilt * Basis.from_scale(Vector3(grade, grade * dice.randf_range(0.7, 1.0), grade)),
 				Vector3(cos(angle) * reach.x * away, grade * 0.12, sin(angle) * reach.y * away))
+		if i < 2:
+			_make_solid(rock)
 	return heap
 
 
@@ -666,11 +873,13 @@ func _add_heap(index: int) -> void:
 		return
 	var building: Building = _buildings[index]
 	var list: Array = _heaps.get_or_add(index, [])
-	var count := Vector2i(maxi(roundi(building.size.x / 6.0), 1), maxi(roundi(building.size.z / 6.0), 1))
+	var count := Vector2i(_get_heap_grid(building))
 	for x in count.x:
 		for z in count.y:
 			var spot := Vector3((x + 0.5) / count.x - 0.5, 0.0, (z + 0.5) / count.y - 0.5) * building.size
-			list.append(_add_rubble(building.to_global(spot * Vector3(1, 0, 1)), Vector3(7.8, randf_range(5.0, 9.0), 7.8), (x + z) % 3, building.global_basis))
+			var heap: MeshInstance3D = _add_rubble(building.to_global(spot * Vector3(1, 0, 1)), Vector3(7.8, randf_range(3.6, 5.2), 7.8), (x + z) % 2, building.global_basis)
+			_make_solid(heap)
+			list.append(heap)
 
 
 ## Дом чинят — обломков у него всё меньше.

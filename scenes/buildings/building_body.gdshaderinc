@@ -41,6 +41,9 @@ void vertex() {
 		TANGENT = abs(NORMAL.x) > abs(NORMAL.z) ? vec3(0.0, 0.0, -sign(NORMAL.x)) : vec3(sign(NORMAL.z), 0.0, 0.0);
 		BINORMAL = vec3(0.0, 1.0, 0.0);
 	}
+#ifdef RUINED
+	VERTEX = ruin_fall(VERTEX, MODEL_MATRIX);
+#endif
 }
 
 void fragment() {
@@ -110,10 +113,12 @@ void fragment() {
 	NORMAL_MAP_DEPTH = 1.2;
 	EMISSION = style_rim(world_point.xz) * outside;
 #ifdef RUINED
-	// Излом бетона и копоть вокруг дыры. Изнанка стены — сплошной излом.
+	// Светлый излом бетона по самому краю дыры, дальше копоть. Изнанка стены — сплошной излом.
 	float burnt = FRONT_FACING ? smoothstep(0.08, 0.42, ruin) : 1.0;
 	float grain = ruin_noise(world_point * 14.0);
-	ALBEDO = mix(ALBEDO, vec3(0.12, 0.11, 0.1) * (0.35 + grain * 1.1), burnt * 0.92);
+	float broken = FRONT_FACING ? smoothstep(0.36, 0.43, ruin) : 1.0;
+	vec3 core = vec3(0.34, 0.325, 0.3) * (0.55 + grain * 0.7);
+	ALBEDO = mix(mix(ALBEDO, vec3(0.12, 0.11, 0.1) * (0.35 + grain * 1.1), burnt * 0.8), core, broken);
 	ROUGHNESS = mix(ROUGHNESS, 0.95, burnt);
 	METALLIC *= 1.0 - burnt;
 	EMISSION *= 1.0 - burnt;
