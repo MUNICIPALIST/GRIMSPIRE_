@@ -926,11 +926,25 @@ func _show_energy(delta: float) -> void:
 
 
 ## Две ракетницы на спине: из них летит залп (`barrage`). Только вид, на сервере их нет.
+## Место ракетницы на теле. usual — место, посчитанное по размеру тела.
+func _get_pod_place(_side: float, _size: float, usual: Vector3) -> Vector3:
+	return usual
+
+
+## Деталь, вместе с которой качаются ракетницы. Пусто — просто на месте.
+func _get_pod_home() -> Node3D:
+	return null
+
+
 func _add_pods() -> void:
 	if barrage <= 0 or Network.mode == Network.Mode.SERVER or not _pods.is_empty():
 		return
+	# Мерим и ставим по ровной модели: иначе ракетницы встали бы с её наклоном.
+	var lean: Vector3 = _model.rotation
+	_model.rotation = Vector3.ZERO
 	var body: AABB = _measure_body()
 	if body.size == Vector3.ZERO:
+		_model.rotation = lean
 		return
 	var size: float = minf(minf(body.size.x, body.size.z), body.size.y) * 0.07
 	var metal := StandardMaterial3D.new()
@@ -949,7 +963,11 @@ func _add_pods() -> void:
 		pod.position = Vector3(body.get_center().x + side * maxf(body.size.x * 0.16, size * 1.3), body.get_center().y + body.size.y * 0.3, body.get_center().z)
 		# Ракетница задрана вверх и чуть развёрнута наружу.
 		pod.rotation = Vector3(deg_to_rad(17.0), deg_to_rad(-10.0 * side), 0.0)
+		pod.position = _get_pod_place(side, size, pod.position)
 		_visual.add_child(pod)
+		var home: Node3D = _get_pod_home()
+		if home:
+			pod.reparent(home, true)
 		var stand := MeshInstance3D.new()
 		var post := CylinderMesh.new()
 		post.top_radius = size * 0.28

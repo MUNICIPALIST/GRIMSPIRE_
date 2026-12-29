@@ -220,6 +220,10 @@ func _bend(leg: Dictionary, foot: Vector3, body: Vector3) -> void:
 	leg.shin.transform = thigh.affine_inverse() * shin
 
 
+func _get_pod_home() -> Node3D:
+	return _model.find_child("Hips", true, false)
+
+
 func _path_to_hips() -> NodePath:
 	return _model.get_path_to(_model.find_child("Hips", true, false))
 

@@ -426,7 +426,8 @@ func _animate(is_warning: bool) -> void:
 	# Дрон наклоняется туда, куда летит.
 	if is_flying:
 		var tilt: Vector3 = _visual.global_basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
-		_model.rotation.x = lerpf(_model.rotation.x, tilt.z * 0.06, 0.1)
+		# Предел нужен: на рывке в 26 м/с летун без него вставал носом вниз.
+		_model.rotation.x = lerpf(_model.rotation.x, clampf(tilt.z * 0.06, -0.45, 0.45), 0.1)
 	if _player.is_playing() and not _player.current_animation in LOOPS:
 		return
 	_player.play(walk_clip if is_walking else "Idle", 0.15, speed / walk_clip_speed if is_walking else 1.0)
