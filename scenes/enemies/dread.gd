@@ -165,6 +165,10 @@ func _drop_bombs(from: Vector3, way: Vector3, power: int) -> void:
 
 ## Двигатели глохнут: корабль чуть кренится и ложится на землю брюхом.
 ## Сильный крен ставил его на ребро: клин втыкался углом и торчал.
+func _has_death_clip() -> bool:
+	return false
+
+
 func _collapse(body: AABB, side: float) -> void:
 	var fall: Tween = create_tween().set_parallel()
 	# Низ корпуса встаёт на землю и немного в неё уходит.

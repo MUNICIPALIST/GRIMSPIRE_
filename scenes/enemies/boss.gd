@@ -749,13 +749,19 @@ func _hurt_ground() -> void:
 
 
 ## Взрывы по корпусу, броня сыплется, потом туша рушится и остаётся на поле.
+## Играть ли при гибели движение «TurnOff». У корабля оно заваливает корпус
+## на нос, и остов оставался торчать под углом.
+func _has_death_clip() -> bool:
+	return true
+
+
 func _show_death() -> void:
 	if Network.mode == Network.Mode.SERVER:
 		return
 	_shout(DEATH_SOUND, 2.0)
 	if _energy_ball:
 		_energy_ball.visible = false
-	if _player.has_animation("TurnOff"):
+	if _has_death_clip() and _player.has_animation("TurnOff"):
 		_player.play("TurnOff", 0.3, 0.3)
 	var body: AABB = _measure_body()
 	var side: float = [-1.0, 1.0].pick_random()
