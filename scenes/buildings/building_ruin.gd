@@ -18,6 +18,8 @@ const WALL_HEALTH: float = 15.0
 const COLLAPSE_SHARE: float = 0.5
 ## Наружные стены, а за ними внутренние: краску обломков даёт первая найденная.
 const WALLS: Array[String] = ["clad", "clad2", "rustclad", "block", "white", "panel", "plaster"]
+## На сколько от середины наружной стены выступают навесные детали.
+const SKIN_REACH: float = 0.75
 ## Чем закрашены кубики треснувшего и сломанного куска.
 const CRACKED: int = 74
 const GONE: int = 255
@@ -52,6 +54,7 @@ var _texture: ImageTexture3D
 var _worn: Array[ShaderMaterial] = []
 var _fall: Tween
 var _is_falling: bool = false
+var _is_trimming: bool = false
 
 
 func _init(owner: Building) -> void:
@@ -229,6 +232,7 @@ func set_stage(items: PackedInt32Array, stage: int) -> void:
 			if piece.stage == 2:
 				_mark(piece.box, GONE)
 	_send_map()
+	_trim_later()
 
 
 ## is_shown — показать, как здание оседает. Вошедшему посреди боя не показываем.
@@ -236,8 +240,11 @@ func collapse(value: bool, is_shown: bool = false) -> void:
 	_wear()
 	is_collapsed = value
 	_stop_fall()
-	for shape: CollisionShape3D in building.tops:
-		shape.set_deferred("disabled", value)
+	if value:
+		for shape: CollisionShape3D in building.tops:
+			shape.set_deferred("disabled", true)
+	else:
+		_trim_later()
 	var shapes: Array[CollisionShape3D] = _others.duplicate()
 	if value:
 		for piece: Piece in pieces:
@@ -251,6 +258,36 @@ func collapse(value: bool, is_shown: bool = false) -> void:
 			_start_fall()
 			return
 		_draw_collapse(value)
+
+
+## Несколько взрывов за один шаг — одна пересборка.
+func _trim_later() -> void:
+	if _texture and building.tops and not _is_trimming:
+		_is_trimming = true
+		_trim_tops.call_deferred()
+
+
+## Техника над проломом пропала с глаз — убираем и её столкновения: иначе герой
+## вставал бы на воздух.
+func _trim_tops() -> void:
+	_is_trimming = false
+	if not is_instance_valid(building):
+		return
+	for i in building.tops.size():
+		var whole: PackedVector3Array = building.top_faces[i]
+		var left := PackedVector3Array()
+		for k in range(0, whole.size(), 3):
+			if not _is_gone_at((whole[k] + whole[k + 1] + whole[k + 2]) / 3.0):
+				left.append_array(whole.slice(k, k + 3))
+		var shape: CollisionShape3D = building.tops[i]
+		shape.disabled = is_collapsed or left.is_empty()
+		if left and left.size() != (shape.shape as ConcavePolygonShape3D).get_faces().size():
+			(shape.shape as ConcavePolygonShape3D).set_faces(left)
+
+
+func _is_gone_at(own: Vector3) -> bool:
+	var cell := Vector3i(((own - _origin) / CELL).floor()).clamp(Vector3i.ZERO, _cells - Vector3i.ONE)
+	return _bytes[(cell.z * _cells.y + cell.y) * _cells.x + cell.x] == GONE
 
 
 ## Включает или выключает столкновения разом. Физика пересобирает тело после каждой
@@ -412,8 +449,18 @@ func _mark(box: AABB, value: int) -> void:
 	if _texture == null:
 		return
 	var pad := Vector3(0.38 if box.size.x < 0.5 else 0.04, 0.38 if box.size.y < 0.5 else 0.04, 0.38 if box.size.z < 0.5 else 0.04)
-	var from := Vector3i(((box.position - pad - _origin) / CELL - Vector3.ONE * 0.5).ceil()).max(Vector3i.ZERO)
-	var to := Vector3i(((box.end + pad - _origin) / CELL - Vector3.ONE * 0.5).floor()).min(_cells - Vector3i.ONE)
+	var low: Vector3 = box.position - pad
+	var high: Vector3 = box.end + pad
+	# С наружной стены свисают козырьки и кондиционеры: дыра забирает и их.
+	for axis: int in [Vector3.AXIS_X, Vector3.AXIS_Z]:
+		var middle: float = box.get_center()[axis]
+		if box.size[axis] < 0.5 and absf(middle) > building.size[axis] * 0.5 - 0.5:
+			if middle > 0.0:
+				high[axis] = middle + SKIN_REACH
+			else:
+				low[axis] = middle - SKIN_REACH
+	var from := Vector3i(((low - _origin) / CELL - Vector3.ONE * 0.5).ceil()).max(Vector3i.ZERO)
+	var to := Vector3i(((high - _origin) / CELL - Vector3.ONE * 0.5).floor()).min(_cells - Vector3i.ONE)
 	for z in range(from.z, to.z + 1):
 		for y in range(from.y, to.y + 1):
 			for x in range(from.x, to.x + 1):
@@ -440,6 +487,7 @@ func _mark_load(index: int, stage: int) -> void:
 func redress() -> void:
 	if _texture:
 		_dress()
+		_trim_later()
 
 
 ## Меняет материалы здания на такие же, но с дырами.

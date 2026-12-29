@@ -150,6 +150,8 @@ func _get_state(parts: Array) -> int:
 func _read(source: Node) -> NavigationMeshSourceGeometryData3D:
 	var settings: NavigationMesh = navigation_mesh.duplicate()
 	settings.geometry_source_group_name = FRESH_GROUP
+	# Точные формы для пуль проходов не меняют, а считать их долго.
+	settings.geometry_collision_mask &= ~Team.EXACT_LAYER
 	var data := NavigationMeshSourceGeometryData3D.new()
 	source.add_to_group(FRESH_GROUP)
 	NavigationServer3D.parse_source_geometry_data(settings, data, self)

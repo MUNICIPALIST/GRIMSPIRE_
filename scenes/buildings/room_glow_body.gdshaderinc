@@ -5,7 +5,7 @@ varying vec3 world_point;
 #endif
 
 uniform vec3 color : source_color = vec3(0.2, 0.8, 1.0);
-// 0 — монитор, 1 — карта на стене, 2 — жидкость.
+// 0 — монитор, 1 — карта на стене, 2 — жидкость, 3 — лампа, 4 — голограмма, 5 — окно в крыше.
 uniform int kind = 0;
 uniform float power = 1.6;
 
@@ -55,6 +55,12 @@ void fragment() {
 	} else if (kind == 4) {
 		// Голограмма: тусклая.
 		shine = color * 0.2;
+	} else if (kind == 5) {
+		// Мутное стекло: лампы снизу просвечивают мягкими пятнами.
+		vec2 q = fract(p * vec2(0.42, 0.3) + 0.2) - 0.5;
+		float lamp = smoothstep(0.5, 0.05, length(q * vec2(1.0, 0.7)));
+		float dust = hash(floor(p * 60.0)) * 0.06;
+		shine = color * (0.07 + lamp * 0.45 + dust);
 	} else {
 		// Пузырьки поднимаются вдоль бака.
 		vec2 q = vec2(atan(own_normal.z, own_normal.x) * 2.2, own_point.y * 2.4 - TIME * 0.6);

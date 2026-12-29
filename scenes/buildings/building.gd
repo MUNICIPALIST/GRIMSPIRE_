@@ -7,6 +7,9 @@ extends Node3D
 
 const SHADER: Shader = preload("res://scenes/buildings/building.gdshader")
 const GLOW: Shader = preload("res://scenes/buildings/room_glow.gdshader")
+## Второй слой: рёбра стен, водостоки, таблички, техника на крыше (deploy/buildings/skins.py).
+const SKIN: String = "res://assets/models/rooms/skin_%s.glb"
+const SKIN_RANGE: float = 170.0
 const TEXTURES: String = "res://assets/textures/rooms/%s_%s.jpg"
 ## Снимок поверхности, размер рисунка в метрах и чем отличается от него.
 const LOOKS: Dictionary[String, Dictionary] = {
@@ -19,7 +22,7 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"panel": {"image": "wallpanel", "tile": Vector2(3, 3), "tint": Color(0.62, 0.65, 0.68), "metal": 0.7, "dirt": 0.7},
 	"plaster": {"image": "concrete_layers_02", "tile": Vector2(4, 4), "tint": Color(1.5, 1.45, 1.32), "own": 0.3, "band": Color(0.2, 0.42, 0.36, 1.25)},
 	"labwall": {"image": "labtile", "tile": Vector2(2, 2), "tint": Color(0.82, 0.86, 0.88), "dirt": 0.35},
-	"concrete2": {"image": "concrete_layers_02", "tile": Vector2(3, 3), "tint": Color(0.95, 0.95, 0.97), "own": 0.4, "dirt": 0.8},
+	"concrete2": {"image": "concrete_layers_02", "tile": Vector2(3, 3), "tint": Color(0.95, 0.95, 0.97), "own": 0.4, "dirt": 0.8, "band": Color(0.26, 0.33, 0.4, 1.4), "floor": 100.0, "roof": true},
 	"ceil": {"image": "ceiling", "tile": Vector2(2.4, 2.4), "tint": Color(0.5, 0.52, 0.55), "metal": 0.6},
 	"floorc": {"image": "concrete_floor_worn_001", "tile": Vector2(2.5, 2.5), "tint": Color(1.7, 1.68, 1.62), "own": 0.6, "dirt": 0.8},
 	"floorstripe": {"image": "concrete_floor_worn_001", "tile": Vector2(2.5, 2.5), "tint": Color(1.25, 1.25, 1.25), "stripes": 1.0},
@@ -43,6 +46,7 @@ const LIGHTS: Dictionary[String, Array] = {
 const SCREENS: Dictionary[String, Array] = {
 	"monitor": [0, Color(0.25, 0.8, 1.0), 1.5], "mapscreen": [1, Color(0.2, 0.7, 1.0), 1.7],
 	"liquid": [2, Color(0.2, 1.0, 0.45), 1.5], "liquid2": [2, Color(1.0, 0.4, 0.12), 1.5],
+	"skyl": [5, Color(0.62, 0.45, 0.27), 1.0],
 }
 ## Отражения внутри: место под них в project.godot (reflection_count) — 12 штук,
 ## больше движок не выдерживает. Берём с запасом в одно.
@@ -63,8 +67,10 @@ static var _materials: Dictionary[String, Material] = {}
 static var _probe_count: int = 0
 static var _faces: Dictionary[Mesh, Shape3D] = {}
 
-## Столкновения на крыше: рухнуло здание — нет и их.
+## Столкновения техники на крыше и на стенах. Где дыра, там их треугольники
+## убирает BuildingRuin (_trim_tops): faces — вся форма целого здания.
 var tops: Array[CollisionShape3D] = []
+var top_faces: Array[PackedVector3Array] = []
 var _is_alarm: bool = false
 var _probe: ReflectionProbe
 var _alarm_tween: Tween
@@ -94,6 +100,7 @@ func _ready() -> void:
 		lamp.distance_fade_begin = 34.0
 		lamp.distance_fade_length = 14.0
 		lamp.light_specular = 0.6
+	_add_skin()
 	# Отражениям отведено мало места (PROBE_LIMIT), сторожкам на краю карты они
 	# не нужны. Остальные здания берут отражение, только пока камера рядом.
 	if not String(name).begins_with("Far"):
@@ -103,6 +110,37 @@ func _ready() -> void:
 		timer.timeout.connect(_check_probe)
 		add_child(timer)
 		_check_probe()
+
+
+func _add_skin() -> void:
+	var path: String = SKIN % scene_file_path.get_file().get_basename()
+	if not ResourceLoader.exists(path):
+		return
+	if Toaster.is_on:
+		add_to_group("toaster_asleep")
+		return
+	var skin: Node3D = (load(path) as PackedScene).instantiate()
+	$Model.add_child(skin)
+	for mesh: MeshInstance3D in skin.find_children("*", "MeshInstance3D", true, false):
+		_dress_skin(mesh)
+
+
+## Игрок вышел из «Тостера»: теперь детали видно. Дыры в них сразу после этого
+## рисует BuildingRuin.redress.
+func wake_up() -> void:
+	remove_from_group("toaster_asleep")
+	_add_skin()
+
+
+## Накладные детали не ломаются отдельно: дыры в них рисует тот же шейдер.
+func _dress_skin(mesh: MeshInstance3D) -> void:
+	for i in mesh.mesh.get_surface_count():
+		mesh.set_surface_override_material(i, get_paint(mesh, i))
+	mesh.visibility_range_end = SKIN_RANGE
+	mesh.visibility_range_end_margin = 8.0
+	_make_top_solid(mesh)
+	_make_boxes_solid(mesh)
+	Team.add_exact($Body, _get_faces(mesh.mesh), global_transform.affine_inverse() * mesh.global_transform)
 
 
 ## Одинаковые здания делят одну форму: считать её заново долго.
@@ -120,18 +158,41 @@ func _make_top_solid(mesh: MeshInstance3D) -> void:
 	for i in range(0, source.size(), 3):
 		if minf(source[i].y, minf(source[i + 1].y, source[i + 2].y)) > size.y + 0.02:
 			faces.append_array(source.slice(i, i + 3))
+	_add_top(faces, 1)
+
+
+## Кондиционеры и щитки на стенах торчат на треть метра: герой о них упирается.
+## Рёбра и трубы тоньше, о них он бы только цеплялся.
+func _make_boxes_solid(mesh: MeshInstance3D) -> void:
+	for i in mesh.mesh.get_surface_count():
+		if mesh.mesh.surface_get_material(i).resource_name != "t_paint":
+			continue
+		var arrays: Array = mesh.mesh.surface_get_arrays(i)
+		var points: PackedVector3Array = mesh.transform * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+		var faces := PackedVector3Array()
+		var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for k in range(0, order.size(), 3):
+			if points[order[k]].y < size.y:
+				for n in 3:
+					faces.append(points[order[k + n]])
+		_add_top(faces, 16)
+
+
+func _add_top(faces: PackedVector3Array, layer: int) -> void:
 	if faces.is_empty():
 		return
 	var solid := ConcavePolygonShape3D.new()
 	solid.set_faces(faces)
 	var body := StaticBody3D.new()
 	body.name = "TopBody"
+	body.collision_layer = layer
 	body.collision_mask = 0
 	var shape := CollisionShape3D.new()
 	shape.shape = solid
 	body.add_child(shape)
 	add_child(body)
 	tops.append(shape)
+	top_faces.append(faces)
 
 
 ## Мебель и станки: столкновение точно по модели. Его замечает только герой,
@@ -239,8 +300,9 @@ func get_paint(mesh: MeshInstance3D, surface: int) -> Material:
 
 
 func _get_material(id: String) -> Material:
-	# Размер комнаты нужен шейдеру, поэтому стены у каждого здания свои.
-	var key: String = "%s %s" % [id, size] if LOOKS.has(id) else id
+	# Размер комнаты нужен шейдеру, поэтому краска у каждого здания своя:
+	# с чужим размером снег ложился на ящики внутри.
+	var key: String = "%s %s" % [id, size] if LOOKS.has(id) or PAINTS.has(id) else id
 	if _materials.has(key):
 		return _materials[key]
 	var material: Material
@@ -291,5 +353,7 @@ func _make_wall(look: Dictionary) -> ShaderMaterial:
 	material.set_shader_parameter("stripes", look.get("stripes", 0.0))
 	var band: Color = look.get("band", Color(0, 0, 0, 0))
 	material.set_shader_parameter("band", Vector4(band.r, band.g, band.b, band.a))
+	material.set_shader_parameter("floor_step", look.get("floor", 3.2))
+	material.set_shader_parameter("is_roof", look.get("roof", false))
 	material.set_shader_parameter("room", Vector3(size.x * 0.5 - 0.02, size.y - 0.3, size.z * 0.5 - 0.02))
 	return material
