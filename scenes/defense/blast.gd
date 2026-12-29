@@ -37,12 +37,18 @@ var _volume: float
 @onready var _sound: AudioStreamPlayer3D = $Sound
 
 
-static func burst(parent: Node, point: Vector3, size: float, look: Look = Look.FIRE) -> void:
+static func burst(parent: Node, point: Vector3, size: float, look: Look = Look.FIRE, is_echo: bool = false) -> void:
 	if Network.mode == Network.Mode.SERVER or parent == null or not parent.is_inside_tree():
 		return
+	if not is_echo:
+		note(point)
+	_take(parent.get_tree()).play(point, size, look)
+
+
+## Запоминает место взрыва. Урон карте часто считают раньше, чем рисуют вспышку.
+static func note(point: Vector3) -> void:
 	_last_place = point
 	_last_time = Time.get_ticks_msec()
-	_take(parent.get_tree()).play(point, size, look)
 
 
 ## Недавний взрыв рядом с этой точкой. Нет такого — Vector3.INF.

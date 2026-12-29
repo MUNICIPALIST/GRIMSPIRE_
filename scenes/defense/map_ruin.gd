@@ -31,6 +31,8 @@ const NAVIGATION_DELAY: float = 2.5
 ## Обвал ранит тех, кто внутри.
 const COLLAPSE_DAMAGE: int = 60
 const MAX_DUST: int = 10
+## Столько сломанных разом вещей гремят и вспыхивают.
+const LOUD_PROPS: int = 4
 ## Ядерный заряд: в этом круге не остаётся ни стен, ни вещей, ни укрытий.
 const NUKE_RADIUS: float = 18.0
 ## Здание, которого круг коснулся ближе этого от стен, рушится целиком.
@@ -53,6 +55,13 @@ class Prop:
 	var rubble: Node3D
 
 
+## Поверхность модели: точки на ней, куда они смотрят, и площадь.
+class Surface:
+	var points: PackedVector3Array = []
+	var normals: PackedVector3Array = []
+	var area: float = 0.0
+
+
 var _props: Array[Prop] = []
 ## Чья модель: точная деталь → вещь. Собирается при первой поломке.
 var _owners: Dictionary = {}
@@ -64,11 +73,14 @@ var _ruins: Dictionary[int, BuildingRuin] = {}
 var _ages: Dictionary[int, int] = {}
 var _nuke_times: Dictionary[int, int] = {}
 var _heaps: Dictionary[int, Array] = {}
+## Плиты, упавшие со стен каждого здания (Wreckage).
+var _piles: Dictionary[int, Array] = {}
 var _navigation_wait: float = 0.0
 var _heal_time: float = 0.0
 var _dust: Array[GPUParticles3D] = []
 
 static var _rubble_meshes: Array[Mesh] = []
+static var _skins: Dictionary[Mesh, Surface] = {}
 static var _stone_meshes: Array[Mesh] = []
 ## Точки выпуклой оболочки каждой кучи и валуна.
 static var _solid_points: Dictionary[Mesh, PackedVector3Array] = {}
@@ -128,6 +140,7 @@ func _ask_nuke(point: Vector3) -> void:
 
 
 func _nuke(point: Vector3) -> void:
+	Blast.note(point)
 	_hurt(point, NUKE_RADIUS, NUKE_POWER)
 	for i in _buildings.size():
 		var building: Building = _buildings[i]
@@ -246,12 +259,12 @@ func _load_stone(index: int) -> void:
 	kit.free()
 
 
-## Точки выпуклой оболочки. Полная модель для этого слишком подробна: берём не больше трёхсот точек.
+## Точки выпуклой оболочки. Полная модель для этого слишком подробна: берём около сотни точек.
 func _get_hull(mesh: Mesh) -> PackedVector3Array:
 	if not _solid_points.has(mesh):
 		var source: PackedVector3Array = mesh.get_faces()
 		var few := PackedVector3Array()
-		for i in range(0, source.size(), maxi(source.size() / 300, 1)):
+		for i in range(0, source.size(), maxi(source.size() / 120, 1)):
 			few.append(source[i])
 		_solid_points[mesh] = few
 	return _solid_points[mesh]
@@ -472,12 +485,14 @@ func _break(index: int, items: PackedInt32Array, stage: int) -> void:
 		return
 	if stage == 1:
 		var crumbs: Array[AABB] = [AABB(house.pieces[items[0]].box.get_center() - Vector3.ONE * 0.35, Vector3.ONE * 0.7)]
-		_scatter(index, crumbs, Blast.get_recent(house.get_center(items[0]), 14.0), 8)
+		_scatter(index, crumbs, Blast.get_recent(house.get_center(items[0]), 14.0), 8, true)
 		return
 	# Падают те самые куски, которых в стене больше нет.
 	var parts: Array[AABB] = []
 	for item: int in items:
 		parts.append(house.pieces[item].box)
+		if house.pieces[item].box.size.y < 0.5:
+			_drop_piles(index, house.pieces[item].box)
 	_scatter(index, parts, Blast.get_recent(house.get_center(items[0]), 14.0))
 	for i in mini(items.size(), 3):
 		_puff(house.get_center(items[i]), 1.8)
@@ -514,6 +529,12 @@ func _collapse(index: int) -> void:
 @rpc("authority", "call_local", "reliable")
 func _rebuild_house(index: int) -> void:
 	_get_ruin(index).collapse(false)
+	# В поднятом доме горы щебня загородили бы двери: убираем их сразу.
+	_drop_piles(index)
+	for heap: Variant in _heaps.get(index, []):
+		if is_instance_valid(heap):
+			heap.queue_free()
+	_heaps.erase(index)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -532,58 +553,78 @@ func _show_props(items: PackedInt32Array, is_broken: bool, is_quiet: bool = fals
 			prop.left = prop.full
 	if Network.mode == Network.Mode.SERVER:
 		return
-	# Вспышки, обломки и звук — только у первых: ядерный заряд ломает десяток вещей за кадр.
-	var loud: int = 0 if is_quiet else 4
+	if not is_broken:
+		_mend_props(changed)
+		return
+	# Откуда ударило, узнаём сразу: вспышки самих вещей собьют это место.
+	var blasts: Array[Vector3] = []
+	for i: int in changed:
+		_hide_prop(_props[i])
+		blasts.append(Blast.get_recent(_props[i].body.global_position, 16.0))
+	# Вспышки и звук — только у первых: ядерный заряд ломает десяток вещей за кадр.
+	# Обломки остальных появляются по две вещи за кадр, иначе игра дёрнется.
+	for k in changed.size():
+		if k >= LOUD_PROPS and k % 2 == 0:
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return
+		_wreck_prop(_props[changed[k]], blasts[k], is_quiet, k < LOUD_PROPS and not is_quiet)
+
+
+func _wreck_prop(prop: Prop, blast: Vector3, is_quiet: bool, is_loud: bool) -> void:
+	# Пока ждали очереди, вещь могли починить.
+	if not prop.is_broken or is_instance_valid(prop.rubble):
+		return
+	var center: Vector3 = prop.body.global_position
+	var size: Vector3 = prop.body.size
+	prop.rubble = Node3D.new()
+	add_child(prop.rubble)
+	# Длинную вещь засыпаем несколькими кучами, иначе камни вытянутся.
+	var count := Vector2i(maxi(roundi(size.x / 4.0), 1), maxi(roundi(size.z / 4.0), 1))
+	for x in count.x:
+		for z in count.y:
+			var spot := Vector3(((x + 0.5) / count.x - 0.5) * size.x, -size.y * 0.5, ((z + 0.5) / count.y - 0.5) * size.z)
+			var ground: Vector3 = _drop(prop.body.to_global(spot))
+			var heap: Node3D
+			if prop.is_stone:
+				# Скала рассыпается на валуны. Бетонные плиты с арматурой — только для зданий.
+				heap = _add_stones(ground, Vector3(size.x / count.x, size.y, size.z / count.y), prop.body.global_basis)
+			elif not Toaster.is_on:
+				# Листы самой вещи уже легли сюда (Wreckage).
+				continue
+			else:
+				# Железо ложится низкой кучей: высокая торчала чёрными шипами.
+				heap = _add_rubble(ground, Vector3(size.x / count.x * 1.35, clampf(size.y * randf_range(0.2, 0.3), 0.5, 1.1), size.z / count.y * 1.35), 2, prop.body.global_basis)
+			heap.reparent(prop.rubble)
+	Wreckage.drop(prop.rubble, _cut_prop(prop), prop.body.global_transform, _get_prop_look(prop), blast, _find_rest, 110 if is_loud else 24)
+	if not is_loud:
+		if not is_quiet:
+			_puff(center, clampf(size.length() * 0.28, 1.4, 3.5))
+		return
+	for k in clampi(int(size.length() / 5.0), 1, 4):
+		var point: Vector3 = prop.body.to_global(Vector3(randf_range(-0.4, 0.4), 0.0, randf_range(-0.4, 0.4)) * size)
+		_puff(point, clampf(size.length() * 0.28, 1.4, 3.5))
+	# Вещь не оседает, а рвётся: вспышка и клуб огня по её размеру.
+	Blast.burst(self, center, clampf(size.length() * 0.16, 0.7, 2.2), Blast.Look.FIRE, true)
+	_play(FALL_SOUND if prop.full > 60.0 else BREAK_SOUND, center, 0.0, 1.25)
+	CameraShake.add(get_viewport().get_camera_3d(), center, 0.5)
+
+
+func _mend_props(changed: Array[int]) -> void:
 	for i: int in changed:
 		var prop: Prop = _props[i]
-		var center: Vector3 = prop.body.global_position
-		if is_broken:
-			_hide_prop(prop)
-			var size: Vector3 = prop.body.size
-			var blast: Vector3 = Blast.get_recent(center, 16.0)
-			prop.rubble = Node3D.new()
-			add_child(prop.rubble)
-			# Длинную вещь засыпаем несколькими кучами, иначе камни вытянутся.
-			var count := Vector2i(maxi(roundi(size.x / 4.0), 1), maxi(roundi(size.z / 4.0), 1))
-			for x in count.x:
-				for z in count.y:
-					var spot := Vector3(((x + 0.5) / count.x - 0.5) * size.x, -size.y * 0.5, ((z + 0.5) / count.y - 0.5) * size.z)
-					# Камни встают горой, а железо ложится низкой кучей листов: высокая торчала чёрными шипами.
-					var tall: float = clampf(size.y * randf_range(1.2, 1.9), 1.6, 5.5) if prop.is_stone else clampf(size.y * randf_range(0.2, 0.3), 0.5, 1.1)
-					var ground: Vector3 = _drop(prop.body.to_global(spot))
-					var heap: Node3D
-					if prop.is_stone:
-						# Скала рассыпается на валуны. Бетонные плиты с арматурой — только для зданий.
-						heap = _add_stones(ground, Vector3(size.x / count.x, size.y, size.z / count.y), prop.body.global_basis)
-					else:
-						heap = _add_rubble(ground, Vector3(size.x / count.x * 1.35, tall, size.z / count.y * 1.35), 2, prop.body.global_basis)
-					heap.reparent(prop.rubble)
-			loud -= 1
-			Wreckage.drop(prop.rubble, _cut_prop(prop), prop.body.global_transform, _get_prop_look(prop), blast, _find_rest, 110 if loud >= 0 else 24)
-			if loud < 0:
-				if not is_quiet:
-					_puff(center, clampf(size.length() * 0.28, 1.4, 3.5))
-				continue
-			for k in clampi(int(size.length() / 5.0), 1, 4):
-				var point: Vector3 = prop.body.to_global(Vector3(randf_range(-0.4, 0.4), 0.0, randf_range(-0.4, 0.4)) * size)
-				_puff(point, clampf(size.length() * 0.28, 1.4, 3.5))
-			# Вещь не оседает, а рвётся: вспышка и клуб огня по её размеру.
-			Blast.burst(self, center, clampf(size.length() * 0.16, 0.7, 2.2))
-			_play(FALL_SOUND if prop.full > 60.0 else BREAK_SOUND, center, 0.0, 1.25)
-			CameraShake.add(get_viewport().get_camera_3d(), center, 0.5)
-		else:
-			_puff(center, 2.0)
-			for row: Array in prop.hidden:
-				if is_instance_valid(row[0]):
-					row[0].set(row[1], row[2])
-			prop.hidden.clear()
-			if is_instance_valid(prop.rubble):
-				prop.rubble.queue_free()
+		_puff(prop.body.global_position, 2.0)
+		for row: Array in prop.hidden:
+			if is_instance_valid(row[0]):
+				row[0].set(row[1], row[2])
+		prop.hidden.clear()
+		if is_instance_valid(prop.rubble):
+			prop.rubble.queue_free()
+		prop.rubble = null
 	# После починки заново прячем то, что всё ещё сломано: соседи делят место.
-	if not is_broken:
-		for prop: Prop in _props:
-			if prop.is_broken:
-				_hide_prop(prop)
+	for prop: Prop in _props:
+		if prop.is_broken:
+			_hide_prop(prop)
 
 
 ## Прячет всё, что видно на месте вещи: и снежный вид, и вид других стилей.
@@ -707,24 +748,43 @@ func _add_rubble(place: Vector3, size: Vector3, kind: int, turn := Basis.IDENTIT
 
 ## Роняет куски стены. Столкновения сломанного исчезают через шаг физики,
 ## поэтому место на земле ищем чуть позже: иначе плита ляжет на стену, которой уже нет.
-func _scatter(index: int, parts: Array[AABB], blast: Vector3, limit: int = Wreckage.MAX_PIECES) -> void:
+func _scatter(index: int, parts: Array[AABB], blast: Vector3, limit: int = Wreckage.MAX_PIECES, is_brief: bool = false) -> void:
 	var building: Building = _buildings[index]
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	if not is_inside_tree():
+	if not is_inside_tree() or _ruins[index].is_collapsed:
 		return
 	var pile: Wreckage = Wreckage.drop(self, parts, building.global_transform, _get_wall_look(index), blast, _find_rest, limit)
-	if pile:
-		_heaps.get_or_add(index, []).append(pile)
+	if pile and is_brief:
+		pile.fade_after(8.0)
+	elif pile:
+		_piles.get_or_add(index, []).append(pile)
+
+
+## Под плитами обвалилось перекрытие: они уходят вместе с ним, а не висят.
+## Без коробки убирает все плиты здания.
+func _drop_piles(index: int, floor_box := AABB()) -> void:
+	var left: Array = []
+	for pile: Variant in _piles.get(index, []):
+		if not is_instance_valid(pile):
+			continue
+		var box: AABB = _buildings[index].global_transform.affine_inverse() * pile.rest_box
+		if not floor_box.has_volume() or (box.end.y > floor_box.end.y and floor_box.grow(0.5).intersects(AABB(Vector3(box.position.x, floor_box.position.y, box.position.z), Vector3(box.size.x, 1.0, box.size.z)))):
+			pile.fade_after(0.0)
+		else:
+			left.append(pile)
+	_piles[index] = left
 
 
 ## Здание осело: гора щебня, сверху плиты, вокруг кольцо пыли.
 func _drop_house(index: int, parts: Array[AABB]) -> void:
 	var building: Building = _buildings[index]
 	var time: float = _ruins[index].get_fall_time()
+	# Старые плиты лежали на этажах, которых больше нет.
+	_drop_piles(index)
 	var pile: Wreckage = Wreckage.drop(self, parts, building.global_transform, _get_wall_look(index), Vector3.INF, _find_pile.bind(building), Wreckage.MAX_PIECES * 2, time * 0.75)
 	if pile:
-		_heaps.get_or_add(index, []).append(pile)
+		_piles.get_or_add(index, []).append(pile)
 	await get_tree().create_timer(time * 0.55).timeout
 	if not is_inside_tree() or not _ruins[index].is_collapsed:
 		return
@@ -750,46 +810,85 @@ func _cut_prop(prop: Prop) -> Array[AABB]:
 				for z in count.z:
 					parts.append(AABB((Vector3(x, y, z) / Vector3(count) - Vector3.ONE * 0.5) * size + step * 0.4, step))
 		return parts
-	const SHEET: float = 0.07
-	for thin in 3:
-		var wide: int = (thin + 1) % 3
-		var long: int = (thin + 2) % 3
-		var count := Vector2i(clampi(ceili(size[wide] / 2.6), 1, 4), clampi(ceili(size[long] / 2.6), 1, 4))
-		for side: float in [-0.5, 0.5]:
-			for a in count.x:
-				for b in count.y:
-					var box := AABB()
-					box.size[thin] = SHEET
-					box.size[wide] = size[wide] / count.x
-					box.size[long] = size[long] / count.y
-					box.position[thin] = side * size[thin]
-					box.position[wide] = (float(a) / count.x - 0.5) * size[wide]
-					box.position[long] = (float(b) / count.y - 0.5) * size[long]
-					parts.append(box)
+	# Листы берём с поверхности самой модели: сквозная вышка разваливается
+	# на балки и площадку, а не на стенки сплошной коробки.
+	var meshes: Array[MeshInstance3D] = _get_hidden_meshes(prop)
+	var frame: Transform3D = prop.body.global_transform.affine_inverse()
+	var total: float = 0.0
+	for mesh: MeshInstance3D in meshes:
+		total += _get_skin(mesh.mesh).area * mesh.global_basis.get_scale().x ** 2
+	if total < 0.1:
+		return [AABB(-size * 0.5, size)]
+	var wanted: int = clampi(int(total / 2.5), 8, 26)
+	for mesh: MeshInstance3D in meshes:
+		var skin: Surface = _get_skin(mesh.mesh)
+		var own: Transform3D = frame * mesh.global_transform
+		for i in mini(ceili(wanted * skin.area * mesh.global_basis.get_scale().x ** 2 / total), skin.points.size()):
+			var normal: Vector3 = (own.basis * skin.normals[i]).abs()
+			var sheet: Vector3 = Vector3.ONE * clampf(sqrt(total / wanted) * randf_range(0.6, 1.1), 0.35, 2.0)
+			sheet[normal.max_axis_index()] = 0.07
+			parts.append(AABB(own * skin.points[i] - sheet * 0.5, sheet))
 	return parts
 
 
-## Обломки того же цвета, что сама вещь: берём самую яркую краску с её модели.
+func _get_hidden_meshes(prop: Prop) -> Array[MeshInstance3D]:
+	var meshes: Array[MeshInstance3D] = []
+	for row: Array in prop.hidden:
+		var mesh := row[0] as MeshInstance3D
+		# Вещи других видов карты спрятаны вместе с этой, но их игрок не видел.
+		if mesh and mesh.mesh and mesh.is_visible_in_tree() and row[1] == "layers":
+			meshes.append(mesh)
+	return meshes
+
+
+## Точки, разбросанные по поверхности модели. Считаются один раз на модель.
+func _get_skin(mesh: Mesh) -> Surface:
+	if _skins.has(mesh):
+		return _skins[mesh]
+	var skin := Surface.new()
+	var faces: PackedVector3Array = mesh.get_faces()
+	var count: int = faces.size() / 3
+	var step: int = maxi(count / 600, 1)
+	var sums: PackedFloat32Array = []
+	var picked: PackedInt32Array = []
+	for i in range(0, count, step):
+		skin.area += (faces[i * 3 + 1] - faces[i * 3]).cross(faces[i * 3 + 2] - faces[i * 3]).length() * 0.5
+		sums.append(skin.area)
+		picked.append(i * 3)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = count
+	for k in 26 if skin.area > 0.0 else 0:
+		var i: int = picked[mini(sums.bsearch(dice.randf() * skin.area), picked.size() - 1)]
+		var a: float = sqrt(dice.randf())
+		var b: float = dice.randf()
+		skin.points.append(faces[i] * (1.0 - a) + faces[i + 1] * a * (1.0 - b) + faces[i + 2] * a * b)
+		skin.normals.append((faces[i + 1] - faces[i]).cross(faces[i + 2] - faces[i]).normalized())
+	skin.area *= step
+	_skins[mesh] = skin
+	return skin
+
+
+## Обломки того же цвета, что сама вещь: берём краску, которой на модели больше всего.
 func _get_prop_look(prop: Prop) -> ShaderMaterial:
 	if prop.is_stone:
 		return Wreckage.make_look(Wreckage.Kind.STONE, Color.WHITE)
-	var best := Color(0.34, 0.33, 0.32)
-	var repaint: float = 0.5
-	for row: Array in prop.hidden:
-		var mesh := row[0] as MeshInstance3D
-		if mesh == null or mesh.mesh == null:
-			continue
+	var amounts: Dictionary[ShaderMaterial, float] = {}
+	for mesh: MeshInstance3D in _get_hidden_meshes(prop):
+		var room: Vector3 = mesh.get_aabb().size * mesh.global_basis.get_scale()
 		for i in mesh.mesh.get_surface_count():
 			var paint := mesh.get_active_material(i) as ShaderMaterial
-			var tint: Variant = paint.get_shader_parameter("tint") if paint else null
-			if tint is Vector3:
-				tint = Color(tint.x, tint.y, tint.z)
-			if tint is Color and tint.s * tint.v > best.s * best.v:
-				best = tint
-				var share: Variant = paint.get_shader_parameter("repaint_share")
-				repaint = share if share != null else 0.0
-	var look: ShaderMaterial = Wreckage.make_look(Wreckage.Kind.METAL, best)
-	look.set_shader_parameter("repaint_share", repaint)
+			if paint and paint.get_shader_parameter("tint") != null:
+				amounts[paint] = amounts.get(paint, 0.0) + mesh.mesh.surface_get_array_len(i) * room.length()
+	var best: ShaderMaterial = null
+	for paint: ShaderMaterial in amounts:
+		if best == null or amounts[paint] > amounts[best]:
+			best = paint
+	if best == null:
+		return Wreckage.make_look(Wreckage.Kind.METAL, Color(0.3, 0.3, 0.31))
+	var tint: Variant = best.get_shader_parameter("tint")
+	var look: ShaderMaterial = Wreckage.make_look(Wreckage.Kind.METAL, Color(tint.x, tint.y, tint.z) if tint is Vector3 else tint)
+	var share: Variant = best.get_shader_parameter("repaint_share")
+	look.set_shader_parameter("repaint_share", share if share != null else 0.0)
 	return look
 
 
@@ -892,6 +991,11 @@ func _thin_heap(index: int) -> void:
 		var heap: Variant = list.pop_back()
 		if is_instance_valid(heap):
 			heap.queue_free()
+	var piles: Array = _piles.get(index, [])
+	for i in piles.size() - (0 if broken == 0 else ceili(piles.size() * 0.6)):
+		var pile: Variant = piles.pop_front()
+		if is_instance_valid(pile):
+			pile.fade_after(0.0)
 
 
 func _puff(point: Vector3, size: float) -> void:

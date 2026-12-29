@@ -16,7 +16,7 @@ const CELL: float = 0.5
 const WALL_HEALTH: float = 15.0
 ## Доля сломанных стен первого этажа, после которой здание не стоит.
 const COLLAPSE_SHARE: float = 0.5
-## Наружные стены: по ним выбираем краску обломков.
+## Наружные стены, а за ними внутренние: краску обломков даёт первая найденная.
 const WALLS: Array[String] = ["clad", "clad2", "rustclad", "block", "white", "panel", "plaster"]
 ## Чем закрашены кубики треснувшего и сломанного куска.
 const CRACKED: int = 74
@@ -213,14 +213,16 @@ func pick_repairs(share: float, bodies: Array[Vector3]) -> PackedInt32Array:
 
 func set_stage(items: PackedInt32Array, stage: int) -> void:
 	_wear()
+	var shapes: Array[CollisionShape3D] = []
 	for i: int in items:
 		var piece: Piece = pieces[i]
 		piece.stage = stage
-		piece.shape.set_deferred("disabled", stage == 2)
+		shapes.append(piece.shape)
 		if stage == 0:
 			piece.left = WALL_HEALTH
 		_mark(piece.box, [0, CRACKED, GONE][stage])
 		_mark_load(i, stage)
+	_switch_shapes.call_deferred(shapes, stage == 2)
 	if stage < 2 and _texture:
 		# Соседняя дыра могла закраситься вместе с починенным куском.
 		for piece: Piece in pieces:
@@ -236,19 +238,33 @@ func collapse(value: bool, is_shown: bool = false) -> void:
 	_stop_fall()
 	for shape: CollisionShape3D in building.tops:
 		shape.set_deferred("disabled", value)
-	for shape: CollisionShape3D in _others:
-		shape.set_deferred("disabled", value)
+	var shapes: Array[CollisionShape3D] = _others.duplicate()
 	if value:
 		for piece: Piece in pieces:
 			piece.stage = 2
 			piece.left = 0.0
-			piece.shape.set_deferred("disabled", true)
+			shapes.append(piece.shape)
+	_switch_shapes.call_deferred(shapes, value)
 	if _texture:
 		building.get_node("Lights").visible = not value
 		if value and is_shown:
 			_start_fall()
 			return
 		_draw_collapse(value)
+
+
+## Включает или выключает столкновения разом. Физика пересобирает тело после каждой
+## правки, и на доме из четырёхсот кусков это был рывок в 30–100 мс. Поэтому на миг
+## вынимаем тело из мира, правим всё и возвращаем: пересборка будет одна.
+func _switch_shapes(shapes: Array[CollisionShape3D], is_off: bool) -> void:
+	if not is_instance_valid(building) or not building.is_inside_tree():
+		return
+	var body: RID = building.get_node("Body").get_rid()
+	var space: RID = PhysicsServer3D.body_get_space(body)
+	PhysicsServer3D.body_set_space(body, RID())
+	for shape: CollisionShape3D in shapes:
+		shape.disabled = is_off
+	PhysicsServer3D.body_set_space(body, space)
 
 
 ## Здание уходит в землю с ускорением, и только потом на его месте остаются огрызки стен.
@@ -347,11 +363,15 @@ static func _hash(cell: Vector3i) -> float:
 
 ## Из чего сделаны стены снаружи: этой же краской красим обломки.
 func get_wall_paint() -> ShaderMaterial:
+	var best: int = WALLS.size()
+	var paint: ShaderMaterial = null
 	for mesh: MeshInstance3D in building.get_node("Model").find_children("Shell*", "MeshInstance3D", true, false):
 		for i in mesh.mesh.get_surface_count():
-			if mesh.mesh.surface_get_material(i).resource_name in WALLS:
-				return building.get_paint(mesh, i) as ShaderMaterial
-	return null
+			var place: int = WALLS.find(mesh.mesh.surface_get_material(i).resource_name)
+			if place >= 0 and place < best:
+				best = place
+				paint = building.get_paint(mesh, i) as ShaderMaterial
+	return paint
 
 
 func get_center(index: int) -> Vector3:

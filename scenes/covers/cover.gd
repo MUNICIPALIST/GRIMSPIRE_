@@ -71,6 +71,7 @@ func _ask_damage(amount: int) -> void:
 
 ## Взрыв ломает все укрытия рядом. Вошедший по сети просит об этом сервер.
 static func hurt_all(tree: SceneTree, point: Vector3, radius: float, damage: int) -> void:
+	Blast.note(point)
 	if Network.is_host():
 		tree.call_group("map_ruin", "hurt_at", point, radius, damage)
 	else:

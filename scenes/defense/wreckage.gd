@@ -14,7 +14,7 @@ const ROCK: Texture2D = preload("res://assets/textures/rock_face_03_albedo.jpg")
 const MAX_PIECES: int = 120
 const MAX_COUNT: int = 48
 ## Точек в контуре куска.
-const CORNERS: int = 9
+const CORNERS: int = 7
 const GRAVITY: float = 9.8
 ## С каким ускорением оседает рухнувшее здание: чуть медленнее свободного падения.
 const SINK_SPEED: float = 7.0
@@ -23,6 +23,8 @@ const VIEW_RANGE: float = 110.0
 static var _mesh: ArrayMesh
 static var _alive: Array = []
 
+## Где обломки лежат: по ней видно, не пропала ли под ними опора.
+var rest_box: AABB
 var _look: ShaderMaterial
 
 
@@ -30,11 +32,12 @@ var _look: ShaderMaterial
 ## (Vector3.INF — неизвестно). ground отвечает, на какой высоте лежать куску.
 ## spread — здание оседает: куски срываются в течение этого времени, до того их не видно.
 static func drop(parent: Node3D, parts: Array[AABB], frame: Transform3D, look: ShaderMaterial, blast: Vector3, ground: Callable, limit: int = MAX_PIECES, spread: float = 0.0) -> Wreckage:
-	if Network.mode == Network.Mode.SERVER or parts.is_empty():
+	# «Тостер» заменил бы шейдер, и куски легли бы без падения: ему хватает куч.
+	if Network.mode == Network.Mode.SERVER or Toaster.is_on or parts.is_empty():
 		return null
 	_alive = _alive.filter(func(old: Variant) -> bool: return is_instance_valid(old))
 	if _alive.size() >= MAX_COUNT:
-		_alive.pop_front().queue_free()
+		_alive.pop_front().fade_after(0.0)
 	var node := Wreckage.new()
 	parent.add_child(node)
 	node._build(parts, frame, look, blast, ground, limit, spread)
@@ -60,6 +63,7 @@ static func make_look(kind: Kind, color := Color(0.6, 0.6, 0.6), source: ShaderM
 
 ## Обломки уходят в землю через столько секунд.
 func fade_after(seconds: float) -> void:
+	_alive.erase(self)
 	var tween: Tween = create_tween()
 	tween.tween_interval(seconds)
 	tween.tween_method(func(part: float) -> void: _look.set_shader_parameter("gone", part), 0.0, 1.0, 1.5)
@@ -82,13 +86,15 @@ func _build(parts: Array[AABB], frame: Transform3D, look: ShaderMaterial, blast:
 		low = minf(low, part.position.y)
 		middle += part.get_center() / parts.size()
 	middle = frame * middle
+	# Кусков не хватит на все части: берём вразброс, а не подряд с одного края.
+	if parts.size() * (cut * cut + 1) > limit:
+		parts = parts.duplicate()
+		parts.shuffle()
 	var rows: Array[Array] = []
 	var last: float = 0.0
 	for index in parts.size():
 		if rows.size() >= limit:
 			break
-		if cut == 1 and parts.size() > limit and randf() > float(limit) / parts.size():
-			continue
 		var part: AABB = parts[index]
 		# Тонкая сторона куска стены становится толщиной плиты.
 		var thin: int = part.size.min_axis_index()
@@ -102,7 +108,7 @@ func _build(parts: Array[AABB], frame: Transform3D, look: ShaderMaterial, blast:
 		stand[2] = stand[0].cross(stand[1])
 		var from: Vector3 = frame * part.get_center()
 		var push: Vector3 = _get_push(from, middle, blast)
-		var start: float = (part.position.y - low) * 0.07 + randf() * 0.12
+		var start: float = (part.position.y - low) * 0.025 + randf() * 0.05
 		if spread > 0.0:
 			start = randf() * spread
 			# К этому мигу стена успела опуститься.
@@ -115,8 +121,8 @@ func _build(parts: Array[AABB], frame: Transform3D, look: ShaderMaterial, blast:
 				var spot: Vector3 = part.position + part.size * 0.5
 				spot[wide] = part.position[wide] + part.size[wide] * (a + 0.5) / cut
 				spot[long] = part.position[long] + part.size[long] * (b + 0.5) / cut
-				var thick: float = clampf(part.size[thin], 0.05, 0.4) if kind != Kind.STONE else minf(size[wide], size[long]) * randf_range(0.5, 0.9)
-				last = maxf(last, _add_row(rows, frame * spot + Vector3.UP * (from.y - (frame * part.get_center()).y), turn * stand, Vector3(size[wide], thick, size[long]), push, start + randf() * 0.1, ground))
+				var thick: float = clampf(part.size[thin], 0.05, 0.26) if kind != Kind.STONE else minf(size[wide], size[long]) * randf_range(0.5, 0.9)
+				last = maxf(last, _add_row(rows, frame * spot + Vector3.UP * (from.y - (frame * part.get_center()).y), turn * stand, Vector3(size[wide], thick, size[long]), push, start + randf() * 0.04, ground))
 		# Крошка вокруг больших плит.
 		if cut == 2 or index % 3 == 0:
 			var grit: float = randf_range(0.14, 0.38)
@@ -138,6 +144,11 @@ func _get_push(from: Vector3, middle: Vector3, blast: Vector3) -> Vector3:
 func _add_row(rows: Array[Array], from: Vector3, stand: Basis, size: Vector3, push: Vector3, start: float, ground: Callable) -> float:
 	var to: Vector3 = from + push * randf_range(0.5, 2.4) + Vector3(randf_range(-0.6, 0.6), 0.0, randf_range(-0.6, 0.6))
 	to.y = minf(ground.call(to), from.y)
+	# Узкий верх уцелевшей стены кусок не удержит: соскальзывает на землю рядом.
+	var beside: Vector3 = to + push.normalized() * 0.9
+	beside.y = minf(ground.call(Vector3(beside.x, from.y, beside.z)), from.y)
+	if beside.y < to.y - 0.4:
+		to = beside
 	var fall: float = maxf(from.y - to.y, 0.1)
 	var time: float = sqrt(2.0 * fall / GRAVITY) + randf_range(0.12, 0.35)
 	# Плита ложится почти плашмя, каждая седьмая опирается на соседей.
@@ -165,6 +176,7 @@ func _fill(rows: Array[Array], last: float, is_hidden: bool) -> void:
 		mesh.set_instance_transform(i, row[0])
 		mesh.set_instance_custom_data(i, Color(row[1].x, row[1].y, row[1].z, row[4]))
 		mesh.set_instance_color(i, Color(row[2].x, row[2].y, row[2].z, row[3]))
+		rest_box = rest_box.expand(row[0].origin) if i else AABB(row[0].origin, Vector3.ZERO)
 		box = box.expand(row[0].origin).expand(row[0].origin + row[1])
 	multimesh = mesh
 	custom_aabb = box.grow(2.5)

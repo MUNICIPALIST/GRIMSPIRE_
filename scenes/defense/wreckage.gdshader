@@ -51,8 +51,8 @@ void vertex() {
 	// Излом у каждого куска свой: двигаем точки контура.
 	if (UV2.y > 0.5) {
 		float level = kind == 2 ? UV.y * 3.0 : UV.y * 0.6;
-		float bite = 0.74 + 0.3 * piece_hash(UV.x + level * 7.0, id);
-		point.xz *= mix(bite, 0.74 + 0.3 * piece_hash(UV.x, id), kind == 2 ? 0.3 : 0.75);
+		float bite = 0.52 + 0.6 * piece_hash(UV.x + level * 7.0, id);
+		point.xz *= mix(bite, 0.52 + 0.6 * piece_hash(UV.x, id), kind == 2 ? 0.3 : 0.75);
 	}
 	mat3 frame = mat3(MODEL_MATRIX);
 	vec3 size = vec3(length(frame[0]), length(frame[1]), length(frame[2]));
@@ -65,7 +65,8 @@ void vertex() {
 	own_point = point * size + vec3(id * 0.37, 0.0, id * 0.61);
 	rim = UV2.y;
 	side = UV2.x;
-	shade = 0.82 + 0.3 * piece_hash(id, 2.0);
+	// Каждый четвёртый кусок — тёмный: крыша, каркас, закопчённая сторона.
+	shade = (0.7 + 0.4 * piece_hash(id, 2.0)) * (piece_hash(id, 9.0) < 0.25 ? 0.45 : 1.0);
 	// Место узла — где кусок лёг. Отсюда отсчитываем назад, где он был.
 	float part = clamp((age - COLOR.a) / max(INSTANCE_CUSTOM.a, 0.05), 0.0, 1.0);
 	landed = step(1.0, part);
@@ -108,13 +109,13 @@ void fragment() {
 		if (kind == 1) {
 			// Железо: краска облезла у рваного края, там голая сталь и ржавчина.
 			float torn = smoothstep(0.62, 0.95, rim + (grain - 0.5) * 0.5);
-			vec3 steel = mix(vec3(0.3, 0.29, 0.28), vec3(0.22, 0.11, 0.06), smoothstep(0.35, 0.7, grain));
+			vec3 steel = mix(vec3(0.3, 0.29, 0.28), vec3(0.22, 0.11, 0.06), smoothstep(0.5, 0.8, grain) * 0.8);
 			color = mix(paint, steel, max(torn, side));
-			metallic = 0.25 + 0.4 * max(torn, side) * step(grain, 0.5);
+			metallic = 0.1 + 0.3 * max(torn, side) * step(grain, 0.5);
 			rough = 0.55 + grain * 0.3;
 		} else {
 			// Бетон: снаружи краска с отбитым краем, на изломе — светлый камень с щебнем.
-			vec3 core = vec3(0.36, 0.345, 0.32) * (0.62 + 0.5 * grain) * (0.8 + 0.4 * specks);
+			vec3 core = vec3(0.27, 0.26, 0.245) * (0.62 + 0.5 * grain) * (0.8 + 0.4 * specks);
 			float bare = max(side, smoothstep(0.7, 0.86, rim + (grain - 0.5) * 0.45));
 			// Изнанка плиты не крашена.
 			bare = max(bare, step(own_point.y, 0.0));
@@ -124,12 +125,13 @@ void fragment() {
 	color *= shade;
 	// Пыль ложится сверху, копоть остаётся снизу.
 	vec3 dust = mix(style_ground_a, style_ground_b, part).rgb * 0.75;
-	color = mix(color, mix(vec3(0.42, 0.4, 0.37), dust, 0.5), smoothstep(0.45, 0.95, up) * (0.25 + 0.35 * grain) * landed);
+	color = mix(color, mix(vec3(0.3, 0.285, 0.265), dust * 0.8, 0.3), smoothstep(0.45, 0.95, up) * (0.25 + 0.35 * grain) * landed * (kind == 1 ? 0.35 : 1.0));
 	color *= 1.0 - 0.3 * (1.0 - smoothstep(-0.2, 0.4, up));
 	rain_wet(world_point, up, 1.0, color, rough);
 	ALBEDO = color;
-	ROUGHNESS = rough;
+	// Мокрый гнутый лист иначе слепит белым.
+	ROUGHNESS = kind == 1 ? max(rough, 0.55) : rough;
 	METALLIC = metallic;
-	SPECULAR = 0.4;
+	SPECULAR = kind == 1 ? 0.25 : 0.4;
 	EMISSION = style_rim(world_point.xz);
 }

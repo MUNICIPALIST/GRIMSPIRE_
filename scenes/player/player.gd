@@ -513,7 +513,8 @@ func _find_exit(width: float, length: float) -> Vector3:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = _walk_shape
 	query.exclude = [get_rid()]
-	query.collision_mask = WORLD_LAYER | HERO_LAYER
+	# 16 — то, что твёрдо только для героя: валуны, остовы, груз.
+	query.collision_mask = WORLD_LAYER | HERO_LAYER | 16
 	for side: Vector3 in [Vector3(-2.1 - width, 0, 0), Vector3(2.1 + width, 0, 0), Vector3(0, 0, 3.0 + length), Vector3(0, 0, -3.0 - length)]:
 		var place: Vector3 = global_position + side.rotated(Vector3.UP, _visual.rotation.y) + Vector3.UP * 0.15
 		query.transform.origin = place + Vector3.UP * (_stand_height / 2.0 + 0.05)
