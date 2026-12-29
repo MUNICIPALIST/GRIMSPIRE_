@@ -454,6 +454,12 @@ func _interact() -> void:
 		_hero.vehicle.request_exit()
 	elif _find_rover():
 		_find_rover().request_enter()
+	elif _find_post():
+		var post: Outpost = _find_post()
+		if waves.credits < post.get_price():
+			get_tree().call_group("hud", "show_news", tr("Не хватает кредитов на аванпост: нужно %d") % post.get_price(), Color(1.0, 0.45, 0.3))
+		else:
+			waves.request_post(post.index)
 	elif _find_near_turret():
 		var turret: Turret = _find_near_turret()
 		if turret.lift > 0.0 and not turret.is_on_deck(_hero.global_position):
@@ -482,6 +488,17 @@ func _check_hop() -> void:
 		if turret.is_on_deck(_hero.global_position):
 			_hero.hop_down(turret.get_foot(), Turret.DECK_RADIUS + 1.5)
 			return
+
+
+## Свой аванпост рядом, который ещё можно улучшить. Он важнее его же пушек:
+## за пушку сесть можно, когда аванпост улучшен до конца.
+func _find_post() -> Outpost:
+	if not ("field_posts" in waves):
+		return null
+	for post: Outpost in waves.field_posts:
+		if post.can_upgrade(_hero):
+			return post
+	return null
 
 
 ## Машина рядом. С площадки башни до неё не дотянуться.
@@ -682,6 +699,8 @@ func _update_labels() -> void:
 				text = tr(_hero.vehicle.get_help())
 			elif _find_rover():
 				text = _find_rover().get_offer() + "     " + text
+			elif _find_post():
+				text = tr("E — улучшить аванпост: %d") % _find_post().get_price() + "     " + text
 			elif _find_near_turret():
 				var near: Turret = _find_near_turret()
 				if near.lift > 0.0 and near.is_on_deck(_hero.global_position):

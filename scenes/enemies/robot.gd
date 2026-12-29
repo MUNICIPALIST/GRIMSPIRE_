@@ -1533,6 +1533,8 @@ func _flash() -> void:
 
 func _die() -> void:
 	state = State.DEAD
+	# Погибшего больше не подсвечиваем сквозь стены: иначе остов оставался красным.
+	_flash_material.next_pass = null
 	get_tree().call_group("menders", "remember", self)
 	# Сквозь погибшего робота можно ходить и стрелять.
 	$CollisionShape3D.set_deferred("disabled", true)

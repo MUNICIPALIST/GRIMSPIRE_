@@ -201,13 +201,11 @@ func _place_guns() -> void:
 		_guns.append(turret)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not is_field or not event.is_action_pressed("interact") or holder != Team.BLUE or get_price() < 0:
-		return
-	var hero: Player = Player.find_local(get_tree())
-	if hero and hero.is_controlled() and hero.health.is_alive() and hero.vehicle == null and hero.global_position.distance_to(global_position) < RANGE:
-		get_tree().call_group("wave_manager", "request_post", index)
-		get_viewport().set_input_as_handled()
+## Можно ли герою улучшить этот аванпост прямо сейчас. Клавишу E разбирает командир
+## (commander.gd): раньше её перехватывали пушки самого аванпоста, и улучшить не выходило.
+func can_upgrade(hero: Player) -> bool:
+	return is_field and holder == hero.team and get_price() >= 0 and hero.health.is_alive() and hero.vehicle == null \
+			and hero.global_position.distance_to(global_position) < RANGE * 1.5
 
 
 ## Для сохранения боя.
@@ -258,8 +256,8 @@ func _paint() -> void:
 			text += "\n" + tr("уровень %d · +%s в секунду") % [level, String.num(get_income(), 1)]
 			if _dome:
 				text += "\n" + (tr("поле держит") if is_shield_up else tr("поле сбито"))
-			if is_near and get_price() >= 0:
-				text += "\n" + tr("E — улучшить: %d") % get_price() + " · " + tr(NEXT[level])
+			if get_price() >= 0:
+				text += "\n" + (tr("E — улучшить: %d") if is_near else tr("улучшение: %d")) % get_price() + " · " + tr(NEXT[level])
 		elif progress > 0.0 and taker == Team.BLUE:
 			text += "\n" + tr("захват %d%%") % roundi(progress * 100.0)
 		else:

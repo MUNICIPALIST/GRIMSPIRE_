@@ -94,10 +94,16 @@ func _dress(model: Node3D, size: float) -> void:
 ## Остов твёрдый для героя: короб на каждую крупную деталь, как она легла.
 ## Врагам место закрывает block, пули остов пролетают.
 func _add_body(model: Node3D) -> void:
+	add_solid(self, model)
+
+
+## То же для любого лежащего остова: тело кладётся в holder и пропадает вместе с ним.
+static func add_solid(holder: Node, model: Node3D) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 16
 	body.collision_mask = 0
-	add_child(body)
+	holder.add_child(body)
+	body.top_level = true
 	body.global_transform = Transform3D.IDENTITY
 	var count: int = 0
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):

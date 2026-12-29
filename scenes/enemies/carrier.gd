@@ -156,6 +156,7 @@ func _show_shield(delta: float) -> void:
 ## Носитель не лопается, а валится: ноги подламываются, корпус падает носом вперёд и давит всё под собой.
 func _die() -> void:
 	state = State.DEAD
+	_flash_material.next_pass = null
 	get_tree().call_group("menders", "remember", self)
 	$CollisionShape3D.set_deferred("disabled", true)
 	$Visual/Hitbox.queue_free()
@@ -219,6 +220,8 @@ func _show_crash() -> void:
 	get_tree().call_group("map_style", "shake_at", point, FALL_RADIUS * 0.4)
 	MapStyle.add_smoke(_hull, Vector3(0.0, 1.0, 1.5), Color(0.05, 0.05, 0.05, 0.8), 3.2, 1.6)
 	MapStyle.add_smoke(_hull, Vector3(0.6, 1.0, -3.0), Color(0.08, 0.06, 0.05, 0.7), 2.4, 1.3)
+	# Пока остов лежит, герой сквозь него не проходит.
+	BossHusk.add_solid(self, _model)
 	var fire := OmniLight3D.new()
 	fire.light_color = Color(1.0, 0.45, 0.12)
 	fire.omni_range = 16.0

@@ -723,6 +723,7 @@ func _shout(stream: AudioStream, volume: float = 0.0) -> void:
 ## Босс гибнет дольше обычного врага: шатается, падает и остаётся лежать.
 func _die() -> void:
 	state = State.DEAD
+	_flash_material.next_pass = null
 	get_tree().call_group("menders", "remember", self)
 	$CollisionShape3D.set_deferred("disabled", true)
 	$Visual/Hitbox.queue_free()
