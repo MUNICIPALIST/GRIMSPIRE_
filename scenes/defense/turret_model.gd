@@ -12,18 +12,28 @@ const MODELS: Dictionary[Turret.Kind, PackedScene] = {
 	Turret.Kind.LASER: preload("res://assets/models/turrets/laser.glb"),
 	Turret.Kind.TESLA: preload("res://assets/models/turrets/tesla.glb"),
 	Turret.Kind.ROCKET: preload("res://assets/models/turrets/rocket.glb"),
-	Turret.Kind.DOOM: preload("res://assets/models/turrets/rail.glb"),
-	Turret.Kind.STORM: preload("res://assets/models/turrets/tesla.glb"),
-	Turret.Kind.ORBITAL: preload("res://assets/models/turrets/mortar.glb"),
+	Turret.Kind.DOOM: preload("res://assets/models/turrets/doom.glb"),
+	Turret.Kind.STORM: preload("res://assets/models/turrets/storm.glb"),
+	Turret.Kind.ORBITAL: preload("res://assets/models/turrets/orbital.glb"),
 }
-## Супер-башня собрана из обычной: крупнее, со своим свечением. Ведёт себя как её основа.
+## Супер-башня движется и дымит, как обычная башня того же рода. Модели у них свои
+## (deploy/turrets/super.py), краски — get_looks.
 const BASES: Dictionary[Turret.Kind, Turret.Kind] = {
 	Turret.Kind.DOOM: Turret.Kind.RAIL, Turret.Kind.STORM: Turret.Kind.TESLA, Turret.Kind.ORBITAL: Turret.Kind.MORTAR,
 }
 const SUPER_COLORS: Dictionary[Turret.Kind, Color] = {
 	Turret.Kind.DOOM: Color(1.0, 0.25, 0.12), Turret.Kind.STORM: Color(0.7, 0.5, 1.0), Turret.Kind.ORBITAL: Color(1.0, 0.65, 0.2),
 }
-const SUPER_SCALE: float = 1.4
+## Краска брони: основная, пятна, метки.
+const SUPER_PAINTS: Dictionary[Turret.Kind, Array] = {
+	Turret.Kind.DOOM: [Color(0.2, 0.19, 0.19), Color(0.085, 0.08, 0.08), Color(0.36, 0.05, 0.03)],
+	Turret.Kind.STORM: [Color(0.25, 0.26, 0.31), Color(0.12, 0.12, 0.17), Color(0.2, 0.11, 0.38)],
+	Turret.Kind.ORBITAL: [Color(0.42, 0.41, 0.38), Color(0.21, 0.2, 0.18), Color(0.5, 0.25, 0.04)],
+}
+const METAL: Shader = preload("res://scenes/enemies/carrier_metal.gdshader")
+const HALO_SPEED: float = 0.7
+## Тарелка «Орбитального маяка» всегда смотрит вверх.
+const DISH_PITCH: float = 1.25
 const EFFECTS: PackedScene = preload("res://scenes/defense/turret_effects.tscn")
 ## На сколько метров отъезжает ствол при выстреле и за сколько возвращается.
 const RECOIL: Dictionary[Turret.Kind, float] = {
@@ -37,6 +47,7 @@ const RECOIL_TIME: Dictionary[Turret.Kind, float] = {
 ## Скорость вращения стволов и кольца, радиан в секунду.
 const SPIN_SPEED: float = 26.0
 const GLOW: float = 2.0
+const SUPER_GLOW: float = 2.2
 const BEAM: Material = preload("res://scenes/defense/laser_ray.tres")
 
 var is_active: bool = false
@@ -58,6 +69,13 @@ var _coils: Array[StandardMaterial3D] = []
 var _beam: MeshInstance3D
 var _beam_time: float = 0.0
 var _spark_time: float = 0.0
+## Обручи супер-башни, которые крутит скрипт, и её свечение: при выстреле оно вспыхивает.
+var _halos: Array[Node3D] = []
+var _halo_speed: float = HALO_SPEED
+var _glow: StandardMaterial3D
+var _pulse: Tween
+
+static var _looks: Dictionary[Turret.Kind, Dictionary] = {}
 
 
 func setup(kind: Turret.Kind) -> void:
@@ -65,8 +83,10 @@ func setup(kind: Turret.Kind) -> void:
 	# Поворачиваем сами каждый кадр физики, интерполяция делает это плавным.
 	var model: Node3D = MODELS[kind].instantiate()
 	add_child(model)
+	set_stance(model, kind)
 	if kind in BASES:
-		dress_super(model, kind)
+		_glow = dress_super(model, kind)
+		_halos.assign(model.find_children("Halo*", "MeshInstance3D"))
 	_yaw = model.find_child("Yaw")
 	_pitch = model.find_child("Pitch")
 	_recoil = model.find_child("Recoil")
@@ -151,6 +171,7 @@ func set_damaged(value: bool) -> void:
 
 
 func fire() -> void:
+	_flare()
 	if _kind in [Turret.Kind.LASER, Turret.Kind.TESLA]:
 		return
 	_recoil.position.z = _recoil_start + RECOIL[_kind]
@@ -199,62 +220,95 @@ func _physics_process(delta: float) -> void:
 	for i in _coils.size():
 		var lit: float = clampf(charge * _coils.size() - i, 0.0, 1.0)
 		_coils[i].emission_energy_multiplier = lerpf(0.15, GLOW * 1.8, lit)
+	_turn_halos(delta)
 	if _kind == Turret.Kind.GUN:
 		_pitch.get_node("Casings").emitting = is_active and is_ready_to_fire()
 
 
-## Делает из обычной модели супер-башню: крупнее, тёмный металл, цветное свечение и венец.
-static func dress_super(model: Node3D, kind: Turret.Kind) -> void:
-	model.scale = Vector3.ONE * SUPER_SCALE
-	if Network.mode == Network.Mode.SERVER:
+## Обручи: в бою быстрее, под глушилкой замирают.
+func _turn_halos(delta: float) -> void:
+	if _halos.is_empty():
 		return
+	var speed: float = 0.0 if is_stunned else HALO_SPEED * (6.0 if is_active else 1.0)
+	_halo_speed = lerpf(_halo_speed, speed, 1.0 - exp(-2.0 * delta))
+	for i in _halos.size():
+		if _halos[i].name == "HaloZ":
+			_halos[i].rotate_z(_halo_speed * delta)
+		else:
+			_halos[i].rotate_y(_halo_speed * delta * (1.0 if i == 0 else -1.4))
+
+
+## Супер-башня вспыхивает вся: заряд ушёл.
+func _flare() -> void:
+	if _glow == null:
+		return
+	if _pulse:
+		_pulse.kill()
+	_glow.emission_energy_multiplier = SUPER_GLOW * 4.0
+	_pulse = create_tween()
+	_pulse.tween_property(_glow, "emission_energy_multiplier", SUPER_GLOW, 0.7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+
+
+## Поза покоя: нужна и построенной башне, и призраку стройки, и значку.
+static func set_stance(model: Node3D, kind: Turret.Kind) -> void:
+	if kind == Turret.Kind.ORBITAL:
+		(model.find_child("Pitch") as Node3D).rotation.x = DISH_PITCH
+
+
+## Одевает супер-башню: броня, тёмные узлы, метки и свет. Возвращает её свечение —
+## у каждой башни своё, потому что вспыхивают они порознь.
+static func dress_super(model: Node3D, kind: Turret.Kind) -> StandardMaterial3D:
+	if Network.mode == Network.Mode.SERVER:
+		return null
 	var color: Color = SUPER_COLORS[kind]
-	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		for i in mesh.mesh.get_surface_count():
-			var material := mesh.mesh.surface_get_material(i) as StandardMaterial3D
-			if material == null:
-				continue
-			material = material.duplicate()
-			if material.emission_enabled or material.resource_name == "t_glow":
-				material.albedo_color = color
-				material.emission = color
-				material.resource_name = "t_glow"
-			else:
-				material.albedo_color = material.albedo_color.darkened(0.45)
-				material.metallic = maxf(material.metallic, 0.85)
-				material.roughness = minf(material.roughness, 0.4)
-			mesh.set_surface_override_material(i, material)
-	# Венец: два светящихся обруча над башней, видно издалека.
 	var glow := StandardMaterial3D.new()
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.albedo_color = color
+	glow.resource_name = "t_glow"
+	glow.albedo_color = color.darkened(0.6)
 	glow.emission_enabled = true
 	glow.emission = color
-	glow.emission_energy_multiplier = 3.0
+	glow.emission_energy_multiplier = SUPER_GLOW
 	glow.set_meta(Toaster.KEEP, true)
-	for i in 2:
-		var ring := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = [0.62, 0.9][i]
-		torus.outer_radius = [0.68, 0.94][i]
-		torus.rings = 32
-		torus.ring_segments = 6
-		torus.material = glow
-		ring.mesh = torus
-		ring.name = "Crown%d" % i
-		ring.position.y = [2.05, 0.2][i]
-		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		model.add_child(ring)
+	var looks: Dictionary = _get_looks(kind)
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.mesh.get_surface_count():
+			var source: Material = mesh.mesh.surface_get_material(i)
+			var id: String = source.resource_name if source else ""
+			mesh.set_surface_override_material(i, glow if id == "glow" else looks.get(id, looks.plate))
 	var lamp := OmniLight3D.new()
 	lamp.light_color = color
 	lamp.light_energy = 1.6
 	lamp.omni_range = 7.0
-	lamp.position.y = 1.6
+	lamp.position.y = 2.6
 	lamp.shadow_enabled = false
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 45.0
 	lamp.distance_fade_length = 10.0
 	model.add_child(lamp)
+	return glow
+
+
+## Броня без текстур: листы, заклёпки и сколы рисует шейдер носителя и командной вышки.
+static func _get_looks(kind: Turret.Kind) -> Dictionary:
+	if _looks.has(kind):
+		return _looks[kind]
+	var paints: Array = SUPER_PAINTS[kind]
+	var looks: Dictionary = {}
+	for row: Array in [["plate", paints[0], 0.8], ["dark", Color(0.05, 0.052, 0.06), 0.4], ["trim", paints[2], 50.0]]:
+		var metal := ShaderMaterial.new()
+		metal.shader = METAL
+		metal.set_shader_parameter("paint", row[1])
+		metal.set_shader_parameter("panel", row[2])
+		metal.set_shader_parameter("dirt", 0.4)
+		metal.set_shader_parameter("wear", 0.6)
+		if row[0] == "plate":
+			metal.set_shader_parameter("paint_b", paints[1])
+			metal.set_shader_parameter("paint_c", paints[2])
+			metal.set_shader_parameter("share_b", 0.35)
+			metal.set_shader_parameter("share_c", 0.08)
+			metal.set_shader_parameter("splinter", 0.25)
+		looks[row[0]] = metal
+	_looks[kind] = looks
+	return looks
 
 
 ## Башня собирается: вырастает из площадки.
@@ -267,7 +321,7 @@ func _play_build() -> void:
 ## Своя копия светящегося материала: катушки горят порознь.
 func _own_glow(mesh: MeshInstance3D) -> StandardMaterial3D:
 	for i in mesh.mesh.get_surface_count():
-		# Супер-башня уже перекрасила свечение: берём её цвет, а не исходный.
+		# У супер-башни своё свечение: берём его, а не исходное.
 		var material := (mesh.get_surface_override_material(i) if mesh.get_surface_override_material(i) else mesh.mesh.surface_get_material(i)) as StandardMaterial3D
 		if material and material.resource_name == "t_glow":
 			material = material.duplicate()

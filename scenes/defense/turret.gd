@@ -17,6 +17,10 @@ enum Kind {
 	ORBITAL, ## Орбитальный маяк: наводит удар с орбиты по толпе далеко от себя.
 }
 
+## Откуда смотрит тот, кто сел за супер-башню: они выше обычных и закрывали бы обзор.
+const SEATS: Dictionary[Kind, Vector3] = {
+	Kind.DOOM: Vector3(0, 1.55, 2.0), Kind.STORM: Vector3(0, 3.1, 1.6), Kind.ORBITAL: Vector3(0, 3.1, 1.6),
+}
 ## Супер-башни: дорогие, строятся при сильной базе, путей на третьем уровне у них нет.
 const SUPER: Array[Kind] = [Kind.DOOM, Kind.STORM, Kind.ORBITAL]
 
@@ -204,6 +208,8 @@ func _ready() -> void:
 	add_child(_model)
 	_model.setup(kind)
 	_model.set_level(level)
+	if kind in SEATS:
+		$Aim/Camera.position = SEATS[kind]
 	$ShotSound.stream = SOUNDS[kind]
 	$ShotSound.volume_db = VOLUMES[kind]
 	refresh_health()
@@ -262,6 +268,9 @@ func set_manual(value: bool) -> void:
 	_driver_aim = Vector2(_aim.rotation.y, _aim.rotation.x)
 	_wait_for_trigger_release = value
 	camera.current = value
+	if is_mounted and kind in [Kind.STORM, Kind.ORBITAL]:
+		# В гнезде за спиной стоит вышка: садимся ближе, чтобы не смотреть изнутри неё.
+		camera.position.z = 0.8
 	_target = null
 
 
@@ -547,7 +556,7 @@ func _get_barrel_pitch() -> float:
 	if kind in [Kind.TESLA, Kind.STORM]:
 		return 0.0
 	if kind == Kind.ORBITAL:
-		return 1.25
+		return TurretModel.DISH_PITCH
 	if kind == Kind.ROCKET:
 		return _aim.rotation.x + 0.35
 	if kind != Kind.MORTAR:
@@ -667,8 +676,11 @@ func _call_storm() -> void:
 func _call_orbit() -> void:
 	var point: Vector3
 	if driver != 0:
-		var hit: Dictionary = _cast_ray(_aim.global_position, _aim.global_position + _get_way() * get_reach(), _get_own_bodies())
-		point = hit.position if hit else _aim.global_position + _get_way() * get_reach() * 0.5
+		# От камеры, а не от ствола: удар ложится туда, куда смотрит прицел.
+		var from: Vector3 = camera.global_position
+		var way: Vector3 = -camera.global_basis.z.normalized()
+		var hit: Dictionary = _cast_ray(from, from + way * get_reach(), _get_own_bodies())
+		point = hit.position if hit else from + way * get_reach() * 0.5
 	elif is_instance_valid(_target):
 		# С упреждением: луч идёт до земли больше секунды.
 		point = _target.global_position + _target.velocity * Vector3(1, 0, 1) * ORBITAL_DELAY * 0.8

@@ -2,7 +2,7 @@
 export type Lang = 'en' | 'ru';
 
 /** Версия и размер на случай, если latest.json не ответит. Свежие числа страница берёт сама. */
-export const RELEASE = { version: '0.49.2', size: 690 };
+export const RELEASE = { version: '0.49.3', size: 690 };
 export const DOWNLOAD = '/GrimSpire.zip';
 /** Сборка для Mac с процессором Apple. Собирается отдельно: см. CLAUDE.md. */
 export const DOWNLOAD_MAC = '/GrimSpire-mac.zip';
@@ -86,6 +86,7 @@ const en = {
     get: 'Download {v}',
     older: 'Earlier versions',
     list: [
+      ['0.49.3', '30 Dec 2026', 'Super towers with faces of their own', ['The Annihilator is a long cannon with open jaws and five rings charging between them, the Thunderer is a mast with three claws around a ball of lightning, the Orbital beacon is a dish on a fork with a beam in its focus.', 'Their rings spin faster in battle and freeze under a jammer, every shot makes the whole tower flash, and new parts appear as it levels up.', 'Behind the controls of a super tower the view is higher, so the tower itself no longer blocks it.', 'Fresh builds for Linux and Mac are on the site.']],
       ['0.49.2', '30 Dec 2026', 'Buildings with character', ['Outer walls have ribs, footings, drainpipes, air conditioners, electrical boxes and name plates instead of bare flat boxes.', 'Roofs are covered in worn sheeting with coolers, skylights, pipes, walkways and antennas. Blow a hole in the roof and whatever stood there goes with it.', 'Snow no longer lies on crates and tables inside the big buildings, and floors look used.']],
       ['0.49.1', '29 Dec 2026', 'New ground', ['Roads are now made of worn concrete slabs: chipped edges, cracks, missing pieces with bare soil underneath and oil stains.', 'Puddles lost their white outline, and the concrete around them is damp.', 'The station train and the truck are painted metal with seams and scratches instead of smooth plastic.']],
       ['0.49.0', '29 Dec 2026', 'Your own squad', ['Base defence now has a squad that fights on its own: flying turrets, guardian tanks, escort helicopters and repair drones. Buy them in the new Squad section of the shop.', 'Three orders for the whole squad: Y to attack, U to guard the base, I to follow you. From orbit the squad gathers where you point.', 'Repair drones fly to whoever is damaged most: towers, the squad, your vehicles. They heal heroes too.', 'Squad training makes everyone stronger. A unit that is shot down returns in half a minute.']],
@@ -237,6 +238,7 @@ const ru: typeof en = {
     get: 'Скачать {v}',
     older: 'Прошлые версии',
     list: [
+      ['0.49.3', '30 декабря 2026', 'У супер-башен свой облик', ['«Аннигилятор» — длинное орудие с раскрытыми челюстями, между ними заряжаются пять колец. «Громовержец» — мачта с тремя когтями вокруг шаровой молнии. «Орбитальный маяк» — тарелка на вилке с лучом в фокусе.', 'В бою их обручи крутятся быстрее, под глушилкой замирают, от выстрела вспыхивает вся башня, а с уровнем появляются новые детали.', 'За пультом супер-башни взгляд теперь выше: сама башня обзор не закрывает.', 'На сайте свежие сборки для Linux и Mac.']],
       ['0.49.2', '30 декабря 2026', 'Здания с характером', ['У наружных стен рёбра, цоколь, водостоки, кондиционеры, щитки и таблички с названиями вместо голых плоских коробок.', 'На крышах потёртое рулонное покрытие, охладители, световые окна, трубы, дорожки и антенны. Пробей крышу, и то, что стояло над дырой, пропадёт вместе с ней.', 'В больших зданиях снег больше не лежит на ящиках и столах внутри, а полы выглядят истоптанными.']],
       ['0.49.1', '29 декабря 2026', 'Новая земля', ['Дороги теперь из побитых бетонных плит: сколы, трещины, выломанные куски с голой землёй и масляные пятна.', 'У луж пропала белая обводка, а бетон вокруг них сырой.', 'Поезд на станции и грузовик стали крашеным металлом со швами и царапинами, а не гладким пластиком.']],
       ['0.49.0', '29 декабря 2026', 'Свой отряд', ['В обороне базы появился отряд, который воюет сам: летающие турели, танки-стражи, вертолёты прикрытия и ремонтные дроны. Покупаются в новом разделе магазина «Отряд».', 'Три приказа на всех: Y — в атаку, U — к базе, I — за мной. С орбиты отряд собирается там, куда ты укажешь.', 'Ремонтные дроны летят к самому побитому: чинят башни, отряд и технику, лечат героев.', 'Выучка делает сильнее весь отряд сразу. Сбитый боец возвращается через полминуты.']],

@@ -253,8 +253,7 @@ func _start_placing(kind: int) -> void:
 	_ghost.top_level = true
 	var model: Node3D = TurretModel.MODELS[kind].instantiate()
 	model.position.y = TowerPad.HEIGHT
-	if kind in TurretModel.BASES:
-		model.scale = Vector3.ONE * TurretModel.SUPER_SCALE
+	TurretModel.set_stance(model, kind)
 	_ghost.add_child(model)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		mesh.material_override = $GhostBase.get_surface_override_material(0)
@@ -337,6 +336,7 @@ func _add_icon(kind: Turret.Kind) -> void:
 	var model: Node3D = TurretModel.MODELS[kind].instantiate()
 	if kind in TurretModel.BASES:
 		TurretModel.dress_super(model, kind)
+		TurretModel.set_stance(model, kind)
 	_hide_upgrades(model)
 	_build_buttons[kind].icon = stage.take_picture(model, 96)
 

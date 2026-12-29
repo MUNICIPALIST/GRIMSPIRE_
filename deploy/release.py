@@ -137,7 +137,8 @@ def main():
         ssh(f"cd {WEB_DIR}; mv new/{name} new/GrimSpire.zip .; mv new/latest.json .; rmdir new\n"
             # Старая ссылка на скачивание должна работать и после смены названия.
             "ln -sfn GrimSpire.zip AIzen.zip\n"
-            f"ls -t GrimSpire-*.gz AIzen-*.gz 2>/dev/null | tail -n +4 | xargs -r rm --")
+            # Только пронумерованные версии: под «GrimSpire-*.gz» попадал и архив для Linux.
+            f"ls -t GrimSpire-[0-9]*.gz AIzen-[0-9]*.gz 2>/dev/null | tail -n +4 | xargs -r rm --")
 
         if options.server:
             server = work / "aizen-server.x86_64"
@@ -165,6 +166,7 @@ def main():
                 ssh(swap + "sudo systemctl restart aizen-server; sleep 3; systemctl is-active aizen-server")
         print("Версия", version, "выложена, обновляю сайт", flush=True)
         run(sys.executable, ROOT / "deploy" / "site.py")
+        print("Сборки для Linux и Mac остались прежними: python deploy/other_builds.py", flush=True)
 
 
 if __name__ == "__main__":
