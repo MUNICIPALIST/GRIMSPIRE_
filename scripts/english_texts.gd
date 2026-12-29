@@ -251,6 +251,8 @@ const TEXTS: Dictionary[String, String] = {
 	"E — на командный мостик     ": "E — command bridge     ",
 	"Пробел — спуститься из рубки     ": "Space — leave the cabin     ",
 	"Пробел — спрыгнуть вниз     ": "Space — jump down     ",
+	"Угроза ×%s: враги усилены под вашу силу": "Threat ×%s: enemies scaled up to match your power",
+	"Угроза ×%s: враги ослаблены": "Threat ×%s: enemies eased off",
 	"Не хватает кредитов на аванпост: нужно %d": "Not enough credits for the outpost: %d needed",
 	"E — улучшить аванпост: %d": "E — upgrade the outpost: %d",
 	"улучшение: %d": "upgrade: %d",

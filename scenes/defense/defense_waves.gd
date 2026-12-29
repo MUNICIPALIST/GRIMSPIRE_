@@ -231,6 +231,20 @@ var hero_kills: int = 0
 # Эти числа сервер рассылает игрокам, список в scenes/net/net_defense.tres.
 var kills: int = 0
 var earned: int = 0
+## «Угроза»: во сколько раз враги сильнее обычного. Сервер подстраивает её перед каждой волной
+## под то, сколько команда вложила и как прошла прошлая волна. Числа предложил агент.
+const THREAT_LOW: float = 0.9
+const THREAT_HIGH: float = 1.6
+const THREAT_HIGH_EASY: float = 1.2
+## На сколько угроза меняется за одну волну, не больше.
+const THREAT_STEP: float = 0.08
+## Сколько угрозы даёт доход сверх убийств (аванпосты, задания, обломки, грузы), если он равен доходу с убийств.
+const THREAT_WEALTH: float = 0.35
+var threat: float = 1.0
+var _kill_income: int = 0
+var _form: float = 0.0
+var _wave_core: int = -1
+var _wave_deaths: int = 0
 var fight_time: float = 0.0
 var next_wave_time: float = 0.0
 ## Особые условия ближайшей волны, см. WaveTwist.
@@ -592,7 +606,7 @@ func _scale_count(kind: String, count: int, number: int = 1) -> int:
 		return count + maxi(get_tree().get_nodes_in_group("player").size() - 1, 0)
 	var teammates: int = maxi(get_tree().get_nodes_in_group("player").size() - 1, 0)
 	# С каждой волной толпа больше: к 20-й волне — вдвое с лишним.
-	count = roundi(count * WaveTwist.get_value(twist, "count", 1.0) * (1.0 + count_growth * (number - 1)))
+	count = roundi(count * WaveTwist.get_value(twist, "count", 1.0) * (1.0 + count_growth * (number - 1)) * pow(threat, 0.4))
 	return maxi(roundi(count * Difficulty.get_value("count") * (1.0 + mobs_per_teammate * teammates)), 1)
 
 
@@ -690,11 +704,45 @@ func _open_next_portals() -> void:
 	open_portals = bits
 
 
+## Считает угрозу на новую волну. Вложенное видно по доходу сверх убийств: от него же считаются
+## очки прокачки, на него куплены башни, база и поезд. Прошлая волна без потерь добавляет, тяжёлая — снимает.
+func _update_threat() -> void:
+	if Network.is_bases or core == null:
+		return
+	var heroes: int = maxi(get_tree().get_nodes_in_group("player").size(), 1)
+	if _wave_core >= 0 and wave > 0:
+		var lost: float = float(_wave_core - core.health.current) / maxf(core.health.maximum, 1.0)
+		if lost <= 0.02 and _wave_deaths == 0:
+			_form += 0.1
+		elif lost > 0.12 or _wave_deaths >= heroes * 2:
+			_form -= 0.15
+		_form = clampf(_form, -0.2, 0.3)
+	_wave_core = core.health.current
+	_wave_deaths = 0
+	var extra: float = clampf(float(earned - _kill_income - credits_per_wave * wave) / maxf(_kill_income, 300.0), 0.0, 1.5)
+	var top: float = THREAT_HIGH_EASY if Difficulty.level < Difficulty.NORMAL else THREAT_HIGH
+	var before: float = threat
+	threat = move_toward(threat, clampf(1.0 + THREAT_WEALTH * extra + _form, THREAT_LOW, top), THREAT_STEP)
+	if wave > 0 and absf(threat - before) > 0.005:
+		_tell_threat.rpc(roundi(threat * 100.0), threat > before)
+
+
+@rpc("authority", "call_local", "reliable")
+func _tell_threat(percent: int, is_up: bool) -> void:
+	threat = percent / 100.0
+	if Network.mode == Network.Mode.SERVER:
+		return
+	var text: String = tr("Угроза ×%s: враги усилены под вашу силу") if is_up else tr("Угроза ×%s: враги ослаблены")
+	get_tree().call_group("hud", "show_news", text % String.num(threat, 2), Color(1.0, 0.55, 0.3) if is_up else Color(0.6, 0.85, 1.0))
+
+
 func _start_next_wave() -> void:
 	next_wave_time = 0.0
 	if outcome != Outcome.NONE:
 		return
 	var is_resumed: bool = not _rest.is_empty()
+	if not is_resumed:
+		_update_threat()
 	var groups: Array = _group_rest() if is_resumed else _group_wave(_read_wave(", ".join(_get_parts(wave)), wave + 1), wave + 1)
 	wave += 1
 	# Подкрепление вражеских аванпостов: строки [группа, место]. Выходит первым и входит в счёт волны.
@@ -883,7 +931,7 @@ func _send_robot(kind: String, point: Vector3) -> Robot:
 	var robot: Robot = _spawn_robot(point, SCENES[kind])
 	robot.goal = core
 	var crowd: float = 1.0 + health_per_teammate * maxi(get_tree().get_nodes_in_group("player").size() - 1, 0)
-	robot.health.maximum = maxi(roundi(robot.health.maximum * (1.0 + health_growth * (wave - 1)) * WaveTwist.get_value(twist, "health", 1.0) * crowd), 1)
+	robot.health.maximum = maxi(roundi(robot.health.maximum * (1.0 + health_growth * (wave - 1)) * WaveTwist.get_value(twist, "health", 1.0) * crowd * pow(threat, 0.6)), 1)
 	robot.walk_speed *= WaveTwist.get_value(twist, "speed", 1.0) * minf(1.0 + speed_growth * maxi(wave - 1, 0), SPEED_TOP)
 	robot.damage = maxi(roundi(robot.damage * (1.0 + damage_growth * (wave - 1))), 1)
 	Difficulty.apply(robot)
@@ -954,6 +1002,7 @@ func _pay_bounty(robot: Robot) -> void:
 	credits += reward
 	kills += 1
 	earned += reward
+	_kill_income += reward
 
 
 func _get_reward(robot: Robot, bonus: float = 0.0) -> int:
@@ -1627,6 +1676,7 @@ func get_respawn_time(hero: Player) -> float:
 
 
 func _return_hero(hero: Player) -> void:
+	_wave_deaths += 1
 	await get_tree().create_timer(get_respawn_time(hero), false).timeout
 	if is_instance_valid(hero):
 		_revive(hero)
@@ -1660,6 +1710,11 @@ func stop_match() -> void:
 		hero.abilities.reset()
 	kills = 0
 	earned = 0
+	threat = 1.0
+	_kill_income = 0
+	_form = 0.0
+	_wave_core = -1
+	_wave_deaths = 0
 	fight_time = 0.0
 	next_wave_time = 0.0
 	twist = WaveTwist.Kind.NONE
@@ -1695,7 +1750,7 @@ func describe_battle() -> Dictionary:
 	var passed: int = wave if is_preparing() else wave - 1
 	return {
 		"kind": Network.get_kind(), "difficulty": Difficulty.level, "wave": passed, "rest": rest, "is_endless": is_endless,
-		"score": score, "credits": credits, "kills": kills, "hero_kills": hero_kills, "earned": earned, "fight_time": fight_time,
+		"score": score, "credits": credits, "kills": kills, "hero_kills": hero_kills, "earned": earned, "fight_time": fight_time, "threat": threat, "kill_income": _kill_income, "form": _form,
 		"twist": twist, "portals": open_portals, "portal_order": _portal_order, "sites": _sites, "met": _met,
 		"strike_time": strike_times[0], "power_time": power_time, "ammo_time": ammo_time,
 		"core": [core.health.current, core.health.maximum], "guard": core.guard.describe(), "town": core.town.describe(),
@@ -1761,6 +1816,10 @@ func resume_battle(state: Dictionary) -> void:
 	kills = state.kills
 	hero_kills = state.hero_kills
 	earned = state.earned
+	threat = state.get("threat", 1.0)
+	_kill_income = state.get("kill_income", earned)
+	_form = state.get("form", 0.0)
+	_wave_core = -1
 	fight_time = state.fight_time
 	score = state.score
 	credits = state.credits
