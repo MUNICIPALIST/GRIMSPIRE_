@@ -33,6 +33,26 @@ func _dress(model: Node3D) -> void:
 		_barrel_tip = _barrels.get_node("Muzzle")
 
 
+## Своя окраска вражеской техники: тёмная сталь, чёрные пятна и красные метки вместо хаки героев.
+## В «базах» бойцов красит цвет команды, там окраска прежняя.
+func _paint_any(source: Material) -> Material:
+	var copy: Material = super(source)
+	if copy is ShaderMaterial and not Network.is_bases:
+		copy.set_shader_parameter("tint", Vector3.ONE)
+		copy.set_shader_parameter("camo", 1.0)
+		copy.set_shader_parameter("camo_a", Color(0.1, 0.105, 0.12))
+		copy.set_shader_parameter("camo_b", Color(0.045, 0.045, 0.055))
+		copy.set_shader_parameter("camo_c", Color(0.3, 0.035, 0.025))
+		copy.set_shader_parameter("camo_scale", 0.4)
+		copy.set_shader_parameter("dirt", 0.3)
+		copy.set_shader_parameter("wear", 1.0)
+		copy.set_shader_parameter("coat_from", 0.03)
+		copy.set_shader_parameter("coat_vivid", 0.62)
+		copy.set_shader_parameter("coat_bright", 0.11)
+		copy.set_shader_parameter("mark", Color(0.75, 0.08, 0.04))
+	return copy
+
+
 ## Энциклопедия сама зовёт pose_model после покраски: второй раз не нужно.
 func pose_model(shown: Node3D) -> void:
 	if not shown.has_meta("is_posed"):

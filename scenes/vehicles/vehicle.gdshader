@@ -20,6 +20,11 @@ uniform vec3 camo_b : source_color = vec3(0.11, 0.13, 0.1);
 uniform vec3 camo_c : source_color = vec3(0.05, 0.05, 0.05);
 // Размер пятен: больше число — мельче пятна.
 uniform float camo_scale = 0.55;
+// Что считать крашеным листом: от какой яркости, до какой цветности, и какая яркость — «обычная».
+// У вражеской техники пороги шире: она перекрашивается целиком, а не только по серой краске.
+uniform float coat_from = 0.085;
+uniform float coat_vivid = 0.4;
+uniform float coat_bright = 0.2;
 // Яркие заводские метки (жёлтые полосы) приглушаются до этого цвета.
 uniform vec3 mark : source_color = vec3(0.55, 0.3, 0.06);
 
@@ -47,14 +52,14 @@ void fragment() {
 		float high = max(color.r, max(color.g, color.b));
 		float vivid = (high - min(color.r, min(color.g, color.b))) / max(high, 0.001);
 		// Крашеный лист — светлый и почти серый. Тёмные узлы, резина и стекло остаются как были.
-		float coat = smoothstep(0.085, 0.13, bright) * (1.0 - smoothstep(0.4, 0.6, vivid));
+		float coat = smoothstep(coat_from, coat_from * 1.53, bright) * (1.0 - smoothstep(coat_vivid, coat_vivid + 0.2, vivid));
 		vec3 n0 = normalize(cross(dFdx(own_point), dFdy(own_point)));
 		float blob = body_noise(own_point * camo_scale + 3.7, n0) * 0.75 + body_noise(own_point * camo_scale * 2.7 + 11.0, n0) * 0.25;
 		float edge = 0.012;
 		vec3 pattern = mix(camo_a, camo_b, smoothstep(0.5 - edge, 0.5 + edge, blob));
 		pattern = mix(pattern, camo_c, smoothstep(0.63 - edge, 0.63 + edge, blob));
 		// Запечённые тени и стыки листов остаются: краска умножается на прежнюю яркость.
-		color = mix(color, pattern * clamp(bright / 0.2, 0.3, 1.3), coat * camo);
+		color = mix(color, pattern * clamp(bright / coat_bright, 0.3, 1.3), coat * camo);
 		color = mix(color, mark * bright * 1.4, smoothstep(0.55, 0.75, vivid) * smoothstep(0.2, 0.4, bright) * camo);
 	}
 	color *= tint;
