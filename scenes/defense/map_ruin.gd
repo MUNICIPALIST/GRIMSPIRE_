@@ -17,6 +17,9 @@ const TOUGHNESS: Dictionary[String, float] = {
 }
 ## Камень крошится, остальное превращается в железный лом.
 const STONES: Array[String] = ["Ridge", "Ice", "Crystal"]
+## Валуны, на которые рассыпается скала, и их материалы.
+const STONE_MODELS: Array[String] = ["res://assets/models/snow_base/stone_a.glb", "res://assets/models/snow_base/stone_b.glb", "res://assets/models/snow_base/stone_c.glb"]
+const STONE_LOOKS: Array[String] = ["res://scenes/defense/rock_stone_a.tres", "res://scenes/defense/rock_stone_b.tres", "res://scenes/defense/rock_stone_c.tres"]
 ## Какую часть сломанного чинит новая волна.
 const HEAL_SHARE: float = 0.34
 ## Чинит всё, что пролежало столько волн.
@@ -64,6 +67,8 @@ var _heal_time: float = 0.0
 var _dust: Array[GPUParticles3D] = []
 
 static var _rubble_meshes: Array[Mesh] = []
+static var _stone_meshes: Array[Mesh] = []
+static var _stone_looks: Array[Material] = []
 
 
 static func find(tree: SceneTree) -> MapRuin:
@@ -435,7 +440,13 @@ func _show_props(items: PackedInt32Array, is_broken: bool, is_quiet: bool = fals
 					var spot := Vector3(((x + 0.5) / count.x - 0.5) * size.x, -size.y * 0.5, ((z + 0.5) / count.y - 0.5) * size.z)
 					# Камни встают горой, а железо ложится низкой кучей листов: высокая торчала чёрными шипами.
 					var tall: float = clampf(size.y * randf_range(1.2, 1.9), 1.6, 5.5) if prop.is_stone else clampf(size.y * randf_range(0.3, 0.45), 0.7, 1.7)
-					var heap: MeshInstance3D = _add_rubble(_drop(prop.body.to_global(spot)), Vector3(size.x / count.x * 1.35, tall, size.z / count.y * 1.35), (i + x + z) % 2 if prop.is_stone else 2, prop.body.global_basis)
+					var ground: Vector3 = _drop(prop.body.to_global(spot))
+					var heap: Node3D
+					if prop.is_stone:
+						# Скала рассыпается на валуны. Бетонные плиты с арматурой — только для зданий.
+						heap = _add_stones(ground, Vector3(size.x / count.x, size.y, size.z / count.y), prop.body.global_basis)
+					else:
+						heap = _add_rubble(ground, Vector3(size.x / count.x * 1.35, tall, size.z / count.y * 1.35), 2, prop.body.global_basis)
 					heap.reparent(prop.rubble)
 			loud -= 1
 			if loud < 0:
@@ -566,6 +577,40 @@ func _add_rubble(place: Vector3, size: Vector3, kind: int, turn := Basis.IDENTIT
 	add_child(mesh)
 	mesh.global_transform = Transform3D(turn.orthonormalized() * Basis(Vector3.UP, PI * float(int(place.x * 7.0) % 2)) * Basis.from_scale(size / Vector3(0.84, 1.0, 0.84)), place - Vector3.UP * 0.04)
 	return mesh
+
+
+## Россыпь валунов на месте скалы: пара крупных в середине, мелкие вокруг.
+## Модели и материал — те же, что у целых камней, поэтому цвет идёт за видом карты.
+func _add_stones(place: Vector3, size: Vector3, turn: Basis) -> Node3D:
+	if _stone_meshes.is_empty():
+		for i in STONE_MODELS.size():
+			var kit: Node = (load(STONE_MODELS[i]) as PackedScene).instantiate()
+			_stone_meshes.append((kit.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh)
+			_stone_looks.append(load(STONE_LOOKS[i]))
+			kit.free()
+	var heap := Node3D.new()
+	heap.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(heap)
+	heap.global_transform = Transform3D(turn.orthonormalized(), place)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash(Vector3i(place * 10.0))
+	var reach := Vector2(size.x, size.z) * 0.5
+	var big: float = clampf(minf(size.x, size.z) * 0.3, 0.5, 1.25)
+	for i in clampi(roundi(size.x * size.z * 0.5), 4, 7):
+		var kind: int = dice.randi() % _stone_meshes.size()
+		var rock := MeshInstance3D.new()
+		rock.mesh = _stone_meshes[kind]
+		rock.material_override = _stone_looks[kind]
+		rock.visibility_range_end = 95.0
+		heap.add_child(rock)
+		# Первые два — крупные, у середины; остальные мельче и дальше.
+		var grade: float = big * (dice.randf_range(0.8, 1.05) if i < 2 else dice.randf_range(0.28, 0.55))
+		var away: float = dice.randf_range(0.0, 0.3) if i < 2 else sqrt(dice.randf_range(0.15, 1.0))
+		var angle: float = dice.randf() * TAU
+		var tilt := Basis(Vector3.UP, dice.randf() * TAU) * Basis(Vector3.RIGHT, dice.randf_range(-0.5, 0.5)) * Basis(Vector3.BACK, dice.randf_range(-0.5, 0.5))
+		rock.transform = Transform3D(tilt * Basis.from_scale(Vector3(grade, grade * dice.randf_range(0.7, 1.0), grade)),
+				Vector3(cos(angle) * reach.x * away, grade * 0.12, sin(angle) * reach.y * away))
+	return heap
 
 
 ## Гора обломков на месте рухнувшего здания.
