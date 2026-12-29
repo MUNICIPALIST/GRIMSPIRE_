@@ -88,11 +88,17 @@ func _is_near_prey() -> bool:
 func _move_parts(delta: float, speed: float, turned: float) -> void:
 	if _body == null:
 		return
-	# Крен в повороте и лёгкий наклон носа на скорости.
-	_roll = lerpf(_roll, clampf(-turned / maxf(delta, 0.001) * 0.35, -1.0, 1.0) * bank, minf(delta * 4.0, 1.0))
-	_body.rotation.z = _roll
+	# Крен в повороте и от сноса вбок, наклон носа на скорости и в пике.
+	var side: float = velocity.dot(_visual.global_basis.x.normalized())
+	var lean: float = clampf(-turned / maxf(delta, 0.001) * 0.35 - side * 0.03, -1.0, 1.0) * bank
+	_roll = lerpf(_roll, lean, minf(delta * 4.0, 1.0))
+	# В висении машину покачивает и водит носом, на скорости она идёт ровно.
+	var calm: float = 1.0 - clampf(absf(speed) / 7.0, 0.0, 1.0)
+	_body.rotation.z = _roll + sin(_age * 1.7) * 0.06 * calm
+	_body.rotation.y = sin(_age * 0.9) * 0.08 * calm
+	_body.position = Vector3(sin(_age * 0.7) * 0.2, sin(_age * 1.9) * 0.12, 0.0) * calm
 	_body.rotation.x = lerpf(_body.rotation.x, clampf(-speed * 0.02, -0.25, 0.1) + clampf(velocity.y * 0.06, -0.6, 0.3), minf(delta * 3.0, 1.0))
 	for fan: Node3D in _fans:
-		fan.rotate_y(30.0 * delta)
+		fan.rotate_y((22.0 + absf(speed) * 1.6) * delta)
 	for flame: JetFlame in _flames:
 		flame.set_power(clampf(0.45 + absf(speed) * 0.08, 0.0, 1.0))
