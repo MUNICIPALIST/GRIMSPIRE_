@@ -1628,7 +1628,10 @@ func _ask_buy(item: String) -> void:
 	var price: int = HeroGear.get_price(item, count)
 	var is_useless: bool = item == "core" and home.health.current >= home.health.maximum
 	# Бронепоезд есть только там, где есть эстакада и одна команда.
-	if item == "train" and ArmoredTrain.find(get_tree()) == null:
+	if item.begins_with("train") and ArmoredTrain.find(get_tree()) == null:
+		price = -1
+	# Модули ставят на купленный поезд.
+	if item.begins_with("train_") and home.guard.levels.train == 0:
 		price = -1
 	if price < 0 or is_useless or outcome != Outcome.NONE or not pay(price, team):
 		_answer_buy.rpc_id(peer, item, -1)

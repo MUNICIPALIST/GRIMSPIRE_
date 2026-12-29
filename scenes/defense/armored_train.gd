@@ -5,14 +5,15 @@ extends Node3D
 ## игроки видят башни на вагонах и лучи. Сам поезд рисует SkyLife.
 
 const GROUP: StringName = &"armored_train"
-## Сколько пушек на каждой ступени и какие вагоны их несут.
-const GUNS: Array[int] = [0, 3, 6, 9, 9, 9]
+## Модули поезда: отдельные товары магазина (CoreGuard). Сам поезд — товар "train".
+const PARTS: Array[String] = ["train_guns", "train_ring", "train_field", "train_lance", "train_shot"]
+## Сколько бортовых пушек на каждой ступени "train_guns" и какие вагоны их несут.
+const GUNS: Array[int] = [0, 3, 6, 9]
 const GUN_CARS: Array[int] = [2, 5, 8, 3, 6, 9, 1, 4, 7]
-const GUN_DAMAGE: Array[int] = [0, 5, 7, 10, 14, 18]
+const GUN_DAMAGE: Array[int] = [0, 6, 10, 16]
 const GUN_RANGE: float = 75.0
 const GUN_INTERVAL: float = 0.5
-## Главный калибр на локомотиве, с третьей ступени.
-const CANNON_RANK: int = 3
+## Главный калибр на локомотиве: есть у самого поезда.
 const CANNON_DAMAGE: int = 150
 const CANNON_RADIUS: float = 7.0
 const CANNON_RANGE: float = 130.0
@@ -20,15 +21,13 @@ const CANNON_INTERVAL: float = 7.0
 const CANNON_SOUND: AudioStream = preload("res://assets/audio/tank_cannon.wav")
 ## Как часто сервер напоминает игрокам, где поезд.
 const SYNC_TIME: float = 3.0
-## Четвёртая ступень: круговой залп всех вагонов и поле, которое тормозит врагов у поезда.
-const RING_RANK: int = 4
+## Модули "train_ring" и "train_field": круговой залп всех вагонов и поле, которое тормозит врагов у поезда.
 const RING_RANGE: float = 62.0
 const RING_DAMAGE: int = 70
 const RING_INTERVAL: float = 16.0
 const FIELD_RANGE: float = 48.0
 const FIELD_SLOW: float = 0.6
-## Пятая ступень: рельсотрон прошивает всех на линии.
-const LANCE_RANK: int = 5
+## Модуль "train_lance": рельсотрон прошивает всех на линии.
 const LANCE_RANGE: float = 230.0
 const LANCE_DAMAGE: int = 420
 const LANCE_WIDTH: float = 3.5
@@ -36,7 +35,8 @@ const LANCE_INTERVAL: float = 11.0
 const LANCE_LIMIT: int = 14
 ## Наводчик: выстрел из главного калибра туда, куда он смотрит.
 const SHOT_INTERVAL: float = 1.1
-const SHOT_DAMAGE: Array[int] = [0, 45, 60, 80, 105, 135]
+## Урон по ступеням "train_shot": без модуля, потом три ступени.
+const SHOT_DAMAGE: Array[int] = [45, 70, 100, 135]
 const SHOT_RADIUS: float = 5.5
 const SHOT_RANGE: float = 240.0
 ## Ход: от полного назад до двойного вперёд, и как быстро поезд меняет скорость.
@@ -45,7 +45,10 @@ const DRIVE_HIGH: float = 2.0
 const DRIVE_PULL: float = 14.0
 const BEAM_COLOR := Color(0.45, 0.85, 1.0)
 
+## Куплен ли сам поезд: 0 или 1. Что на нём стоит — в parts.
 var rank: int = 0
+## Ступени модулей: имя товара → ступень.
+var parts: Dictionary[String, int] = {"train_guns": 0, "train_ring": 0, "train_field": 0, "train_lance": 0, "train_shot": 0}
 ## Кто сидит за пушками: номер игрока в сети, 0 — никто.
 var gunner: int = 0
 ## Скорость поезда сейчас. Наводчик может тормозить и ехать назад.
@@ -83,13 +86,32 @@ func _ready() -> void:
 		add_child(seat)
 
 
-## Новая ступень: зовёт CoreGuard у всех.
-func set_rank(value: int) -> void:
-	rank = clampi(value, 0, GUNS.size() - 1)
-	if rank == 0 and gunner != 0 and Network.is_host():
-		_set_gunner.rpc(0)
+## Куплен поезд или модуль: зовёт CoreGuard у всех. Порядок покупок любой.
+func set_part(item: String, level: int) -> void:
+	if item == "train":
+		rank = clampi(level, 0, 1)
+		if rank == 0 and gunner != 0 and Network.is_host():
+			_set_gunner.rpc(0)
+	elif parts.has(item):
+		parts[item] = clampi(level, 0, CoreGuard.PRICES[item].size())
+		# Свежий модуль стреляет не в тот же миг.
+		if item == "train_ring":
+			ring_wait = RING_INTERVAL
+		elif item == "train_lance":
+			_lance_time = LANCE_INTERVAL
+	else:
+		return
 	if Network.mode != Network.Mode.SERVER:
 		_show_turrets()
+
+
+## Ступень модуля. Без самого поезда модулей нет.
+func get_part(item: String) -> int:
+	return parts.get(item, 0) if rank > 0 else 0
+
+
+func get_gun_count() -> int:
+	return GUNS[get_part("train_guns")]
 
 
 ## У игроков поезд едет каждый кадр: по шагам физики он дёргался бы на быстром экране.
@@ -103,7 +125,8 @@ func _physics_process(delta: float) -> void:
 		way = fposmod(way + speed * delta, TAU * SkyLife.RAIL_RADIUS)
 	shot_wait = maxf(shot_wait - delta, 0.0)
 	if not Network.is_host():
-		ring_wait = maxf(ring_wait - delta, 0.0)
+		if get_part("train_ring") > 0:
+			ring_wait = maxf(ring_wait - delta, 0.0)
 		return
 	var wish: float = SkyLife.TRAIN_SPEED * (_drive if gunner != 0 else 1.0)
 	if not is_equal_approx(speed, wish):
@@ -119,23 +142,24 @@ func _physics_process(delta: float) -> void:
 		_check_gunner()
 	if rank <= 0:
 		return
-	if rank >= RING_RANK:
+	if get_part("train_field") > 0:
+		_update_field(delta)
+	if get_part("train_ring") > 0:
 		_update_ring(delta)
-	if rank >= LANCE_RANK:
+	if get_part("train_lance") > 0:
 		_update_lance(delta)
+	var guns: int = get_gun_count()
 	_gun_time -= delta
-	if _gun_time <= 0.0:
+	if guns > 0 and _gun_time <= 0.0:
 		# Пушки стреляют по очереди: за GUN_INTERVAL успевают все.
-		_gun_time = GUN_INTERVAL / GUNS[rank]
-		_next_gun = (_next_gun + 1) % GUNS[rank]
+		_gun_time = GUN_INTERVAL / guns
+		_next_gun = (_next_gun + 1) % guns
 		var from: Vector3 = get_car_place(GUN_CARS[_next_gun]) + Vector3.UP * 4.0
 		var victim: Robot = _find_victim(from, GUN_RANGE, false)
 		if victim:
 			var point: Vector3 = victim.global_position + Vector3.UP * victim.aim_height
-			victim.take_damage(GUN_DAMAGE[rank])
+			victim.take_damage(GUN_DAMAGE[get_part("train_guns")])
 			_show_shot.rpc(_next_gun, point)
-	if rank < CANNON_RANK:
-		return
 	_cannon_time -= delta
 	if _cannon_time <= 0.0:
 		var from: Vector3 = get_car_place(0) + Vector3.UP * 4.5
@@ -188,7 +212,7 @@ func _set_way(value: float, pace: float, seat: int) -> void:
 		way = value
 
 
-# --- Четвёртая и пятая ступени ---
+# --- Модули: поле, залп, рельсотрон ---
 
 func _get_foes(point: Vector3, reach: float) -> Array[Robot]:
 	var foes: Array[Robot] = []
@@ -198,17 +222,19 @@ func _get_foes(point: Vector3, reach: float) -> Array[Robot]:
 	return foes
 
 
-func _update_ring(delta: float) -> void:
-	var center: Vector3 = get_car_place(0)
+func _update_field(delta: float) -> void:
 	_field_time -= delta
 	if _field_time <= 0.0:
 		_field_time = 0.5
-		for robot: Robot in _get_foes(center, FIELD_RANGE):
+		for robot: Robot in _get_foes(get_car_place(0), FIELD_RANGE):
 			robot.chill(FIELD_SLOW if robot.is_head_deadly else lerpf(FIELD_SLOW, 1.0, 0.5), 0.8)
+
+
+func _update_ring(delta: float) -> void:
 	ring_wait -= delta
 	if ring_wait > 0.0:
 		return
-	var foes: Array[Robot] = _get_foes(center, RING_RANGE)
+	var foes: Array[Robot] = _get_foes(get_car_place(0), RING_RANGE)
 	if foes.is_empty():
 		ring_wait = 0.5
 		return
@@ -354,7 +380,8 @@ func _take_fire(peer: int, point: Vector3) -> void:
 	for robot: Robot in _get_foes(point, SHOT_RADIUS):
 		if absf(robot.global_position.y + robot.aim_height - point.y) < SHOT_RADIUS + robot.aim_height:
 			var far: float = robot.global_position.distance_to(point)
-			robot.take_damage(SHOT_DAMAGE[rank] if far < SHOT_RADIUS * 0.5 else SHOT_DAMAGE[rank] / 2)
+			var damage: int = SHOT_DAMAGE[get_part("train_shot")]
+			robot.take_damage(damage if far < SHOT_RADIUS * 0.5 else damage / 2)
 	_show_cannon.rpc(point, true)
 
 
@@ -438,9 +465,10 @@ func _show_turrets() -> void:
 	if sky == null:
 		return
 	var cars: Array[Node3D] = sky.get_cars()
-	while _turrets.size() > GUNS[rank]:
+	var guns: int = get_gun_count()
+	while _turrets.size() > guns:
 		_turrets.pop_back().queue_free()
-	while _turrets.size() < GUNS[rank]:
+	while _turrets.size() < guns:
 		var car: Node3D = cars[GUN_CARS[_turrets.size()]] if GUN_CARS[_turrets.size()] < cars.size() else null
 		if car == null:
 			return

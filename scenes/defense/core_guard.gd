@@ -11,16 +11,28 @@ const PRICES: Dictionary[String, Array] = {
 	"shield": [150, 220, 320, 450, 620],
 	"guards": [180, 250, 350],
 	"wave": [160, 260],
-	"train": [500, 800, 1200, 1700, 2400],
+	"train": [500],
+	"train_guns": [400, 700, 1000],
+	"train_ring": [900],
+	"train_field": [700],
+	"train_lance": [1400],
+	"train_shot": [250, 350, 400],
 }
 const TITLES: Dictionary[String, String] = {
 	"shield": "Щит реактора", "guards": "Стражи", "wave": "Импульс реактора", "train": "Бронепоезд",
+	"train_guns": "Бортовые пушки", "train_ring": "Круговой залп", "train_field": "Тормозящее поле",
+	"train_lance": "Рельсотрон", "train_shot": "Снаряды главного калибра",
 }
 const HINTS: Dictionary[String, String] = {
 	"shield": "Купол над базой держит заряды и удары: 80, 160, 280, 450, 700 урона. Через 6 секунд тишины заряжается сам.",
 	"guards": "Шары летают вокруг базы и сами стреляют по врагам до 22 м. Каждая ступень: ещё один страж, и все сильнее.",
 	"wave": "Когда враги подошли вплотную, база бьёт волной: ранит, отбрасывает и замедляет.",
-	"train": "Поезд на эстакаде получает пушки и сам бьёт врагов до 75 м от рельсов. 3-я ступень — главный калибр, 4-я — круговой залп и поле, которое тормозит врагов, 5-я — рельсотрон насквозь. Клавиша J — сесть за главный калибр и вести поезд самому.",
+	"train": "Поезд на эстакаде встаёт в строй: главный калибр на локомотиве сам бьёт самого крепкого врага до 130 м от рельсов. Клавиша J — сесть за главный калибр и вести поезд самому. Остальное ставь сам, в любом порядке: бортовые пушки, залп, поле, рельсотрон.",
+	"train_guns": "Автоматические пушки на вагонах бронепоезда: 3, 6 и 9 стволов, бьют врагов до 75 м от рельсов. Каждая ступень ещё и сильнее.",
+	"train_ring": "Раз в 16 секунд все вагоны бронепоезда дают залп по кругу: 70 урона каждому врагу ближе 62 м.",
+	"train_field": "Поле вокруг локомотива тормозит врагов ближе 48 м. Великанов — слабее.",
+	"train_lance": "Рельсотрон бронепоезда раз в 11 секунд бьёт по самому крепкому врагу до 230 м и прошивает всех на линии.",
+	"train_shot": "Выстрел наводчика бронепоезда (клавиша J) сильнее: 70, 100 и 135 урона вместо 45. На автоматический огонь не влияет.",
 }
 const SHIELD_POWER: Array[int] = [0, 80, 160, 280, 450, 700]
 const SHIELD_RADIUS: float = 8.0
@@ -39,7 +51,10 @@ const ORBIT: float = 5.2
 const ORBIT_HEIGHT: float = 5.5
 const WAVE: PackedScene = preload("res://scenes/player/ability_wave.tscn")
 
-var levels: Dictionary[String, int] = {"shield": 0, "guards": 0, "wave": 0, "train": 0}
+var levels: Dictionary[String, int] = {
+	"shield": 0, "guards": 0, "wave": 0, "train": 0,
+	"train_guns": 0, "train_ring": 0, "train_field": 0, "train_lance": 0, "train_shot": 0,
+}
 var dome: EnergyDome
 
 ## Дальше от середины, чем стены базы: база растёт, и защита вместе с ней.
@@ -97,8 +112,9 @@ func set_level(item: String, level: int) -> void:
 			dome.power = SHIELD_POWER[level]
 		"guards":
 			_show_orbs(level)
-		"train":
-			get_tree().call_group(ArmoredTrain.GROUP, "set_rank", level)
+		_:
+			if item.begins_with("train"):
+				get_tree().call_group(ArmoredTrain.GROUP, "set_part", item, level)
 	changed.emit()
 
 
@@ -108,11 +124,27 @@ func describe() -> Array:
 
 
 func restore(data: Array) -> void:
-	for item: String in data[0]:
+	var saved: Dictionary = upgrade_train(data[0])
+	for item: String in saved:
 		if levels.has(item):
-			set_level(item, data[0][item])
+			set_level(item, clampi(int(saved[item]), 0, PRICES[item].size()))
 	dome.power = data[1]
 	changed.emit()
+
+
+## Старый бой: поезд был одной покупкой из пяти ступеней. Раздаём её по модулям.
+static func upgrade_train(saved: Dictionary) -> Dictionary:
+	var old: int = int(saved.get("train", 0))
+	if old <= 1 or saved.has("train_guns"):
+		return saved
+	var fresh: Dictionary = saved.duplicate()
+	fresh["train"] = 1
+	fresh["train_guns"] = mini(old, 3)
+	fresh["train_ring"] = int(old >= 4)
+	fresh["train_field"] = int(old >= 4)
+	fresh["train_lance"] = int(old >= 5)
+	fresh["train_shot"] = clampi(old - 2, 0, 3) if old > 2 else 1
+	return fresh
 
 
 func reset() -> void:

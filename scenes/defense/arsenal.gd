@@ -17,7 +17,7 @@ const HERO_MODEL: PackedScene = preload("res://assets/models/hero/hero.glb")
 const CORE_MODEL: PackedScene = preload("res://assets/models/center_base/fort.glb")
 const SKELETON: NodePath = ^"Robot_Skeleton/Skeleton3D"
 ## Порядок карточек в магазине.
-const ITEMS: Array[String] = ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "blade", "nuke", "jetpack", "armor", "speed", "regen", "shield", "guards", "wave", "train", "core"] + VEHICLES
+const ITEMS: Array[String] = ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "blade", "nuke", "jetpack", "armor", "speed", "regen", "shield", "guards", "wave", "train", "train_guns", "train_ring", "train_field", "train_lance", "train_shot", "core"] + VEHICLES
 ## Техника: названия сцен из scenes/vehicles. Стоит в гараже, пока не купят.
 const VEHICLES: Array[String] = ["rover", "hoverbike", "tank", "artillery", "helicopter", "jet"]
 ## Разделы магазина: название и что в нём лежит. Пустой список — всё подряд.
@@ -25,7 +25,7 @@ const TABS: Array[Array] = [
 	["Всё", []],
 	["Оружие", ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "blade", "nuke"]],
 	["Снаряжение", ["jetpack", "armor", "speed", "regen"]],
-	["База", ["shield", "guards", "wave", "train", "core"]],
+	["База", ["shield", "guards", "wave", "train", "train_guns", "train_ring", "train_field", "train_lance", "train_shot", "core"]],
 	["Техника", VEHICLES],
 ]
 const VEHICLE_HINTS: Dictionary[String, String] = {
@@ -94,7 +94,7 @@ func _ready() -> void:
 	_add_tabs()
 	for item: String in ITEMS:
 		# Бронепоезд есть только на круглой карте обороны: там эстакада.
-		if item == "train" and (Network.is_bases or Network.is_dam):
+		if item.begins_with("train") and (Network.is_bases or Network.is_dam):
 			continue
 		if item not in VEHICLES:
 			_add_card(item)
@@ -489,6 +489,8 @@ func _create_guard_model(item: String) -> Node3D:
 	var color := Color(0.3, 0.75, 1.0)
 	if item == "guards":
 		return CoreGuard.create_orb(color)
+	if item.begins_with("train"):
+		return _create_train_model(item)
 	var model: Node3D = _create_core_model()
 	var extra := MeshInstance3D.new()
 	if item == "shield":
@@ -509,6 +511,63 @@ func _create_guard_model(item: String) -> Node3D:
 	material.albedo_color = Color(color, 0.28 if item == "shield" else 0.9)
 	extra.material_override = material
 	model.add_child(extra)
+	return model
+
+
+## Значок поезда и его модулей: вагон из простых фигур и то, что на него ставят.
+func _create_train_model(item: String) -> Node3D:
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.2, 0.22, 0.25)
+	metal.metallic = 0.7
+	metal.roughness = 0.45
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.albedo_color = Color(0.45, 0.85, 1.0, 0.85)
+	var model := Node3D.new()
+	# Каждая строка: фигура, материал, место, поворот вокруг x.
+	var parts: Array[Array] = []
+	var body := BoxMesh.new()
+	body.size = Vector3(2.4, 2.0, 7.0)
+	parts.append([body, metal, Vector3(0.0, 1.0, 0.0), 0.0])
+	var barrel := CylinderMesh.new()
+	barrel.top_radius = 0.16
+	barrel.bottom_radius = 0.2
+	barrel.height = 3.0
+	var drum := CylinderMesh.new()
+	drum.top_radius = 0.7
+	drum.bottom_radius = 0.9
+	drum.height = 0.7
+	match item:
+		"train_guns":
+			for z: float in [-2.2, 0.0, 2.2]:
+				parts.append([drum, metal, Vector3(0.0, 2.35, z), 0.0])
+				parts.append([barrel, glow, Vector3(1.4, 2.5, z), 0.0])
+		"train_ring", "train_field":
+			var ring := TorusMesh.new()
+			ring.inner_radius = 4.6 if item == "train_ring" else 3.2
+			ring.outer_radius = 5.0 if item == "train_ring" else 4.4
+			parts.append([ring, glow, Vector3(0.0, 0.4, 0.0), 0.0])
+		"train_lance":
+			var rail := BoxMesh.new()
+			rail.size = Vector3(0.35, 0.35, 8.5)
+			parts.append([drum, metal, Vector3(0.0, 2.35, 0.0), 0.0])
+			parts.append([rail, glow, Vector3(0.0, 2.9, -1.5), 0.0])
+		_:
+			parts.append([drum, metal, Vector3(0.0, 2.35, 0.5), 0.0])
+			parts.append([barrel, glow if item == "train_shot" else metal, Vector3(0.0, 2.7, -1.6), PI * 0.5])
+	for part: Array in parts:
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = part[0]
+		mesh.material_override = part[1]
+		mesh.position = part[2]
+		mesh.rotation.x = part[3]
+		model.add_child(mesh)
+	# Бортовые стволы смотрят вбок.
+	if item == "train_guns":
+		for mesh: MeshInstance3D in model.get_children():
+			if mesh.mesh == barrel:
+				mesh.rotation.z = PI * 0.5
 	return model
 
 
@@ -620,6 +679,9 @@ func _get_state(item: String) -> String:
 		return "" if Rover.find_stock(get_tree(), item).any(func(rover: Rover) -> bool: return rover.is_for(_hero.team)) else "все машины куплены"
 	if not Progress.is_weapon_open(item):
 		return "с %d уровня" % Progress.WEAPON_LEVELS[item]
+	# Модули ставят на купленный поезд.
+	if item.begins_with("train_") and waves.get_own_core().guard.levels.train == 0:
+		return "сначала бронепоезд"
 	if HeroGear.get_price(item, _get_count(item)) >= 0:
 		return ""
 	var weapon: int = HeroGear.WEAPON_IDS.find(item)
@@ -651,7 +713,7 @@ func _update_bar() -> void:
 	var grenade: String = "[color=#ffffff]G Граната: %s[/color]" % kind_name if _grenade_time <= 0.0 else "[color=#77777b]G Граната: %s %d[/color]" % [kind_name, ceili(_grenade_time)]
 	grenade += "  [color=#77777b]Alt+G — вид[/color]"
 	if _nukes > 0:
-		grenade += "     [color=#ffffff]N Ядерный заряд: %d[/color]" % _nukes if _nuke_time <= 0.0 else "     [color=#77777b]N Ядерный заряд %d[/color]" % ceili(_nuke_time)
+		grenade += "     [color=#ffffff]N Ядерный заряд: %d[/color]" % _nukes if _nuke_time <= 0.0 else "     [color=#77777b]N Ядерный заряд: %d · %d с[/color]" % [_nukes, ceili(_nuke_time)]
 	var is_ready: bool = _hero.abilities.cooldown <= 0.0
 	var ability: String = "[color=%s]Q %s[/color]" % ["#ffffff" if is_ready else "#77777b", _hero.abilities.get_status()]
 	var points: int = waves.get_free_points(_hero)
@@ -676,7 +738,8 @@ func _show_short_bar() -> void:
 	var lines: PackedStringArray = ["[color=%s]%s[/color]" % [READY if _hero.abilities.cooldown <= 0.0 else WAITS, ability]]
 	lines.append("[color=%s]Граната: %s%s[/color]" % ([READY, MortarShell.KIND_NAMES[grenade_kind], ""] if _grenade_time <= 0.0 else [WAITS, MortarShell.KIND_NAMES[grenade_kind], " %d" % ceili(_grenade_time)]))
 	if _nukes > 0:
-		lines.append("[color=#ffffff]N Ядерный заряд: %d[/color]" % _nukes)
+		# Пока заряд перезаряжается, вместо белой строки серая с отсчётом секунд.
+		lines.append("[color=#ffffff]N Ядерный заряд: %d[/color]" % _nukes if _nuke_time <= 0.0 else "[color=%s]N Ядерный заряд: %d · %d с[/color]" % [WAITS, _nukes, ceili(_nuke_time)])
 	if points > 0:
 		lines.append("[color=#ffffff]Очки: %d[/color]" % points)
 	%Weapons.text = "[right][b][color=#ffffff]%s[/color][/b]\n[font_size=15]%s[/font_size][/right]" % [HeroGear.WEAPONS[_owned[_index]].title, "  ·  ".join(lines)]
