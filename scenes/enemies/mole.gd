@@ -18,7 +18,6 @@ const HALT_TIME: float = 16.0
 const RAIL_GAP: float = 5.0
 const RAIL_CHANCE: float = 0.5
 const STUN: float = 1.6
-const DIRT := Color(0.2, 0.17, 0.14)
 
 var _rig: Node3D
 var _drill: Node3D
@@ -218,9 +217,8 @@ func _move_parts(delta: float, speed: float, _turned: float) -> void:
 
 
 func _make_mound() -> void:
-	var look := StandardMaterial3D.new()
-	look.albedo_color = DIRT
-	look.roughness = 1.0
+	# Краска камней карты: у каждого вида местности бугор своего цвета.
+	var look: Material = load("res://scenes/defense/rock_small.tres")
 	var ball := SphereMesh.new()
 	ball.radius = 1.5
 	ball.height = 1.5
@@ -231,6 +229,21 @@ func _make_mound() -> void:
 	_mound = MeshInstance3D.new()
 	_mound.mesh = ball
 	add_child(_mound)
+	# Комья вокруг: гладкий бугор издали читался как дыра.
+	var lump := SphereMesh.new()
+	lump.radius = 0.45
+	lump.height = 0.7
+	lump.radial_segments = 6
+	lump.rings = 2
+	lump.material = look
+	for i in 14:
+		var piece := MeshInstance3D.new()
+		piece.mesh = lump
+		var angle: float = TAU * i / 14.0
+		piece.position = Vector3(sin(angle), 0.0, cos(angle)) * randf_range(0.9, 1.6) + Vector3.UP * randf_range(0.0, 0.35)
+		piece.rotation = Vector3(randf(), randf() * TAU, randf())
+		piece.scale = Vector3.ONE * randf_range(0.5, 1.2)
+		_mound.add_child(piece)
 	var clod := BoxMesh.new()
 	clod.size = Vector3.ONE * 0.2
 	clod.material = look

@@ -63,7 +63,7 @@ func _draw() -> void:
 			for step in steps:
 				draw_rect(Rect2(left + CELL.x - 9.0 - (steps - step) * 10.0, 9.0, 7.0, 7.0), Color.WHITE if step < level else Color(1, 1, 1, 0.16))
 		if title == "Скорость":
-			draw_string(_font, Vector2(left + 70.0, 18.0), "%d %s" % [roundi(_train.speed * 3.6), tr("км/ч")], HORIZONTAL_ALIGNMENT_RIGHT, CELL.x - 79.0, 13, Color.WHITE)
+			draw_string(_font, Vector2(left + 9.0, 18.0), "%d" % roundi(_train.speed * 3.6), HORIZONTAL_ALIGNMENT_RIGHT, CELL.x - 18.0, 13, Color.WHITE)
 		if ready < 0.0:
 			draw_string(_font, Vector2(left + 9.0, 36.0), tr("работает сам"), HORIZONTAL_ALIGNMENT_LEFT, CELL.x - 18.0, 12, GREY)
 			continue

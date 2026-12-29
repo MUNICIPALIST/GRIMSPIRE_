@@ -752,7 +752,8 @@ func _update_labels() -> void:
 		if rule and mode == Mode.HERO:
 			text = "Tab — командир" if is_full else ""
 		if not is_full:
-			%Hint.text = "%sВолна через %d с: %s%s" % [text + "\n" if text else "", waves.get_seconds_to_wave(), waves.get_next_wave_text(), "  ·  " + from if from else ""]
+			var intel: String = waves.lab.get_text() + "\n" if waves.lab and waves.lab.source >= 0 else ""
+			%Hint.text = "%s%sВолна через %d с: %s%s" % [intel, text + "\n" if text else "", waves.get_seconds_to_wave(), waves.get_next_wave_text(), "  ·  " + from if from else ""]
 			return
 		text = "%sЧерез %d с: %s     Enter — начать сейчас\n%s%s" % [rule, waves.get_seconds_to_wave(), waves.get_next_wave_text(), "Порталы: %s     " % from if from else "", text]
 	%Hint.text = text

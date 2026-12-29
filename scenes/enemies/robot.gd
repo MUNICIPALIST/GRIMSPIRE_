@@ -581,7 +581,10 @@ static func hurt_from(source: Hurt, victim: Object, amount: int) -> void:
 func adapt(source: int, share: float) -> void:
 	adapted = source
 	adapted_share = share
-	Team.add_glow_ring(self, FoeLab.COLORS[source], clampf(aim_height * 0.8, 0.8, 3.4) * 1.3)
+	# Кольцо двойное: одинарное у элитных врагов.
+	var width: float = clampf(aim_height * 0.8, 0.8, 3.4) * 1.3
+	Team.add_glow_ring(self, FoeLab.COLORS[source], width)
+	Team.add_glow_ring(self, FoeLab.COLORS[source], width + 0.32)
 
 
 ## Этот метод вызывает бластер, как и у мишени.
