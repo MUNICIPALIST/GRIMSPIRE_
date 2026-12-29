@@ -69,6 +69,7 @@ bounty = 65
 aim_height = 1.7
 hover_height = 17.0
 tint = Color(0.78, 0.68, 0.6, 1)
+kit = "Jet"
 blast_size = 1.7
 head_point = Vector3(0, 1.5, 3.6)
 head_radius = 1.0

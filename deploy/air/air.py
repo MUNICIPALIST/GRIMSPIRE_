@@ -1,150 +1,107 @@
-"""Воздушные враги: «Оса», «Коршун», «Скат». Координаты как в Godot:
-x вправо, y вверх, z назад (нос смотрит в -z). Запуск: blender -b -P air.py -- out.glb [preview.jpg]"""
-import bpy, bmesh, math, sys, random
-from mathutils import Matrix, Vector, Euler
-random.seed(7)
-A = sys.argv[sys.argv.index('--') + 1:]
-bpy.ops.wm.read_factory_settings(use_empty=True)
-MATS = {}
-for n, c in (('plate', (.16, .17, .19)), ('dark', (.03, .03, .035)), ('glow', (1, .12, .04)), ('trim', (.45, .2, .05))):
-    m = bpy.data.materials.new(n); m.diffuse_color = (*c, 1); m.use_nodes = True
-    b = next(x for x in m.node_tree.nodes if x.type == 'BSDF_PRINCIPLED'); b.inputs['Base Color'].default_value = (*c, 1)
-    b.inputs['Metallic'].default_value = .8; b.inputs['Roughness'].default_value = .5
-    if n == 'glow': b.inputs['Emission Color'].default_value = (*c, 1); b.inputs['Emission Strength'].default_value = 5
-    MATS[n] = m
-ORDER = list(MATS)
-G2B = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))  # точка Godot -> точка Blender
+"""Воздушные враги: «Оса», «Коршун», «Скат». Инструменты — airkit.py рядом.
+Запуск: blender -b -P air.py -- out.glb [preview.jpg]"""
+import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from airkit import *
+S = (-1, 1); OUT = []
 
-class Part:
-    def __init__(self, name): self.name = name; self.bm = bmesh.new(); 
-    def _add(self, bm2, mat, pos, rot):
-        R = Euler((math.radians(rot[0]), math.radians(rot[1]), math.radians(rot[2])), 'YXZ').to_matrix()
-        M = (Matrix.Translation(G2B @ Vector(pos)) @ (G2B @ R @ G2B.transposed()).to_4x4())
-        bmesh.ops.transform(bm2, matrix=M, verts=bm2.verts)
-        for f in bm2.faces: f.material_index = ORDER.index(mat)
-        me = bpy.data.meshes.new('t'); bm2.to_mesh(me); bm2.free(); self.bm.from_mesh(me); bpy.data.meshes.remove(me)
-    def box(self, size, pos, mat='plate', rot=(0, 0, 0), bevel=.04, taper=None):
-        b = bmesh.new(); bmesh.ops.create_cube(b, size=1)
-        for v in b.verts:
-            v.co = Vector((v.co.x * size[0], v.co.y * size[2], v.co.z * size[1]))
-            if taper:  # сужение к верху (x, z)
-                k = (v.co.z / size[1] + .5)
-                v.co.x *= 1 - (1 - taper[0]) * k; v.co.y *= 1 - (1 - taper[1]) * k
-        if bevel: bmesh.ops.bevel(b, geom=b.edges[:], offset=min(bevel, min(size) * .3), segments=1, affect='EDGES')
-        self._add(b, mat, pos, rot)
-    def cyl(self, r, h, pos, mat='plate', rot=(0, 0, 0), seg=20, r2=None, bevel=.03):
-        b = bmesh.new(); bmesh.ops.create_cone(b, cap_ends=True, segments=seg, radius1=r, radius2=r if r2 is None else r2, depth=h)
-        if bevel:
-            e = [x for x in b.edges if abs(x.verts[0].co.z - x.verts[1].co.z) < 1e-5]
-            bmesh.ops.bevel(b, geom=e, offset=min(bevel, r * .3, h * .3), segments=1, affect='EDGES')
-        for f in b.faces: f.smooth = abs(f.normal.z) < .5
-        # ось цилиндра — y Godot
-        bmesh.ops.transform(b, matrix=Matrix.Identity(4), verts=b.verts)
-        self._add(b, mat, pos, rot)
-    def bolts(self, pts, r=.05, mat='dark', axis=(0, 0, 90)):
-        for p in pts: self.cyl(r, .06, p, mat, axis, 8, bevel=0)
-    def poly(self, pts, thick, y=0.0, mat='plate', bevel=.03, rot=(0, 0, 0), pos=(0, 0, 0), lift=None):
-        # плита по контуру в плоскости xz; lift(x, z) приподнимает точки (крыло с изломом)
-        b = bmesh.new(); top = []; bot = []
-        for (x, z) in pts:
-            h = lift(x, z) if lift else 0.0
-            top.append(b.verts.new((x, -z, y + h + thick / 2))); bot.append(b.verts.new((x, -z, y + h - thick / 2)))
-        n = len(pts)
-        b.faces.new(top); b.faces.new(bot[::-1])
-        for i in range(n): b.faces.new((top[i], bot[i], bot[(i + 1) % n], top[(i + 1) % n]))
-        bmesh.ops.recalc_face_normals(b, faces=b.faces[:])
-        if bevel: bmesh.ops.bevel(b, geom=b.edges[:], offset=min(bevel, thick * .35), segments=1, affect='EDGES')
-        self._add(b, mat, pos, rot)
-    def mirror(self, fn):
-        for s in (-1, 1): fn(s)
-    def done(self):
-        me = bpy.data.meshes.new(self.name); self.bm.to_mesh(me); self.bm.free()
-        for n in ORDER: me.materials.append(MATS[n])
-        o = bpy.data.objects.new(self.name, me); bpy.context.scene.collection.objects.link(o); return o
-
-
-def wing(p, s, pts, thick, y=0.0, mat='plate', lift=None):
-    q = [(s * x, z) for x, z in pts]
-    p.poly(q if s > 0 else q[::-1], thick, y, mat, lift=lift)
-
-OUT = []
-# ---------------- «Оса»: лёгкий перехватчик, размах 2.6 м ----------------
+# ---------------- «Оса»: перехватчик, размах 2.8 м ----------------
 w = Part('Wasp')
-w.box((.46, .4, 2.0), (0, 0, 0), bevel=.1, taper=(.7, 1))
-w.box((.3, .26, .9), (0, .02, -1.3), bevel=.08, taper=(.6, .8))                 # нос
-w.box((.26, .16, .7), (0, .24, -.35), 'dark', bevel=.06, taper=(.6, .7))        # фонарь-датчик
-w.box((.2, .05, .3), (0, .31, -.5), 'glow', bevel=0)
-for s in (-1, 1):
-    wing(w, s, [(.2, -.5), (1.3, .25), (1.3, .6), (.2, .55)], .07)             # крыло назад
-    wing(w, s, [(.5, -.2), (1.0, .15), (1.0, .3), (.5, .25)], .03, .05, 'trim')
-    w.box((.07, .4, .5), (s * 1.3, .12, .5), bevel=.02, taper=(1, .5))           # законцовка
-    w.cyl(.05, .9, (s * .75, -.08, -.25), 'dark', (90, 0, 0), 8)                # стволы под крылом
-    w.cyl(.07, .25, (s * .75, -.08, .1), 'plate', (90, 0, 0), 8)
-    w.cyl(.17, .7, (s * .3, .05, .95), 'plate', (90, 0, 0), 12)                 # двигатели
-    w.cyl(.13, .06, (s * .3, .05, 1.31), 'glow', (90, 0, 0), 10, bevel=0)
-    w.box((.05, .45, .5), (s * .3, .32, 1.0), bevel=.02, rot=(0, 0, s * -22), taper=(1, .5))   # кили
-    w.box((.05, .05, .4), (s * .24, .0, -1.0), 'glow', bevel=0)
-w.cyl(.04, .5, (0, -.2, -1.2), 'dark', (90, 0, 0), 8)
+w.loft([oct(-1.95, -.04, .05, .04), oct(-1.55, -.02, .19, .13), oct(-1.05, .03, .27, .2), oct(-.75, .04, .24, .2)])                 # голова
+w.loft([oct(-.8, .04, .17, .15), oct(-.62, .04, .17, .15)], 'dark', 0)                                                             # шея
+w.loft([oct(-.68, .05, .27, .22), oct(-.3, .08, .4, .29), oct(.25, .08, .42, .28), oct(.6, .06, .3, .22)])                          # грудь
+w.loft([oct(.55, .05, .22, .17), oct(1.0, .06, .24, .18), oct(1.45, .09, .13, .11), oct(1.95, .16, .025, .03)])                     # брюшко с жалом
+for z in (.72, .9, 1.08): w.loft([oct(z, .055, .262 - (z - .72) * .1, .2 - (z - .72) * .05), oct(z + .07, .055, .262 - (z - .72) * .1, .2 - (z - .72) * .05)], 'dark', .008)
+w.box((.1, .06, 1.0), (0, .4, .0), 'trim', bevel=.02, taper=(.6, .8))
+for s in S:
+    w.slab([(s * .1, .15, -1.52), (s * .25, .1, -1.2), (s * .25, .02, -1.14), (s * .15, .04, -1.55)], .05, 'glow', 0)              # глаза
+    w.slab([(s * .06, .25, -1.5), (s * .28, .2, -1.05), (s * .2, .27, -.85), (s * .03, .27, -1.0)], .05)                           # надбровья
+    # две пары крыльев: верхние назад, нижние короче и вперёд
+    w.slab([(s * .34, .24, -.42), (s * 1.42, .5, .5), (s * 1.44, .5, .98), (s * .34, .2, .4)], .05)
+    w.slab([(s * .5, .315, -.18), (s * 1.3, .505, .52), (s * 1.3, .505, .64), (s * .5, .305, .02)], .03, 'trim', .006)
+    w.slab([(s * 1.36, .46, .4), (s * 1.52, .86, .95), (s * 1.52, .82, 1.18), (s * 1.38, .4, 1.02)], .045)
+    w.slab([(s * .34, .0, -.35), (s * 1.12, -.34, -.72), (s * 1.12, -.34, -.42), (s * .34, -.04, .2)], .05)
+    w.box((.04, .04, .3), (s * 1.12, -.34, -.62), 'glow', bevel=0)
+    # пушки на нижних крыльях
+    w.box((.13, .15, .62), (s * .78, -.24, -.4), bevel=.03); w.cyl(.034, .95, (s * .78, -.24, -.95), 'dark', (90, 0, 0), 10, bevel=0)
+    tube(w, .055, .034, .2, (s * .78, -.24, -1.4), 'plate', (90, 0, 0), 12); w.cyl(.045, .3, (s * .78, -.24, -.8), 'plate', (90, 0, 0), 10)
+    # двигатели в кожухах
+    w.loft([oct(.1, .06, .1, .1, x=s * .42), oct(.35, .05, .17, .17, x=s * .4), oct(.95, .05, .17, .17, x=s * .33), oct(1.28, .05, .13, .13, x=s * .3)])
+    tube(w, .14, .1, .12, (s * .3, .05, 1.3), 'dark', (90, 0, 0), 14); w.cyl(.1, .04, (s * .3, .05, 1.28), 'glow', (90, 0, 0), 12, bevel=0)
+    for z in (.45, .6, .75): w.box((.36, .025, .05), (s * .385, .235, z), 'dark', bevel=0)
+    w.slab([(s * .34, .2, .7), (s * .48, .62, 1.1), (s * .48, .62, 1.32), (s * .32, .18, 1.2)], .04)
+    # жвала
+    w.slab([(s * .16, -.1, -1.6), (s * .13, -.14, -2.05), (s * .05, -.14, -2.12), (s * .09, -.12, -1.62)], .05, 'dark', .01)
 OUT.append(w.done())
-# ---------------- «Коршун»: летающая бомба, размах 2.4 м ----------------
+
+# ---------------- «Коршун»: летающая бомба, размах 2.9 м ----------------
 k = Part('Kite')
-k.cyl(.42, 1.1, (0, 0, -.5), 'plate', (90, 0, 0), 16, r2=.3)                     # боевая часть
-k.cyl(.3, .5, (0, 0, -1.25), 'trim', (90, 0, 0), 16, r2=.12)
-k.cyl(.12, .2, (0, 0, -1.55), 'glow', (90, 0, 0), 10, r2=.04)
-for i in range(3): k.cyl(.44 - i * .02, .06, (0, 0, -.2 - i * .3), 'trim' if i == 1 else 'dark', (90, 0, 0), 16, bevel=.01)
-k.cyl(.33, 1.0, (0, 0, .5), 'dark', (90, 0, 0), 14, r2=.26)
-k.cyl(.22, .1, (0, 0, 1.02), 'glow', (90, 0, 0), 12, bevel=0)
-for s in (-1, 1):
-    wing(k, s, [(.25, -.6), (1.2, .7), (1.2, .95), (.25, .9)], .06)
-    wing(k, s, [(.3, .5), (1.2, .78), (1.2, .9), (.3, .8)], .03, .04, 'trim')
-    k.box((.05, .5, .45), (s * 1.2, .15, .82), bevel=.02, taper=(1, .5))
-    k.box((.06, .06, .5), (s * .46, 0, -.5), 'glow', bevel=0)
-    for z in (-.7, -.3): k.bolts([(s * .44, .0, z)], .05, 'dark')
-k.box((.05, .55, .5), (0, .45, .7), bevel=.02, taper=(1, .45))
-for a in range(6):
-    t = a * math.tau / 6; k.box((.05, .16, .3), (math.cos(t) * .38, math.sin(t) * .38, .95), 'dark', rot=(0, 0, math.degrees(t) + 90), bevel=.01)
+k.cyl(.26, 1.5, (0, 0, -.75), 'glow', (90, 0, 0), 12, r2=.05, bevel=0)                                                              # раскалённое ядро
+for i in range(6):                                                                                                                  # лепестки брони вокруг ядра
+    a = i * math.tau / 6; u = Vector((math.cos(a), math.sin(a), 0)); v = Vector((-math.sin(a), math.cos(a), 0))
+    q = lambda r, t, z: tuple(u * r + v * t + Vector((0, 0, z)))
+    k.slab([q(.05, -.03, -1.95), q(.05, .03, -1.95), q(.31, .13, -1.2), q(.42, .185, -.55), q(.42, .185, -.12), q(.42, -.185, -.12), q(.42, -.185, -.55), q(.31, -.13, -1.2)][0:0] or [q(.31, .13, -1.2), q(.43, .19, -.55), q(.43, -.19, -.55), q(.31, -.13, -1.2)], .06)
+    k.slab([q(.05, .022, -1.98), q(.32, .125, -1.24), q(.32, -.125, -1.24), q(.05, -.022, -1.98)], .05)
+    k.slab([q(.43, .19, -.5), q(.41, .185, -.05), q(.41, -.185, -.05), q(.43, -.19, -.5)], .07, 'plate' if i % 2 else 'trim')
+    k.box((.07, .09, .5), tuple(u * .45 + Vector((0, 0, -.5))), 'dark', rot=(0, 0, math.degrees(a) + 90), bevel=.015)
+    k.box((.045, .16, .32), tuple(u * .34 + Vector((0, 0, .82))), 'dark', rot=(0, 0, math.degrees(a) + 90), bevel=.01)
+for z in (-.03, .12): tube(k, .42, .3, .06, (0, 0, z), 'dark', (90, 0, 0), 18)
+k.loft([oct(-.02, 0, .33, .33, .8), oct(.35, 0, .34, .34, .8), oct(.8, 0, .27, .27, .8), oct(1.02, 0, .22, .22, .8)])
+tube(k, .25, .19, .16, (0, 0, 1.05), 'dark', (90, 0, 0), 18); k.cyl(.19, .05, (0, 0, 1.02), 'glow', (90, 0, 0), 14, bevel=0)
+for s in S:                                                                                                                         # крылья с изломом, как у пикирующей птицы
+    k.slab([(s * .28, .08, -.2), (s * .85, .34, .1), (s * .85, .34, .68), (s * .28, .06, .8)], .07)
+    k.slab([(s * .83, .34, .08), (s * 1.5, -.02, .85), (s * 1.46, -.02, 1.18), (s * .83, .34, .7)], .055)
+    k.slab([(s * .9, .345, .2), (s * 1.42, .06, .82), (s * 1.42, .06, .92), (s * .9, .345, .34)], .07, 'trim', .006)
+    k.box((.05, .06, .42), (s * .84, .37, .32), 'glow', bevel=0)
+    for z in (.2, .38, .56): k.box((.34, .03, .06), (s * .56, .25, z), 'dark', rot=(0, 0, s * 24), bevel=0)
+    k.slab([(s * .2, .16, .35), (s * .42, .66, .85), (s * .42, .66, 1.12), (s * .18, .14, .92)], .045)
+k.slab([(0, -.2, .4), (0, -.62, .85), (0, -.62, 1.08), (0, -.18, .92)], .045)
 OUT.append(k.done())
-# ---------------- «Скат»: тяжёлое летающее крыло, размах 9 м ----------------
+
+# ---------------- «Скат»: тяжёлый бомбардировщик, размах 9.4 м ----------------
 m = Part('Manta')
-lift = lambda x, z: -abs(x) * .09
-m.poly([(-1.3, -2.6), (1.3, -2.6), (1.9, .4), (1.4, 2.4), (-1.4, 2.4), (-1.9, .4)], .9, .0, bevel=.2)     # центроплан
-m.poly([(-.8, -2.0), (.8, -2.0), (1.1, .2), (.8, 1.8), (-.8, 1.8), (-1.1, .2)], .5, .6, bevel=.14)
-m.box((.9, .3, 1.2), (0, .95, -.6), 'dark', bevel=.08, taper=(.7, .7)); m.box((.7, .08, .06), (0, .98, -1.2), 'glow', bevel=0)
-m.box((1.3, .5, 1.4), (0, -.1, -3.0), bevel=.15, taper=(.6, .5)); m.box((.9, .12, .08), (0, .05, -3.68), 'glow', bevel=0)
-for s in (-1, 1):
-    wing(m, s, [(1.7, -1.6), (4.5, .9), (4.5, 1.9), (3.0, 2.2), (1.4, 2.3)], .28, .0, lift=lift)
-    wing(m, s, [(2.0, -.9), (4.2, 1.0), (4.2, 1.3), (2.0, -.4)], .06, .2, 'trim', lift=lift)
-    m.box((.14, .9, 1.3), (s * 4.5, -.15, 1.4), bevel=.04, taper=(1, .6))                                  # законцовки вниз
-    m.box((.1, .1, 1.0), (s * 4.58, -.4, 1.4), 'glow', bevel=0)
-    m.cyl(1.0, .34, (s * 2.75, -.22, 1.1), 'plate', seg=22, bevel=.06)                                     # кольца вентиляторов
-    m.cyl(.86, .4, (s * 2.75, -.22, 1.1), 'dark', seg=22, bevel=.02)
-    m.cyl(.2, .44, (s * 2.75, -.22, 1.1), 'trim', seg=10)
-    for a in range(3): m.box((1.7, .03, .1), (s * 2.75, -.1, 1.1), 'plate', rot=(0, a * 60, 0), bevel=0)   # решётка
-    m.cyl(.42, 1.6, (s * .75, .15, 2.4), 'plate', (90, 0, 0), 16); m.cyl(.34, .08, (s * .75, .15, 3.22), 'glow', (90, 0, 0), 14, bevel=0)
-    m.box((.1, 1.0, 1.1), (s * 1.2, .9, 1.9), bevel=.04, rot=(0, 0, s * -18), taper=(1, .5))               # кили
-    m.cyl(.16, .7, (s * 1.3, -.6, -1.6), 'plate', (90, 0, 0), 10); m.cyl(.07, 1.8, (s * 1.3, -.6, -2.6), 'dark', (90, 0, 0), 8)   # пушки
-    m.box((.5, .3, 2.2), (s * .9, -.55, .2), 'dark', bevel=.08)                                            # бомбовые кассеты
-    for z in (-.6, 0, .6): m.cyl(.16, .5, (s * .9, -.75, .2 + z), 'trim', (90, 0, 0), 8)
-    for i in range(5): m.bolts([(s * (1.5 + i * .1), .47, -1.4 + i * .8)], .06, 'dark', axis=(0, 0, 0))
-    for i in range(4): m.box((.5, .04, .08), (s * .55, .87, .4 + i * .2), 'dark', rot=(20, 0, 0), bevel=0)
-m.cyl(.5, .3, (0, -.55, -.9), 'plate', seg=14); m.cyl(.3, .4, (0, -.85, -.9), 'dark', seg=12); m.cyl(.12, 1.6, (0, -.9, -1.7), 'dark', (90, 0, 0), 10)
-m.cyl(.04, 1.4, (.5, 1.5, 1.2), 'dark', seg=6); m.box((.08, .08, .08), (.5, 2.2, 1.2), 'glow', bevel=0)
+def chord(x, y, lead, trail, t, s):  # сечение крыла поперёк размаха: острая кромка спереди, тупая сзади
+    c = trail - lead
+    return [(s * x, y, lead), (s * x, y + t * .7, lead + c * .14), (s * x, y + t, lead + c * .42), (s * x, y + t * .55, trail - c * .06), (s * x, y + t * .1, trail),
+            (s * x, y - t * .3, trail - c * .02), (s * x, y - t * .75, lead + c * .5), (s * x, y - t * .5, lead + c * .12)]
+for s in S:
+    m.loft([chord(0, .02, -2.7, 2.5, .62, s), chord(1.0, .02, -2.45, 2.55, .56, s), chord(1.75, -.02, -1.75, 2.45, .36, s), chord(3.0, -.12, -.35, 2.3, .22, s), chord(4.1, -.32, .95, 2.35, .13, s), chord(4.7, -.62, 1.85, 2.6, .06, s)], bevel=.035)
+    # накладные листы поверх крыла: внахлёст, с тёмной щелью между ними
+    m.slab([(s * 1.35, .53, -1.35), (s * 2.55, .22, -.35), (s * 2.55, .22, .9), (s * 1.35, .53, .8)], .1)
+    m.slab([(s * 2.65, .2, -.2), (s * 3.75, -.05, .95), (s * 3.75, -.06, 1.7), (s * 2.65, .18, 1.0)], .08)
+    m.slab([(s * 1.4, .5, 1.0), (s * 2.6, .2, 1.1), (s * 2.6, .15, 2.0), (s * 1.4, .4, 2.15)], .08)
+    m.slab([(s * 2.75, .13, -.52), (s * 4.0, -.2, .95), (s * 4.0, -.2, 1.05), (s * 2.75, .15, -.3)], .06, 'trim', .008)
+    # рога впереди и глаза у их корней
+    m.loft([oct(-2.2, .02, .26, .26, x=s * 1.02), oct(-3.0, -.02, .22, .22, x=s * 1.1), oct(-3.7, -.14, .15, .15, x=s * .98), oct(-4.25, -.3, .05, .06, x=s * .74)], bevel=.02)
+    m.slab([(s * .82, .28, -2.95), (s * .5, .3, -2.62), (s * .52, .16, -2.72), (s * .86, .14, -3.05)], .08, 'glow', 0)
+    m.box((.06, .06, .6), (s * 1.33, .02, -3.0), 'glow', rot=(0, s * -3, 0), bevel=0)
+    # канальные винты: кольцо под крылом, решётка сверху
+    tube(m, 1.02, .84, .46, (s * 2.75, -.25, 1.1), 'plate', seg=28); tube(m, 1.06, .98, .12, (s * 2.75, -.36, 1.1), 'trim', seg=28); m.cyl(.84, .03, (s * 2.75, -.08, 1.1), 'dark', seg=24, bevel=0); m.cyl(.2, .4, (s * 2.75, -.26, 1.1), 'dark', seg=12)
+    # двигатели с воздухозаборниками
+    m.loft([oct(-.5, .62, .38, .2, .5, x=s * .75), oct(.2, .66, .44, .32, .5, x=s * .75), oct(2.2, .4, .42, .38, .5, x=s * .75), oct(3.05, .2, .34, .34, .8, x=s * .75)])
+    m.box((.62, .28, .1), (s * .75, .62, -.5), 'dark', bevel=.01); [m.box((.03, .26, .06), (s * .75 + q, .62, -.55), 'plate', bevel=0) for q in (-.2, 0, .2)]
+    tube(m, .4, .31, .4, (s * .75, .15, 3.1), 'dark', (90, 0, 0), 20); m.cyl(.31, .06, (s * .75, .15, 3.1), 'glow', (90, 0, 0), 16, bevel=0)
+    for i in range(8): a = i * math.tau / 8; m.box((.05, .1, .34), (s * .75 + math.cos(a) * .4, .15 + math.sin(a) * .4, 3.12), 'plate', rot=(0, 0, math.degrees(a) + 90), bevel=.01)
+    for i in range(4): m.box((.5, .04, .1), (s * .75, .985 - i * .035, .5 + i * .24), 'dark', rot=(18, 0, 0), bevel=0)
+    m.slab([(s * 1.05, .7, 1.0), (s * 1.55, 1.75, 2.35), (s * 1.55, 1.75, 2.85), (s * 1.05, .5, 2.7)], .1); m.slab([(s * 1.46, 1.5, 2.1), (s * 1.6, 1.8, 2.4), (s * 1.6, 1.8, 2.8), (s * 1.48, 1.5, 2.8)], .12, 'trim', .01)
+    # пушки под брюхом и бомбовые кассеты
+    m.loft([oct(-1.95, -.5, .17, .17, x=s * 1.45), oct(-1.0, -.5, .22, .2, x=s * 1.45), oct(-.3, -.42, .12, .12, x=s * 1.45)], bevel=.02); m.cyl(.07, 1.6, (s * 1.45, -.52, -2.6), 'dark', (90, 0, 0), 12, bevel=0); tube(m, .11, .07, .36, (s * 1.45, -.52, -3.3), 'plate', (90, 0, 0), 14)
+    m.loft([oct(-.7, -.6, .34, .12, .4, x=s * .62), oct(-.5, -.66, .36, .2, .4, x=s * .62), oct(1.5, -.62, .36, .2, .4, x=s * .62), oct(1.75, -.52, .3, .1, .4, x=s * .62)], 'dark', .02)
+    for z in (-.25, .25, .75, 1.25): m.cyl(.17, .3, (s * .62, -.84, z), 'trim', (0, 0, 0), 12, r2=.17); m.cyl(.08, .04, (s * .62, -1.0, z), 'glow', seg=10, bevel=0)
+    m.slab([(s * 4.6, -.5, 1.75), (s * 4.95, -1.15, 2.5), (s * 4.92, -1.15, 2.85), (s * 4.6, -.55, 2.65)], .06); m.box((.07, .07, .5), (s * 4.74, -.62, 2.25), 'glow', bevel=0)
+# хребет, голова-датчик, хвост
+m.loft([oct(-2.3, .55, .3, .1), oct(-1.6, .78, .42, .24), oct(-.5, .9, .4, .3), oct(.6, .86, .3, .26), oct(2.4, .56, .14, .14)])
+m.slab([(-.26, .93, -1.66), (.26, .93, -1.66), (.33, .78, -1.92), (-.33, .78, -1.92)], .06, 'glow', 0)
+for i in range(6): m.box((.36 - i * .03, .14, .16), (0, 1.17 - i * .06 - (i * .1) ** 2 * .3, -.35 + i * .42), 'dark' if i % 2 else 'plate', bevel=.03)
+m.loft([oct(2.3, .3, .16, .14), oct(3.6, .22, .09, .09), oct(5.2, .3, .03, .03)], 'dark', .01); m.box((.12, .12, .3), (0, .3, 5.2), 'glow', bevel=0)
+m.cyl(.42, .3, (0, -.55, -1.5), 'plate', seg=16); m.cyl(.3, .3, (0, -.78, -1.5), 'dark', seg=14); [m.cyl(.05, 1.3, (q, -.8, -2.2), 'dark', (90, 0, 0), 10, bevel=0) for q in (-.1, .1)]
 OUT.append(m.done())
 # винты «Ската»: отдельные детали, крутит скрипт
 for s, n in ((-1, 'FanL'), (1, 'FanR')):
     f = Part(n)
-    for a in range(5): f.box((.78, .03, .2), (math.cos(a * math.tau / 5) * .45, 0, math.sin(a * math.tau / 5) * .45), 'plate', rot=(18, -math.degrees(a * math.tau / 5), 0), bevel=0)
-    o = f.done(); o.location = G2B @ Vector((s * 2.75, -.28, 1.1)); OUT.append(o)
-print('треугольников', {o.name: len(o.data.polygons) for o in OUT})
-bpy.ops.object.select_all(action='SELECT')
-bpy.ops.export_scene.gltf(filepath=A[0], export_format='GLB', export_apply=True, export_yup=True, export_tangents=False)
+    for a in range(7): f.box((.6, .03, .2), (math.cos(a * math.tau / 7) * .5, 0, math.sin(a * math.tau / 7) * .5), 'plate', rot=(22, -math.degrees(a * math.tau / 7), 0), bevel=0)
+    o = f.done(); o.location = G2B @ Vector((s * 2.75, -.3, 1.1)); OUT.append(o)
+print('треугольников', {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in OUT})
+export(A[0])
 if len(A) > 1:
-    sc = bpy.context.scene
-    bpy.data.objects['Wasp'].location = G2B @ Vector((-5, 0, -3)); bpy.data.objects['Kite'].location = G2B @ Vector((-5, 0, 2))
-    sc.render.engine = 'BLENDER_WORKBENCH'; sh = sc.display.shading; sh.light = 'STUDIO'; sh.color_type = 'MATERIAL'; sh.show_cavity = True; sh.cavity_type = 'BOTH'; sh.show_shadows = True
-    sc.world = bpy.data.worlds.new('w')
-    cam = bpy.data.cameras.new('c'); co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); sc.camera = co; cam.lens = 40
-    sc.render.resolution_x = 1500; sc.render.resolution_y = 900; sc.render.image_settings.file_format = 'JPEG'
-    for i, (pos, look) in enumerate((((7, 6, -11), (-1, 0, 0)), ((-9, 3, -8), (-3, 0, 0)), ((6, -4, -9), (0, 0, 0)))):
-        co.location = G2B @ Vector(pos); d = (G2B @ Vector(look)) - co.location; co.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
-        sc.render.filepath = A[1].replace('.jpg', '%d.jpg' % i); bpy.ops.render.render(write_still=True)
+    bpy.data.objects['Wasp'].location = G2B @ Vector((-8, 0, -4)); bpy.data.objects['Kite'].location = G2B @ Vector((-8, 0, 2))
+    render(A[1], (((7, 6, -11), (0, 0, 0)), ((-5, 2.2, -8.2), (-8, 0, -3.8)), ((-4.8, 1.6, -1.6), (-8, 0, 2)), ((-7, 5, 10), (0, 0, 0))))

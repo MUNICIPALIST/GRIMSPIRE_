@@ -6,6 +6,16 @@ extends Monster
 
 const AIM_RANGE: float = 34.0
 const RED_GLOW := Color(1.0, 0.12, 0.05)
+const VEHICLE: Shader = preload("res://scenes/vehicles/vehicle.gdshader")
+const ARMOR: Shader = preload("res://scenes/enemies/boss_armor.gdshader")
+## Навесная броня, делает deploy/vehicles/foe.py (Blender).
+const ARMOR_KIT: String = "res://assets/models/monsters/foe_kit.glb"
+
+static var _paints: Dictionary[String, ShaderMaterial] = {}
+static var _plate: ShaderMaterial
+
+## Чья навесная броня из набора: Tank, Flak, Raider, Heli, Jet. Пусто — без неё.
+@export var kit: String = ""
 
 var _gun: Node3D
 var _barrels: Node3D
@@ -27,30 +37,78 @@ func _dress(model: Node3D) -> void:
 				red.emission = RED_GLOW
 			mesh.set_surface_override_material(i, red)
 	pose_model(model)
+	_add_armor(model)
 	_gun = model.find_child("Yaw")
 	if _gun:
 		_barrels = _gun.get_node("Pitch")
 		_barrel_tip = _barrels.get_node("Muzzle")
 
 
-## Своя окраска вражеской техники: тёмная сталь, чёрные пятна и красные метки вместо хаки героев.
-## В «базах» бойцов красит цвет команды, там окраска прежняя.
+## Броня вражеской техники: тот же рисунок листов, что у боссов, поверх запечённых картинок модели.
+## Краска одна на все машины одного вида и цвета команды.
 func _paint_any(source: Material) -> Material:
-	var copy: Material = super(source)
-	if copy is ShaderMaterial and not Network.is_bases:
-		copy.set_shader_parameter("tint", Vector3.ONE)
-		copy.set_shader_parameter("camo", 1.0)
-		copy.set_shader_parameter("camo_a", Color(0.1, 0.105, 0.12))
-		copy.set_shader_parameter("camo_b", Color(0.045, 0.045, 0.055))
-		copy.set_shader_parameter("camo_c", Color(0.3, 0.035, 0.025))
-		copy.set_shader_parameter("camo_scale", 0.4)
-		copy.set_shader_parameter("dirt", 0.3)
-		copy.set_shader_parameter("wear", 1.0)
-		copy.set_shader_parameter("coat_from", 0.03)
-		copy.set_shader_parameter("coat_vivid", 0.62)
-		copy.set_shader_parameter("coat_bright", 0.11)
-		copy.set_shader_parameter("mark", Color(0.75, 0.08, 0.04))
+	var made := source as ShaderMaterial
+	if made == null:
+		return super(source)
+	var shade: Color = tint if Network.is_bases else Color.WHITE
+	var key: String = "%d %s" % [source.get_instance_id(), shade.to_html()]
+	if key in _paints:
+		return _paints[key]
+	var copy: ShaderMaterial = made.duplicate()
+	copy.set_shader_parameter("tint", Vector3(shade.r, shade.g, shade.b))
+	if made.shader == VEHICLE:
+		copy.shader = ARMOR
+		copy.set_shader_parameter("is_vehicle", true)
+		copy.set_shader_parameter("coat_a", Color(0.27, 0.28, 0.3))
+		copy.set_shader_parameter("coat_b", Color(0.1, 0.107, 0.12))
+		copy.set_shader_parameter("coat_c", Color(0.4, 0.05, 0.025))
+		copy.set_shader_parameter("share_b", 0.4)
+		copy.set_shader_parameter("share_c", 0.08)
+		copy.set_shader_parameter("splinter", 0.85)
+		copy.set_shader_parameter("sheet", Vector2(1.0, 0.62))
+		copy.set_shader_parameter("wear", 0.9)
+		copy.set_shader_parameter("dirt", 0.8)
+	_paints[key] = copy
 	return copy
+
+
+## Таран, экраны, ракетницы: детали набора едут на корпусе, башне и стволе.
+## Точки в наборе даны от начала машины, поэтому место сустава вычитается.
+func _add_armor(model: Node3D) -> void:
+	if kit.is_empty():
+		return
+	var box: Node = (load(ARMOR_KIT) as PackedScene).instantiate()
+	for joint: String in ["Hull", "Yaw", "Pitch"]:
+		var source := box.get_node_or_null("%s_%s" % [kit, joint]) as MeshInstance3D
+		var holder: Node3D = model.find_child(joint)
+		if source == null or holder == null:
+			continue
+		var place := Vector3.ZERO
+		var node: Node3D = holder
+		while node != model:
+			place += node.position
+			node = node.get_parent()
+		var part := MeshInstance3D.new()
+		part.name = "Armor" + joint
+		part.mesh = source.mesh
+		part.position = -place
+		for i in part.mesh.get_surface_count():
+			var look: Material = part.mesh.surface_get_material(i)
+			var kind: String = look.resource_name if look else "plate"
+			part.set_surface_override_material(i, _get_plate() if kind == "plate" else Carrier._get_looks()[kind])
+		holder.add_child(part)
+	box.free()
+
+
+## Краска навесных листов: как у носителя, но пятна мельче — машина меньше.
+static func _get_plate() -> ShaderMaterial:
+	if _plate == null:
+		_plate = Carrier._get_looks()["plate"].duplicate()
+		_plate.set_shader_parameter("paint", Color(0.3, 0.31, 0.33))
+		_plate.set_shader_parameter("splinter", 1.1)
+		_plate.set_shader_parameter("share_c", 0.05)
+		_plate.set_shader_parameter("panel", 0.85)
+	return _plate
 
 
 ## Энциклопедия сама зовёт pose_model после покраски: второй раз не нужно.

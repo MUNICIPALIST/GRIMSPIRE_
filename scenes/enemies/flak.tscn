@@ -72,6 +72,7 @@ aim_height = 1.4
 bolts = 2
 bolt_spacing = 0.8
 tint = Color(0.78, 0.68, 0.6, 1)
+kit = "Flak"
 blast_size = 1.4
 head_point = Vector3(0, 1.4, -2.1)
 head_radius = 0.55

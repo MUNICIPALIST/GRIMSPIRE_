@@ -21,6 +21,8 @@ uniform float share_c : hint_range(0.0, 1.0) = 0.12;
 uniform float splinter = 6.0;
 // Размер листа обшивки, метры.
 uniform vec2 sheet = vec2(1.1, 0.7);
+// У техники героев краска записана иначе: она вовсе не металл, а резину выдаёт темнота.
+uniform bool is_vehicle = false;
 uniform float wear : hint_range(0.0, 1.5) = 0.8;
 uniform float dirt : hint_range(0.0, 1.5) = 0.7;
 
@@ -55,6 +57,9 @@ void fragment() {
 	float stripe_plate = smoothstep(0.55, 0.7, vivid) * smoothstep(0.12, 0.25, bright);
 	float steel = smoothstep(0.42, 0.58, orm.b);
 	float coat = smoothstep(0.13, 0.22, orm.b) * (1.0 - steel);
+	if (is_vehicle) {
+		coat = smoothstep(0.025, 0.045, bright) * (1.0 - steel);
+	}
 
 	// Краска ложится на запечённые тени и рыжие потёки.
 	vec3 paint = splinter_paint(own_point * splinter, coat_a, coat_b, coat_c, share_b, share_c) * clamp(bright / 0.1, 0.45, 1.5);
