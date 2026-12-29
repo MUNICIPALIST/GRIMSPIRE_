@@ -36,6 +36,7 @@ func _ready() -> void:
 
 func _add_parts(shown: Node3D) -> void:
 	_body = Node3D.new()
+	_body.name = "Swing"
 	shown.add_child(_body)
 	if Network.mode == Network.Mode.SERVER:
 		return

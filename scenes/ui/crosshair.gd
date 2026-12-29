@@ -59,7 +59,8 @@ func _process(delta: float) -> void:
 	_threats = _threats.filter(func(threat: Array) -> bool: return threat[1] > 0.0)
 	_hit_left = maxf(_hit_left - delta, 0.0)
 	_foe_glow = move_toward(_foe_glow, float(_is_on_foe), delta * 9.0)
-	if is_instance_valid(_hero):
+	# Связь оборвалась — герой на миг ещё жив, но уже вне мира.
+	if is_instance_valid(_hero) and _hero.is_inside_tree():
 		# Градусы разброса переводим в точки экрана: чем уже обзор, тем их больше.
 		var half: float = tan(deg_to_rad(_hero.get_camera_fov() * 0.5))
 		var target: float = tan(deg_to_rad(_hero.gun.get_spread())) / half * size.y * 0.5

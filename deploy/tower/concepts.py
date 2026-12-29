@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0,'g15/deploy/air')
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'air'))
 import airkit
 from airkit import *
 g=bpy.data.materials.new('glass'); MATS['glass']=g; ORDER.append('glass')
