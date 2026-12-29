@@ -8,6 +8,10 @@ const UPDATE_INTERVAL: float = 0.25
 
 ## Как часто проверять, хватает ли кадров.
 const WATCH_TIME: float = 1.0
+## Мягкие тени убираем, когда видеокарте не хватает хотя бы 5% времени кадра,
+## и возвращаем, когда свободно 40%: сами тени стоят около 20%.
+const EASE_NEED: float = 1.05
+const EASE_SPARE: float = 0.6
 
 var _time_left: float = 0.0
 var _watch: float = 0.0
@@ -101,8 +105,9 @@ func _keep_fps(delta: float) -> void:
 		_scene = get_tree().current_scene
 		_watch = -4.0
 		_trouble = 0
-		if Graphics.is_relieved:
+		if Graphics.is_relieved or Graphics.is_eased:
 			Graphics.is_relieved = false
+			Graphics.is_eased = false
 			Graphics.apply(get_window())
 	_watch += delta
 	if Toaster.is_on or Graphics.target_fps == 0 or _watch < 0.0:
@@ -122,6 +127,18 @@ func _keep_fps(delta: float) -> void:
 	_gpu_time = 0.0
 	_help_out(fps, gpu, wanted)
 	var part: float = Graphics.auto_part
+	var is_short: bool = fps < Graphics.target_fps * 0.95 and gpu > wanted * 0.85
+	if is_short and not Graphics.is_eased and Graphics.values.occlusion > 0 and gpu > wanted * EASE_NEED:
+		# Сначала убираем мягкие тени в углах: это дешевле для глаза, чем мыло.
+		Graphics.is_eased = true
+		Graphics.apply(get_window())
+		_patience = 8.0
+		return
+	if Graphics.is_eased and part >= 1.0 and gpu < wanted * EASE_SPARE and _patience <= 0.0:
+		Graphics.is_eased = false
+		Graphics.apply(get_window())
+		_patience = 12.0
+		return
 	if fps < Graphics.target_fps * 0.95 and gpu > wanted * 0.85:
 		part *= clampf(sqrt(wanted * 0.88 / gpu), 0.75, 0.95)
 		_patience = 8.0

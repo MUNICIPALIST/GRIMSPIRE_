@@ -45,10 +45,15 @@ static var target_fps: int = 90
 static var auto_part: float = 1.0
 ## Кадров совсем мало: до конца боя тяжёлые эффекты выключены.
 static var is_relieved: bool = false
+## «Держать FPS» убрал мягкие тени в углах: они стоят пятую часть кадра,
+## а без них картинку не приходится делать мельче.
+static var is_eased: bool = false
 
 
 ## Качество части с учётом того, что игра могла её временно упростить.
 static func get_now(id: String) -> int:
+	if is_eased and id == "occlusion":
+		return 0
 	if is_relieved:
 		return mini(values[id], {"shadows": 1, "occlusion": 0, "shafts": 0, "reflections": 0}.get(id, 3))
 	return values[id]
@@ -73,10 +78,12 @@ static func set_level(level: int) -> void:
 		GameSettings.render_scale = SCALES[level]
 		auto_part = 1.0
 	is_relieved = false
+	is_eased = false
 
 
 static func set_option(id: String, value: int) -> void:
 	is_relieved = false
+	is_eased = false
 	values[id] = clampi(value, 0, OPTIONS[id][1].size() - 1)
 
 
