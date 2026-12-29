@@ -180,11 +180,24 @@ func _check_exit() -> void:
 func leave_cabin(hero: Player) -> void:
 	if not can_leave(hero):
 		return
-	var near: CabinLift = _lifts[0]
-	for lift: CabinLift in _lifts:
-		if lift.global_position.distance_squared_to(hero.global_position) < near.global_position.distance_squared_to(hero.global_position):
-			near = lift
-	hero.ride(near.get_way_down(hero.global_position), true)
+	# Прыжок в сторону взгляда прямо из окна: раньше героя везло к ближнему лучу, и это было долго.
+	hero.hop_down(town.global_position, maxf((town.get_parent() as Structure).radius + 2.4, (CabinLift.AWAY + 1.2) * town.get_scale_factor()))
+
+
+## Дорога в рубку с земли: вверх вдоль стены и внутрь через ближнее окно.
+## Окон шестнадцать, между ними стойки, поэтому сторону округляем до окна.
+func get_way_up(from: Vector3) -> Curve3D:
+	var cabin: Transform3D = town.global_transform * get_place()
+	var size: float = get_place().basis.get_scale().x
+	var own: Vector3 = town.global_transform.affine_inverse() * from
+	var turn: float = snappedf(atan2(own.x, own.z), TAU / 16.0)
+	var way: Vector3 = (town.global_basis.orthonormalized() * Vector3(sin(turn), 0.0, cos(turn))).normalized()
+	var path := Curve3D.new()
+	path.add_point(from, Vector3.ZERO, Vector3.UP * 2.0)
+	path.add_point(cabin.origin + way * 5.6 * size + Vector3.UP * 0.86 * size, Vector3.DOWN * 2.0, Vector3.UP * 0.2 - way * 0.5)
+	path.add_point(cabin.origin + way * 3.7 * size + Vector3.UP * 0.84 * size, way * 0.5, -way * 0.4)
+	path.add_point(cabin.origin + way * 2.4 * size + Vector3.UP * 0.12, (way + Vector3.UP) * 0.4)
+	return path
 
 
 ## Рубка появляется со второго уровня и поднимается вместе с базой.

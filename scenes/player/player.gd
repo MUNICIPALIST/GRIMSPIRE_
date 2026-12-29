@@ -82,7 +82,9 @@ const FALL_LIMIT: float = -20.0
 const WALL_NEAR: float = 0.75
 const WALL_FAR: float = 0.95
 ## Скорость луча, который поднимает в рубку, м/с.
-const LIFT_SPEED: float = 9.0
+const LIFT_SPEED: float = 13.0
+## Скорость прыжка вниз с рубки и площадки башни, м/с.
+const HOP_SPEED: float = 24.0
 const TRIGGER_MEMORY: float = 0.16
 const BASE_HEALTH: int = 10
 ## Саморемонт: сколько секунд без урона ждать и как часто лечить.
@@ -232,6 +234,12 @@ var is_gun_down: bool = false
 var _lift_path: Curve3D
 var _lift_way: float = 0.0
 var _lift_down: bool = false
+var _lift_speed: float = LIFT_SPEED
+## Герой наверху: в рубке базы или на площадке башни. Проверяем несколько раз в секунду.
+var _is_up: bool = false
+var _up_wait: float = 0.0
+## Каким был вид до рубки: из неё смотрим глазами, иначе камера упирается в крышу.
+var _view_before: int = -1
 ## Сколько выстрелов осталось в очереди.
 var _burst_left: int = 0
 
@@ -384,6 +392,7 @@ func _physics_process(delta: float) -> void:
 	if vehicle:
 		_drive(delta)
 		return
+	_check_up(delta)
 	is_gun_down = _is_facing_wall()
 	_is_aiming = _is_controlled and Input.is_action_pressed("aim") and not climb.is_active and not is_gun_down and not blade.is_held()
 	_stance_time_left -= delta
@@ -848,9 +857,46 @@ func is_on_deck() -> bool:
 	return false
 
 
+## Прыжок вниз с рубки или площадки: быстрая дуга до земли в сторону взгляда.
+## reach — на сколько метров от середины постройки приземлиться.
+func hop_down(middle: Vector3, reach: float) -> void:
+	var way: Vector3 = -_camera.global_basis.z * Vector3(1, 0, 1)
+	way = way.normalized() if way.length() > 0.1 else (global_position - middle) * Vector3(1, 0, 1)
+	way = way.normalized() if way.length() > 0.1 else Vector3.BACK
+	var over: Vector3 = Vector3(middle.x, global_position.y, middle.z) + way * reach
+	var ray := PhysicsRayQueryParameters3D.create(over + Vector3.UP, over + Vector3.DOWN * 40.0, WORLD_LAYER, [get_rid()])
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(ray)
+	var ground: Vector3 = hit.position if hit else over + Vector3.DOWN * 3.0
+	var path := Curve3D.new()
+	path.add_point(global_position, Vector3.ZERO, Vector3.UP * 1.2 + way)
+	path.add_point(over + Vector3.UP * 1.4, -way * 1.5, Vector3.DOWN * 1.0)
+	path.add_point(ground + Vector3.UP * 0.1, Vector3.UP * 2.0)
+	ride(path, true, HOP_SPEED)
+
+
+## Наверху ли герой. В рубке вид сам переходит в глаза и возвращается при выходе.
+func _check_up(delta: float) -> void:
+	_up_wait -= delta
+	if _up_wait > 0.0:
+		return
+	_up_wait = 0.2
+	_is_up = vehicle == null and is_on_deck()
+	var in_cabin: bool = _is_up and not is_riding() and get_tree().get_nodes_in_group("core").any(func(core: Node) -> bool:
+		return core.town and core.town.bridge.is_in_cabin(global_position))
+	if in_cabin and _view_before < 0:
+		_view_before = int(is_first_person)
+		is_first_person = true
+		_apply_view()
+	elif not in_cabin and _view_before >= 0 and not is_inside:
+		is_first_person = _view_before == 1
+		_view_before = -1
+		_apply_view()
+
+
 ## Едет по кривой: луч базы поднимает героя в рубку.
-func ride(path: Curve3D, is_down: bool = false) -> void:
+func ride(path: Curve3D, is_down: bool = false, speed: float = LIFT_SPEED) -> void:
 	_lift_down = is_down
+	_lift_speed = speed
 	set_prone(false)
 	climb.stop()
 	moves.stop()
@@ -867,12 +913,12 @@ func is_riding() -> bool:
 func _advance_ride(delta: float) -> bool:
 	if _lift_path == null:
 		return false
-	_lift_way += LIFT_SPEED * delta
+	_lift_way += _lift_speed * delta
 	var length: float = _lift_path.get_baked_length()
 	velocity = Vector3.ZERO
 	global_position = _lift_path.sample_baked(_lift_way)
 	# В окно влезает только пригнувшись.
-	set_crouching(_lift_way < 4.5 if _lift_down else _lift_way > length - 4.5)
+	set_crouching(false if _lift_down else _lift_way > length - 3.0)
 	if _lift_way >= length:
 		_lift_path = null
 	return true
@@ -1307,7 +1353,8 @@ func _get_face() -> Vector3:
 
 ## Стена ближе длины пушки. Отпускает чуть дальше, чем берёт, иначе пушка дрожала бы.
 func _is_facing_wall() -> bool:
-	if vehicle or is_inside or climb.is_active:
+	# Наверху пушку не опускаем: подоконник и бруствер рядом всегда, а стрелять надо через них.
+	if vehicle or is_inside or climb.is_active or _is_up:
 		return false
 	var from: Vector3 = _get_face()
 	var query := PhysicsRayQueryParameters3D.create(from, from - _camera.global_basis.z * (WALL_FAR if is_gun_down else WALL_NEAR), 1, [get_rid()])

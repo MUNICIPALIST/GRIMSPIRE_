@@ -4,6 +4,9 @@
 [ext_resource type="PackedScene" path="res://assets/models/rooms/cache.glb" id="2"]
 [ext_resource type="AudioStream" path="res://assets/audio/ability_heal.wav" id="3"]
 
+[sub_resource type="BoxShape3D" id="solid"]
+size = Vector3(1.3, 0.64, 0.8)
+
 [node name="Cache" type="Node3D"]
 script = ExtResource("1")
 
@@ -24,3 +27,11 @@ volume_db = -10.0
 unit_size = 8.0
 max_distance = 40.0
 bus = &"SFX"
+
+[node name="Solid" type="StaticBody3D" parent="."]
+collision_layer = 16
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Solid"]
+position = Vector3(0, 0.3, 0)
+shape = SubResource("solid")

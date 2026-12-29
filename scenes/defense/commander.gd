@@ -151,6 +151,7 @@ func _process(delta: float) -> void:
 	if mode == Mode.FIGHTER and _fighter.is_lost(_hero.peer_id):
 		_set_mode(Mode.HERO)
 	_watch_bridge()
+	_check_hop()
 	if $Selection.visible and (not is_instance_valid(_pad) or _pad.turret == null):
 		# Выбранную башню сломали или продали.
 		_select(null)
@@ -460,11 +461,27 @@ func _interact() -> void:
 		else:
 			_use_turret(turret)
 	elif _is_near_bridge():
-		_core.town.bridge.request_board(true)
+		# С земли E поднимает в рубку, а уже в рубке — сажает за пульт мостика.
+		if _core.town.bridge.is_in_cabin(_hero.global_position):
+			_core.town.bridge.request_board(true)
+		elif _hero.is_controlled() and not _hero.is_riding():
+			_hero.ride(_core.town.bridge.get_way_up(_hero.global_position))
 	elif _find_flood():
 		_find_flood().request()
 	else:
 		_use_fighter(_find_near_fighter())
+
+
+## Пробел на площадке башни: герой спрыгивает на землю в сторону взгляда.
+func _check_hop() -> void:
+	if mode != Mode.HERO or not Input.is_action_just_pressed("jump") or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	if not _hero.health.is_alive() or not _hero.is_controlled() or _hero.vehicle or _hero.is_riding():
+		return
+	for turret: Turret in get_tree().get_nodes_in_group("turrets"):
+		if turret.is_on_deck(_hero.global_position):
+			_hero.hop_down(turret.get_foot(), Turret.DECK_RADIUS + 1.5)
+			return
 
 
 ## Машина рядом. С площадки башни до неё не дотянуться.
@@ -667,11 +684,14 @@ func _update_labels() -> void:
 				text = _find_rover().get_offer() + "     " + text
 			elif _find_near_turret():
 				var near: Turret = _find_near_turret()
-				text = ("E — на площадку башни     " if near.lift > 0.0 and not near.is_on_deck(_hero.global_position) else "E — сесть за башню     ") + text
+				if near.lift > 0.0 and near.is_on_deck(_hero.global_position):
+					text = "E — сесть за башню     Пробел — спрыгнуть вниз     " + text
+				else:
+					text = ("E — на площадку башни     " if near.lift > 0.0 else "E — сесть за башню     ") + text
 			elif _core.town and _core.town.bridge.can_leave(_hero):
-				text = "Пробел — спуститься из рубки     " + ("E — на командный мостик     " if _is_near_bridge() else "") + text
+				text = "Пробел — спрыгнуть вниз     " + ("E — на командный мостик     " if _is_near_bridge() else "") + text
 			elif _is_near_bridge():
-				text = "E — на командный мостик     " + text
+				text = "E — подняться в рубку     " + text
 			elif _find_flood():
 				var wait: int = _find_flood().get_wait()
 				text = ("Озеро набирается: %d с" % wait if wait > 0 else "E — открыть шлюз и смыть врагов") + "     " + text
