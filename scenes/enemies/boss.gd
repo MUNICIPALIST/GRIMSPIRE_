@@ -788,11 +788,27 @@ func _show_death() -> void:
 
 ## Как туша ложится на землю. Шагающий босс валится лицом вперёд.
 func _collapse(body: AABB, side: float) -> void:
-	var fall: Tween = create_tween().set_parallel()
-	fall.tween_property(_visual, "rotation:x", -1.46, DEATH_FALL).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	fall.tween_property(_visual, "rotation:z", _visual.rotation.z + side * 0.12, DEATH_FALL)
-	# Ложится на грудь: поднимаем на её толщину, иначе полтела уйдёт в землю.
-	fall.tween_property(_visual, "position:y", _visual.position.y + maxf(-body.position.z, 0.5) * _visual.scale.y * 0.8, DEATH_FALL).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	var home: float = _visual.position.y
+	var roll_from: float = _visual.rotation.z
+	var size: Vector3 = _visual.scale
+	# Туша валится вокруг носков: на каждом шаге считаем её нижнюю точку и ставим ровно на землю.
+	# Раньше высота росла сама по себе, и посреди падения великан висел в воздухе, а лежал наискось.
+	var lowest := func(turn: Vector3) -> float:
+		var basis := Basis.from_euler(turn)
+		var low: float = INF
+		for i in 8:
+			low = minf(low, (basis * (body.get_endpoint(i) * size)).y)
+		return low
+	var rest: float = lowest.call(Vector3(0.0, 0.0, roll_from))
+	var lean := func(part: float) -> void:
+		var turn := Vector3(-1.5 * part, 0.0, roll_from + side * 0.1 * part)
+		_visual.rotation.x = turn.x
+		_visual.rotation.z = turn.z
+		# Коробка замера шире самой туши (пушки торчат вперёд), поэтому подъём берём не весь:
+		# в середине падения 70%, лёжа 88% — туша касается земли и чуть вдавлена в грунт.
+		_visual.position.y = home + (rest - lowest.call(turn)) * lerpf(0.7, 0.88, part)
+	var fall: Tween = create_tween()
+	fall.tween_method(lean, 0.0, 1.0, DEATH_FALL).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 
 
 ## Удар туши о землю и остов.
