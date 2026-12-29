@@ -6,7 +6,7 @@ export const RELEASE = { version: '0.47.1', size: 690 };
 export const DOWNLOAD = '/GrimSpire.zip';
 /** Сборка для Mac с процессором Apple. Собирается отдельно: см. CLAUDE.md. */
 export const DOWNLOAD_MAC = '/GrimSpire-mac.zip';
-export const REPO = 'https://github.com/MUNICIPALIST/AIzen';
+export const REPO = 'https://github.com/MUNICIPALIST/GRIMSPIRE_';
 
 const en = {
   title: 'GrimSpire: a shooter and tower defence in one',
