@@ -20,6 +20,7 @@ const INTRO_TIME: float = 4.6
 ## Ворота ближе этого — босс выходит из них: сколько ворота копят силу и сколько он идёт.
 ## Сколько секунд игрок ждёт от сервера признак появления.
 const INTRO_NEWS: float = 1.0
+const POD_SHADER: Shader = preload("res://scenes/enemies/carrier_metal.gdshader")
 const GATE_RANGE: float = 14.0
 const GATE_WAIT: float = 1.5
 const GATE_WALK: float = 2.4
@@ -1015,6 +1016,7 @@ func _add_pods() -> void:
 	glow.emission_enabled = true
 	glow.emission = Color(1.0, 0.3, 0.05)
 	glow.emission_energy_multiplier = 2.5
+	var look: ArrayMesh = _make_pod_mesh(size, metal, plate, dark, glow)
 	for side: float in [-1.0, 1.0]:
 		var pod := Node3D.new()
 		pod.position = Vector3(body.get_center().x + side * maxf(body.size.x * 0.16, size * 1.3), body.get_center().y + body.size.y * 0.3, body.get_center().z)
@@ -1025,53 +1027,9 @@ func _add_pods() -> void:
 		var home: Node3D = _get_pod_home()
 		if home:
 			pod.reparent(home, true)
-		var stand := MeshInstance3D.new()
-		var post := CylinderMesh.new()
-		post.top_radius = size * 0.28
-		post.bottom_radius = size * 0.4
-		post.height = size * 1.1
-		post.material = metal
-		stand.mesh = post
-		stand.rotation.x = -pod.rotation.x
-		stand.position = Vector3(0.0, -size * 0.75, 0.0)
-		pod.add_child(stand)
-		var case := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(size * 1.7, size * 0.8, size * 2.6)
-		box.material = metal
-		case.mesh = box
-		pod.add_child(case)
-		# Накладная броня: крыша, борта, рамка у стволов и рёбра сзади.
-		for bit: Array in [
-				[Vector3(0.0, 0.46, 0.25), Vector3(1.45, 0.14, 1.9)],
-				[Vector3(0.9, 0.0, 0.2), Vector3(0.14, 0.62, 2.0)], [Vector3(-0.9, 0.0, 0.2), Vector3(0.14, 0.62, 2.0)],
-				[Vector3(0.0, 0.42, -1.3), Vector3(1.86, 0.16, 0.34)], [Vector3(0.0, -0.42, -1.3), Vector3(1.86, 0.16, 0.34)],
-				[Vector3(0.88, 0.0, -1.3), Vector3(0.14, 0.84, 0.34)], [Vector3(-0.88, 0.0, -1.3), Vector3(0.14, 0.84, 0.34)],
-				[Vector3(0.45, 0.0, 1.4), Vector3(0.12, 0.6, 0.3)], [Vector3(0.0, 0.0, 1.4), Vector3(0.12, 0.6, 0.3)], [Vector3(-0.45, 0.0, 1.4), Vector3(0.12, 0.6, 0.3)]]:
-			var slab := MeshInstance3D.new()
-			var shape := BoxMesh.new()
-			shape.size = bit[1] * size
-			shape.material = plate
-			slab.mesh = shape
-			slab.position = bit[0] * size
-			pod.add_child(slab)
-		for row in 2:
-			for column in 3:
-				var at := Vector3((column - 1) * size * 0.54, (row - 0.5) * size * 0.4, -size * 1.31)
-				# Тёмный ствол, а в глубине — головка ракеты.
-				for part: Array in [[0.19, 0.12, 0.0, dark], [0.085, 0.16, 0.0, glow]]:
-					var tube := MeshInstance3D.new()
-					var hole := CylinderMesh.new()
-					hole.top_radius = size * part[0]
-					hole.bottom_radius = size * part[0]
-					hole.height = size * part[1]
-					hole.radial_segments = 16
-					hole.rings = 0
-					hole.material = part[3]
-					tube.mesh = hole
-					tube.rotation.x = PI * 0.5
-					tube.position = at
-					pod.add_child(tube)
+		var body_look := MeshInstance3D.new()
+		body_look.mesh = look
+		pod.add_child(body_look)
 		var muzzle := Node3D.new()
 		muzzle.position = Vector3(0.0, 0.0, -size * 1.4)
 		pod.add_child(muzzle)
@@ -1079,17 +1037,75 @@ func _add_pods() -> void:
 	_model.transform = lean
 
 
+## Ракетница одним куском на четыре материала: из отдельных плит
+## видеокарта рисовала бы по полсотни предметов на каждого босса.
+func _make_pod_mesh(size: float, metal: Material, plate: Material, dark: Material, glow: Material) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var lean := Basis(Vector3.RIGHT, -deg_to_rad(17.0))
+	# Стойка и корпус.
+	var frame := SurfaceTool.new()
+	frame.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var post := CylinderMesh.new()
+	post.top_radius = size * 0.28
+	post.bottom_radius = size * 0.4
+	post.height = size * 1.1
+	post.radial_segments = 16
+	post.rings = 0
+	frame.append_from(post, 0, Transform3D(lean, Vector3(0.0, -size * 0.75, 0.0)))
+	_append_box(frame, Vector3.ZERO, Vector3(1.7, 0.8, 2.6) * size)
+	# Накладная броня: крыша, борта, рамка у стволов и рёбра сзади.
+	var armor := SurfaceTool.new()
+	armor.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for bit: Array in [
+			[Vector3(0.0, 0.46, 0.25), Vector3(1.45, 0.14, 1.9)],
+			[Vector3(0.9, 0.0, 0.2), Vector3(0.14, 0.62, 2.0)], [Vector3(-0.9, 0.0, 0.2), Vector3(0.14, 0.62, 2.0)],
+			[Vector3(0.0, 0.42, -1.3), Vector3(1.86, 0.16, 0.34)], [Vector3(0.0, -0.42, -1.3), Vector3(1.86, 0.16, 0.34)],
+			[Vector3(0.88, 0.0, -1.3), Vector3(0.14, 0.84, 0.34)], [Vector3(-0.88, 0.0, -1.3), Vector3(0.14, 0.84, 0.34)],
+			[Vector3(0.45, 0.0, 1.4), Vector3(0.12, 0.6, 0.3)], [Vector3(0.0, 0.0, 1.4), Vector3(0.12, 0.6, 0.3)], [Vector3(-0.45, 0.0, 1.4), Vector3(0.12, 0.6, 0.3)]]:
+		_append_box(armor, bit[0] * size, bit[1] * size)
+	# Тёмные стволы, а в глубине — головки ракет.
+	var tubes := SurfaceTool.new()
+	tubes.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var heads := SurfaceTool.new()
+	heads.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in 2:
+		for column in 3:
+			var at := Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3((column - 1) * size * 0.54, (row - 0.5) * size * 0.4, -size * 1.31))
+			for part: Array in [[0.19, 0.12, tubes], [0.085, 0.16, heads]]:
+				var hole := CylinderMesh.new()
+				hole.top_radius = size * part[0]
+				hole.bottom_radius = size * part[0]
+				hole.height = size * part[1]
+				hole.radial_segments = 16
+				hole.rings = 0
+				part[2].append_from(hole, 0, at)
+	var paints: Array[Material] = [metal, plate, dark, glow]
+	var tools: Array[SurfaceTool] = [frame, armor, tubes, heads]
+	for index in tools.size():
+		tools[index].commit(mesh)
+		mesh.surface_set_material(index, paints[index])
+	return mesh
+
+
+func _append_box(tool: SurfaceTool, at: Vector3, box_size: Vector3) -> void:
+	var box := BoxMesh.new()
+	box.size = box_size
+	tool.append_from(box, 0, Transform3D(Basis.IDENTITY, at))
+
+
 ## Железо ракетниц: те же краски, что у самого босса.
 func _get_pod_metal(is_plate: bool) -> ShaderMaterial:
 	var metal := ShaderMaterial.new()
-	metal.shader = Carrier.SHADER
-	var paint: Variant = null
+	metal.shader = POD_SHADER
+	metal.set_shader_parameter("paint", Color(0.11, 0.12, 0.13))
+	metal.set_shader_parameter("panel", 50.0)
 	for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
-		var look := mesh.get_active_material(0) as ShaderMaterial
+		# Материал из самой модели: на «Тостере» поверх него лежит чужая краска.
+		var look := mesh.mesh.surface_get_material(0) as ShaderMaterial if mesh.mesh and mesh.mesh.get_surface_count() > 0 else null
 		if look and look.get_shader_parameter("coat_a") != null:
-			paint = look.get_shader_parameter("coat_a" if is_plate else "coat_b")
+			metal.set_shader_parameter("paint", look.get_shader_parameter("coat_a" if is_plate else "coat_b"))
+			metal.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
 			break
-	metal.set_shader_parameter("paint", paint if paint != null else Color(0.11, 0.12, 0.13))
 	return metal
 
 

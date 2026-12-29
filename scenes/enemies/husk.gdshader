@@ -4,6 +4,8 @@ render_mode blend_mix, cull_back;
 
 uniform float heat = 1.0;
 uniform float gone = 0.0;
+// Насколько сильнее обгорел: у боссов краска светлая, копоти нужно больше.
+uniform float burnt = 0.0;
 varying vec3 place;
 
 float hash(vec3 p) {
@@ -31,7 +33,7 @@ void vertex() {
 void fragment() {
 	float soot = cloud(place * 0.8);
 	// Копоть лежит пятнами: между ними видна сама броня с её швами и краской.
-	float patch = smoothstep(0.38, 0.66, cloud(place * 0.22 + 5.0) * 0.6 + soot * 0.4);
+	float patch = smoothstep(0.38 - burnt * 0.3, 0.66 - burnt * 0.3, cloud(place * 0.22 + 5.0) * 0.6 + soot * 0.4);
 	// Тлеют только отдельные очаги, а не вся броня.
 	float spot = smoothstep(0.52, 0.7, cloud(place * 0.35 + 3.0));
 	float crack = smoothstep(0.02, 0.0, abs(cloud(place * 1.6 + 9.0) - 0.5)) * spot;
@@ -44,5 +46,5 @@ void fragment() {
 	METALLIC = 0.0;
 	SPECULAR = 0.15;
 	EMISSION = vec3(1.0, 0.3, 0.05) * crack * heat * pulse * 2.2;
-	ALPHA = clamp(mix(0.22, 0.9, patch) + streak * 0.12 + crack * heat, 0.0, 0.95) * (1.0 - gone);
+	ALPHA = clamp(mix(0.22 + burnt, 0.9, patch) + streak * 0.12 + crack * heat, 0.0, 0.95) * (1.0 - gone);
 }

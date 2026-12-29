@@ -2,7 +2,7 @@
 export type Lang = 'en' | 'ru';
 
 /** Версия и размер на случай, если latest.json не ответит. Свежие числа страница берёт сама. */
-export const RELEASE = { version: '0.47.3', size: 690 };
+export const RELEASE = { version: '0.47.4', size: 690 };
 export const DOWNLOAD = '/GrimSpire.zip';
 /** Сборка для Mac с процессором Apple. Собирается отдельно: см. CLAUDE.md. */
 export const DOWNLOAD_MAC = '/GrimSpire-mac.zip';
@@ -86,6 +86,7 @@ const en = {
     get: 'Download {v}',
     older: 'Earlier versions',
     list: [
+      ['0.47.4', '29 Dec 2026', 'New armour for bosses', ['Every boss has its own colours: the Titan is bone white with red marks, Arachna is olive, the Dreadnought is naval grey.', 'Armour up close: overlapping plates, rivets, scratches, bare steel on the edges, streaks and dust. At night a boss no longer turns into a black blot.', 'The carrier and enemy aircraft wear the same battle-worn plating.', 'Rocket launchers on bosses got proper armoured housings, and fallen bosses look burnt out.']],
       ['0.47.3', '29 Dec 2026', 'Bosses move and arrive properly', ['Bosses coming out of a gate look for free ground: they no longer end up inside a rock or on a roof, hanging above the ground.', 'Boss arrivals are now shown in online games too: before, the boss simply appeared.', 'The Dreadnought flies like a heavy ship: it banks, accelerates on engine flames and its rocket pods sit on the deck. It no longer dives nose down on a bombing run, and its wreck lies flat beside the base.', 'Arachna plants every foot on the ground without sliding, and her body sways and springs after a jump.']],
       ['0.47.2', '29 Dec 2026', 'Enemy machines in their own colours, livelier enemy aircraft', ['Enemy tanks, flak trucks, buggies, gunships and bombers are now dark steel with black patches and red markings: you can tell them from your own vehicles at a glance.', 'Enemy gunships and aircraft bank into turns, drift and sway in a hover; the rotor disc leans where the machine pulls.', 'Test builds for Linux and for Macs with an Apple chip are on the site.']],
       ['0.47.1', '29 Dec 2026', 'A tornado that looks like one', ['The tornado is rebuilt: a dark trunk of three layers with a billowing edge instead of a flat see-through funnel, a swirling storm cloud above it, a churning dust cloud at the ground and lightning inside.', 'Caught inside, you now see the wall of the column around you.', 'A test build for Macs with an Apple chip is on the site. It does not update itself: the menu tells you when a new version is out.']],
@@ -230,6 +231,7 @@ const ru: typeof en = {
     get: 'Скачать {v}',
     older: 'Прошлые версии',
     list: [
+      ['0.47.4', '29 декабря 2026', 'Новая броня боссов', ['У каждого босса свои цвета: Титан — цвета кости с красными метками, Арахна — оливковая, Дредноут — серый, как военный корабль.', 'Броня вблизи: листы внахлёст, заклёпки, царапины, голая сталь на рёбрах, потёки и пыль. Ночью босс больше не превращается в чёрное пятно.', 'Такую же потрёпанную броню получили носитель и вражеские самолёты.', 'Ракетницы боссов теперь в настоящих бронированных корпусах, а погибший босс выглядит обгоревшим.']],
       ['0.47.3', '29 декабря 2026', 'Боссы правильно ходят, летают и появляются', ['Босс из ворот ищет свободное место: больше не оказывается внутри скалы или на крыше и не висит над землёй.', 'Появление боссов теперь видно и в сетевой игре: раньше босс просто возникал.', 'Дредноут летит как тяжёлый корабль: кренится, разгоняется на пламени двигателей, ракетницы стоят на палубе. На бомбовом заходе он больше не встаёт носом вниз, а остов ложится ровно и рядом с базой.', 'Арахна ставит каждую лапу на землю и не скользит, корпус покачивается и пружинит после прыжка.']],
       ['0.47.2', '29 декабря 2026', 'Вражеская техника в своей окраске, живая вражеская авиация', ['Вражеские танки, зенитки, багги, вертолёты и бомбардировщики теперь тёмной стали с чёрными пятнами и красными метками: от своей техники их видно сразу.', 'Вражеские вертолёты и самолёты кренятся в повороте, их сносит и покачивает в висении, диск винта клонится туда, куда тянет машину.', 'На сайте появились пробные сборки для Linux и для Mac с процессором Apple.']],
       ['0.47.1', '29 декабря 2026', 'Смерч, похожий на смерч', ['Смерч сделан заново: тёмный хобот из трёх слоёв с клубящимся краем вместо плоской прозрачной воронки, закрученная туча над ним, облако пыли у земли и молнии внутри.', 'Кого затянуло внутрь, видит вокруг стенку столба.', 'На сайте появилась пробная сборка для Mac с процессором Apple. Сама она не обновляется: о новой версии сообщает меню.']],

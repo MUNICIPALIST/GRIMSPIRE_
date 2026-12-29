@@ -56,6 +56,7 @@ static func block(parent: Node, point: Vector3, radius: float) -> void:
 func _dress(model: Node3D, size: float) -> void:
 	_soot = ShaderMaterial.new()
 	_soot.shader = SHADER
+	_soot.set_shader_parameter("burnt", 0.36)
 	for node: Node in model.find_children("*", "", true, false):
 		if node is AnimationPlayer:
 			node.pause()
