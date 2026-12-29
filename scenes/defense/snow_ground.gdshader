@@ -51,6 +51,15 @@ void fragment() {
 	float patches = middle * 0.65 + small * 0.35;
 	// Свой грунт есть у всех стилей, кроме снега: у снега искры, extra.g.
 	float soil = 1.0 - extra.g;
+	// Шаг картинок считаем заранее: внутри веток движок сам его посчитать не может.
+	vec2 px = dFdx(p);
+	vec2 py = dFdy(p);
+	float far = length(VERTEX);
+	// Плиты дорог 4 на 4 метра, у каждой своя судьба: cell — жребий плиты.
+	vec3 cell = rain_hash(floor(p / 4.0) + 17.0);
+	vec2 slab = abs(fract(p / 4.0) - 0.5);
+	// Метры до края плиты.
+	float rim = (0.5 - max(slab.x, slab.y)) * 4.0;
 	vec4 dust = vec4(0.0);
 	vec4 relief = vec4(0.5, 0.5, 0.9, 1.0);
 	if (soil > 0.01) {
@@ -61,7 +70,12 @@ void fragment() {
 	float bare = lane * 0.75 + (patches - 0.5) * 1.1 + 0.08;
 	// Снег держится в ямках бетона, а с бугорков его сдувает.
 	vec3 arh = texture(road_arh, p / 5.0).rgb;
-	float road = smoothstep(0.47, 0.56, bare + (arh.b - 0.5) * 0.16 + earth.a * 1.6 - (dust.a - 0.45) * 0.3 * soil);
+	// Кое-где плиту выломали: видна земля, по краям крошка. Вокруг базы и колец всё цело.
+	float lost = step(0.93, cell.x) * smoothstep(0.02, 0.3, rim - small * 0.35) * step(ring + 2.0, length(p));
+	float cast = bare + (arh.b - 0.5) * 0.16 + earth.a * 1.6 - (dust.a - 0.45) * 0.3 * soil - lost * 0.6;
+	float road = smoothstep(0.47, 0.53, cast);
+	// Тень под кромкой бетона: он лежит слоем, а не нарисован.
+	float brink = smoothstep(0.36, 0.48, cast) * (1.0 - road);
 	// Между бетоном и чистым снегом — серая каша, раскатанная машинами.
 	float slush = smoothstep(0.2, 0.5, bare) * (1.0 - road);
 
@@ -72,20 +86,25 @@ void fragment() {
 
 	// Песок: крупные гребни пологие, по ним мелкая рябь от ветра.
 	float ripple = p.x * 5.2 + p.y * 9.4 + middle * 24.0 + small * 5.0;
-	slope = slope * (1.0 + sand * 0.4) + vec2(0.48, 0.87) * cos(ripple) * 0.2 * sand * (1.0 - road) * (1.0 - soil * 0.7) * (1.0 - smoothstep(16.0, 45.0, length(VERTEX)));
+	slope = slope * (1.0 + sand * 0.4) + vec2(0.48, 0.87) * cos(ripple) * 0.2 * sand * (1.0 - road) * (1.0 - soil * 0.7) * (1.0 - smoothstep(16.0, 45.0, far));
 
-	// Два размера вместе прячут повторы рисунка.
-	vec3 snow = mix(texture(snow_albedo, p / 5.0).rgb, texture(snow_albedo, p / 17.0).rgb, 0.4);
-	snow *= 0.82 + 0.36 * texture(snow_field, p / 31.0).g;
-	vec3 shade = mix(vec3(0.74, 0.84, 1.02), vec3(1.0, 1.03, 1.08), smoothstep(0.25, 0.7, broad * 0.55 + drift * 0.45));
-	snow *= mix(shade, vec3(dot(shade, vec3(0.33))) * vec3(1.0, 0.94, 0.88), sand) * cover.rgb;
-	// Где покрова мало, видна земля: камешки, комья, тёмные сырые пятна.
-	vec3 dirt_a = texture(road_albedo, p / 2.7).rgb;
-	vec3 dirt = earth.rgb * (0.45 + dot(dirt_a, vec3(0.5, 0.9, 0.2))) * mix(0.62, 1.25, smoothstep(0.3, 0.68, broad * 0.5 + small * 0.5));
-	float bald = (1.0 - smoothstep(cover.a - 0.09, cover.a + 0.07, 1.0 - clamp((patches - 0.3) * 2.5, 0.0, 1.0) - (dirt_a.g - 0.3) * 0.25)) ;
-	bald = (1.0 - bald) * step(cover.a, 0.98) * (1.0 - road);
-	snow = mix(snow, dirt, bald);
-	snow = mix(snow, earth.rgb * (0.7 + small * 0.6), slush * 0.8);
+	vec3 snow = vec3(0.0);
+	float bald = 0.0;
+	// Снег нужен только снежной базе: у остальных свой грунт, лишнего не считаем.
+	if (soil < 0.99) {
+		// Два размера вместе прячут повторы рисунка.
+		snow = mix(textureGrad(snow_albedo, p / 5.0, px / 5.0, py / 5.0).rgb, textureGrad(snow_albedo, p / 17.0, px / 17.0, py / 17.0).rgb, 0.4);
+		snow *= 0.82 + 0.36 * textureGrad(snow_field, p / 31.0, px / 31.0, py / 31.0).g;
+		vec3 shade = mix(vec3(0.74, 0.84, 1.02), vec3(1.0, 1.03, 1.08), smoothstep(0.25, 0.7, broad * 0.55 + drift * 0.45));
+		snow *= mix(shade, vec3(dot(shade, vec3(0.33))) * vec3(1.0, 0.94, 0.88), sand) * cover.rgb;
+		// Где покрова мало, видна земля: камешки, комья, тёмные сырые пятна.
+		vec3 dirt_a = textureGrad(road_albedo, p / 2.7, px / 2.7, py / 2.7).rgb;
+		vec3 dirt = earth.rgb * (0.45 + dot(dirt_a, vec3(0.5, 0.9, 0.2))) * mix(0.62, 1.25, smoothstep(0.3, 0.68, broad * 0.5 + small * 0.5));
+		bald = (1.0 - smoothstep(cover.a - 0.09, cover.a + 0.07, 1.0 - clamp((patches - 0.3) * 2.5, 0.0, 1.0) - (dirt_a.g - 0.3) * 0.25)) ;
+		bald = (1.0 - bald) * step(cover.a, 0.98) * (1.0 - road);
+		snow = mix(snow, dirt, bald);
+		snow = mix(snow, earth.rgb * (0.7 + small * 0.6), slush * 0.8);
+	}
 
 	// Под колёсами земля утоптана и темнее.
 	snow = mix(snow, dust.rgb * mix(1.0, 0.74, slush), soil);
@@ -102,18 +121,43 @@ void fragment() {
 		rut = wheel * smoothstep(ring + 1.0, ring + 4.0, r0) * smoothstep(road_end, road_end - 5.0, r0) * smoothstep(0.3, 0.55, broad * 0.4 + patches * 0.6 + 0.1);
 		snow = mix(snow, mix(earth.rgb * 0.9, dust.rgb * 0.6, soil) * (0.75 + tread * 0.5), rut * 0.7);
 	}
-	vec3 stone = texture(road_albedo, p / 5.0).rgb;
-	vec3 asphalt = mix(vec3(dot(stone, vec3(0.3, 0.6, 0.1))), stone, 0.4) * mix(vec3(0.62, 0.66, 0.74), vec3(1.25, 1.28, 1.34), smoothstep(0.3, 0.7, broad));
-	asphalt *= extra.b;
-	// Песок наметает и на дороги.
-	asphalt = mix(asphalt, mix(cover.rgb * 0.62, dust.rgb, soil), sand * smoothstep(0.42, 0.66, small * 0.5 + broad * 0.5) * 0.75);
-	// Влажные следы шин на бетоне.
-	asphalt *= 1.0 - rut * 0.35;
-	// Стыки плит и тёмные пятна масла.
-	vec2 slab = abs(fract(p / 4.0) - 0.5);
-	float joint = smoothstep(0.488, 0.496, max(slab.x, slab.y));
-	asphalt *= 1.0 - joint * 0.65;
-	asphalt *= mix(1.0, 0.45, smoothstep(0.66, 0.74, texture(noise_texture, p * 0.17 + 0.61).r));
+	vec3 asphalt = vec3(0.0);
+	float joint = 0.0;
+	float split = 0.0;
+	if (road > 0.004) {
+		vec3 stone = textureGrad(road_albedo, p / 5.0, px / 5.0, py / 5.0).rgb;
+		asphalt = mix(vec3(dot(stone, vec3(0.3, 0.6, 0.1))), stone, 0.4) * mix(vec3(0.7, 0.73, 0.8), vec3(1.2, 1.22, 1.27), smoothstep(0.3, 0.7, broad));
+		asphalt *= extra.b;
+		// Плиты лили в разное время: у каждой свой тон, свежие заплаты темнее.
+		asphalt *= mix(0.7, 1.22, cell.y) * mix(1.0, 0.55, step(0.86, cell.z));
+		// Мелкий камень в бетоне вблизи.
+		float gravel = 1.0 - smoothstep(5.0, 16.0, far);
+		if (gravel > 0.0) {
+			float pebble = grain_noise(p * 46.0);
+			asphalt *= 1.0 + (smoothstep(0.62, 0.86, pebble) * 0.5 - smoothstep(0.35, 0.1, pebble) * 0.3) * gravel;
+		}
+		// Песок наметает и на дороги.
+		vec3 sweep = mix(cover.rgb * 0.62, dust.rgb, soil);
+		asphalt = mix(asphalt, sweep, sand * smoothstep(0.42, 0.66, small * 0.5 + broad * 0.5) * 0.75);
+		// Влажные следы шин на бетоне.
+		asphalt *= 1.0 - rut * 0.35;
+		// Стык: щель с отколотыми краями, в ней земля. Дальше щель тоньше точки экрана — гаснет.
+		float chip = 0.018 + smoothstep(0.5, 0.78, small) * 0.14 * step(0.3, cell.y);
+		joint = smoothstep(chip + 0.02, chip, rim) * (1.0 - smoothstep(50.0, 110.0, far) * 0.7);
+		// Трещины: у части плит, каждая по своему рисунку.
+		if (cell.z < 0.62 && far < 70.0) {
+			float vein = textureLod(noise_texture, p * 0.13 + cell.xy * 3.0, 1.0).r + (small - 0.5) * 0.22;
+			split = smoothstep(0.016, 0.005, abs(vein - 0.5)) * (1.0 - smoothstep(30.0, 70.0, far));
+		}
+		vec3 filling = mix(asphalt * 0.4, min(sweep * 0.5, asphalt * 0.75), soil);
+		asphalt = mix(asphalt, filling, max(joint, split * 0.85));
+		// Сколотая кромка светлее старого верха, у самого края плиты натоптано.
+		asphalt *= 1.0 + smoothstep(0.75, 0.95, road) * (1.0 - smoothstep(0.95, 1.0, road)) * 0.5;
+		asphalt *= mix(0.8, 1.0, smoothstep(0.0, 0.5, rim));
+		// Масло: мягкие пятна с тёмной серединой, а не ровные кляксы.
+		float oil = textureGrad(noise_texture, p * 0.17 + 0.61, px * 0.17, py * 0.17).r;
+		asphalt *= mix(1.0, 0.5, smoothstep(0.62, 0.86, oil + (small - 0.5) * 0.12));
+	}
 	if (ring > 0.0) {
 		float r = length(p);
 		float angle = atan(p.y, p.x);
@@ -129,42 +173,57 @@ void fragment() {
 		asphalt = mix(asphalt, vec3(0.62, 0.64, 0.66), arrow * worn * 0.7);
 	}
 
-	ALBEDO = mix(snow, asphalt, road) * mix(crisp(road_albedo, p * 0.93, length(VERTEX) * 1.3), 1.0, soil * (1.0 - road));
+	ALBEDO = mix(snow, asphalt, road) * mix(crisp(road_albedo, p * 0.93, far * 1.3), 1.0, soil * (1.0 - road));
+	ALBEDO *= 1.0 - brink * 0.45;
 	vec3 normal = mix(mix(texture(snow_normal, p / 5.0).rgb, vec3(relief.xy, 1.0), soil), texture(road_normal, p / 5.0).rgb, road);
-	normal = mix(normal, texture(road_normal, p / 2.7).rgb, bald);
+	if (bald > 0.01) {
+		normal = mix(normal, textureGrad(road_normal, p / 2.7, px / 2.7, py / 2.7).rgb, bald);
+	}
 	normal.xy += slope;
+	// Плиты просели по-разному: каждая ловит свет под своим углом.
+	normal.xy += (cell.yz - 0.5) * 0.1 * road * (1.0 - joint);
 	// Местами на бетоне лёд, он блестит.
 	float puddle = wet * extra.r;
-	float ice = smoothstep(0.6 - puddle * 0.1, 0.65 - puddle * 0.1, middle * 0.85 + small * 0.15) * road * step(0.01, extra.r);
+	float pool = middle * 0.85 + small * 0.15 + (0.5 - arh.b) * 0.05;
+	float shore = 0.6 - puddle * 0.1;
+	float frozen = road * step(0.01, extra.r);
+	float ice = smoothstep(shore, shore + 0.012, pool) * frozen;
+	// Вокруг лужи бетон сырой: темнеет постепенно и не блестит.
+	float damp = smoothstep(shore - 0.11, shore, pool) * frozen;
 	// Дождь: лужи растут, вода собирается в ямках бетона и в колеях.
-	float close = 1.0 - smoothstep(14.0, 30.0, length(VERTEX));
+	float close = 1.0 - smoothstep(14.0, 30.0, far);
 	float film = 0.0;
 	if (style_wet > 0.01) {
 		float low = middle * 0.7 + small * 0.2 + (0.5 - arh.b) * 0.22 + rut * 0.1 + joint * road * 0.05;
 		float edge = 0.62 - style_wet * 0.13;
-		ice = max(ice, smoothstep(edge, edge + 0.05, low) * style_wet * (1.0 - sand));
+		ice = max(ice, smoothstep(edge, edge + 0.018, low) * style_wet * (1.0 - sand));
+		damp = max(damp, smoothstep(edge - 0.12, edge, low) * style_wet * (1.0 - sand));
 		film = style_wet * (1.0 - ice);
 	}
 	// Лёд ровный: неровности бетона под ним не видны, а сам он темнее.
-	normal = mix(normal, vec3(0.5, 0.5, 1.0), max(ice * 0.95, film * 0.35 * road));
+	// Берег лужи резкий: на плавном солнце рисовало белую обводку.
+	float water = smoothstep(0.45, 0.6, ice);
+	normal = mix(normal, vec3(0.5, 0.5, 1.0), max(water * 0.95, film * 0.35 * road));
 	if (style_rain > 0.01 && close > 0.0) {
 		// Круги от капель: в лужах чёткие, на мокром бетоне едва видны.
 		vec2 rings = rain_rings(p) * close;
 		normal.xy += vec2(rings.x, -rings.y) * (ice * 0.3 + film * 0.07);
 	}
-	ALBEDO *= mix(vec3(1.0), vec3(0.5, 0.56, 0.62), ice);
+	ALBEDO *= mix(vec3(1.0), vec3(0.6, 0.61, 0.63), damp);
+	ALBEDO *= mix(vec3(1.0), vec3(0.62, 0.7, 0.78), ice);
 	ALBEDO *= 1.0 - film * 0.38;
 	AO = mix(mix(1.0, relief.a, soil), arh.r, road * (1.0 - ice));
 	AO = mix(AO, 1.0, ice);
+	AO *= 1.0 - max(max(joint, split) * 0.6 * road, brink * 0.4);
 	AO_LIGHT_AFFECT = 0.4 * soil;
 	NORMAL_MAP = normal;
 	NORMAL_MAP_DEPTH = 1.3;
 	// Мокрый асфальт блестит и между лужами.
-	ROUGHNESS = mix(mix(mix(mix(0.82, 0.45, slush * (1.0 - sand)), relief.b, soil), arh.g * (1.0 - earth.a * 0.45), road), 0.06, ice);
+	ROUGHNESS = mix(mix(mix(mix(0.82, 0.45, slush * (1.0 - sand)), relief.b, soil), arh.g * (1.0 - earth.a * 0.45), road), 0.07, water);
 	ROUGHNESS = mix(ROUGHNESS, mix(0.42, 0.2 + arh.g * 0.16, road), film);
-	SPECULAR = mix(0.4, 0.55, max(ice, film) * style_wet);
+	SPECULAR = mix(mix(0.4, 0.55, max(ice, film) * style_wet), 0.2, damp * (1.0 - water));
 	// Искры на чистом снегу, только вблизи.
-	float near = 1.0 - smoothstep(6.0, 20.0, length(VERTEX));
+	float near = 1.0 - smoothstep(6.0, 20.0, far);
 	EMISSION = vec3(0.8, 0.9, 1.0) * spark(p * 26.0 + floor(VIEW.xz * 3.0)) * near * (1.0 - road) * (1.0 - slush) * (1.0 - bald) * 0.8 * extra.g;
 	if (veins.a > 0.01) {
 		vec2 crack = style_cracks(noise_texture, p) * (1.0 - road * 0.9) * veins.a;
