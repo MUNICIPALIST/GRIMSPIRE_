@@ -230,6 +230,8 @@ func _ready() -> void:
 			_gun_home = _gun.transform
 		for mesh: MeshInstance3D in $Model.find_children("*", "MeshInstance3D"):
 			_solids.append(ExactShapes.add_solid(mesh, 0))
+		# После столкновений: навесные детали выстрелам и герою не мешают.
+		VehicleKit.dress($Model)
 	_home = global_transform
 	_place = global_position
 	_yaw = global_rotation.y

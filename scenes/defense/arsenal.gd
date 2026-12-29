@@ -446,7 +446,9 @@ func _create_model(item: String) -> Node3D:
 		# игроков значок иногда выходил снятым изнутри корпуса.
 		var path: String = sample.get_node("Model").scene_file_path
 		if path != "" and ResourceLoader.exists(path):
-			return (load(path) as PackedScene).instantiate()
+			var model: Node3D = (load(path) as PackedScene).instantiate()
+			VehicleKit.dress(model)
+			return model
 		return _copy_look(sample.get_node("Model"))
 	if item == "core":
 		return _create_core_model()
