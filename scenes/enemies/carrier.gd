@@ -421,11 +421,18 @@ func _take(kit: Node, part_name: String, parent: Node3D, is_mirrored: bool) -> v
 static func _get_looks() -> Dictionary:
 	if not _looks.is_empty():
 		return _looks
-	for row: Array in [["plate", Color(0.21, 0.22, 0.24), 1.3], ["dark", Color(0.06, 0.062, 0.07), 0.6], ["trim", Color(0.5, 0.3, 0.1), 5.0]]:
+	# Краска и ширина листа. Броня — в две краски с красными метками.
+	for row: Array in [["plate", Color(0.235, 0.245, 0.26), 1.15], ["dark", Color(0.07, 0.073, 0.08), 0.6], ["trim", Color(0.4, 0.19, 0.04), 50.0]]:
 		var metal := ShaderMaterial.new()
 		metal.shader = SHADER
 		metal.set_shader_parameter("paint", row[1])
 		metal.set_shader_parameter("panel", row[2])
+		if row[0] == "plate":
+			metal.set_shader_parameter("paint_b", Color(0.1, 0.108, 0.12))
+			metal.set_shader_parameter("paint_c", Color(0.33, 0.045, 0.02))
+			metal.set_shader_parameter("dirt", 1.0)
+			metal.set_shader_parameter("share_b", 0.36)
+			metal.set_shader_parameter("share_c", 0.07)
 		_looks[row[0]] = metal
 	var glow := StandardMaterial3D.new()
 	glow.albedo_color = Color(0.1, 0.01, 0.0)
