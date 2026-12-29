@@ -1,13 +1,21 @@
-[gd_resource type="ORMMaterial3D" format=3]
+[gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Texture2D" path="res://assets/models/monsters/scarab_albedo.jpg" id="1_cxsgr"]
-[ext_resource type="Texture2D" path="res://assets/models/monsters/scarab_normal.jpg" id="2_o3f3r"]
-[ext_resource type="Texture2D" path="res://assets/models/monsters/scarab_orm.jpg" id="3_ycqya"]
+[ext_resource type="Shader" path="res://scenes/enemies/boss_armor.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/models/monsters/scarab_albedo.jpg" id="2"]
+[ext_resource type="Texture2D" path="res://assets/models/monsters/scarab_orm.jpg" id="3"]
+[ext_resource type="Texture2D" path="res://assets/models/monsters/scarab_normal.jpg" id="4"]
 
 [resource]
-albedo_texture = ExtResource("1_cxsgr")
-orm_texture = ExtResource("3_ycqya")
-normal_enabled = true
-normal_texture = ExtResource("2_o3f3r")
-ao_enabled = true
-texture_filter = 5
+shader = ExtResource("1")
+shader_parameter/albedo_texture = ExtResource("2")
+shader_parameter/orm_texture = ExtResource("3")
+shader_parameter/normal_texture = ExtResource("4")
+shader_parameter/coat_a = Color(0.56, 0.36, 0.14, 1)
+shader_parameter/coat_b = Color(0.17, 0.14, 0.11, 1)
+shader_parameter/coat_c = Color(0.62, 0.55, 0.42, 1)
+shader_parameter/share_b = 0.42
+shader_parameter/share_c = 0.08
+shader_parameter/splinter = 7.0
+shader_parameter/sheet = Vector2(9.0, 9.0)
+shader_parameter/wear = 0.9
+shader_parameter/dirt = 0.7

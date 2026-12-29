@@ -1,13 +1,21 @@
-[gd_resource type="ORMMaterial3D" format=3]
+[gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Texture2D" path="res://assets/models/monsters/bastion_albedo.jpg" id="1_qrw7y"]
-[ext_resource type="Texture2D" path="res://assets/models/monsters/bastion_normal.jpg" id="2_j2pk4"]
-[ext_resource type="Texture2D" path="res://assets/models/monsters/bastion_orm.jpg" id="3_b037m"]
+[ext_resource type="Shader" path="res://scenes/enemies/boss_armor.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/models/monsters/bastion_albedo.jpg" id="2"]
+[ext_resource type="Texture2D" path="res://assets/models/monsters/bastion_orm.jpg" id="3"]
+[ext_resource type="Texture2D" path="res://assets/models/monsters/bastion_normal.jpg" id="4"]
 
 [resource]
-albedo_texture = ExtResource("1_qrw7y")
-orm_texture = ExtResource("3_b037m")
-normal_enabled = true
-normal_texture = ExtResource("2_j2pk4")
-ao_enabled = true
-texture_filter = 5
+shader = ExtResource("1")
+shader_parameter/albedo_texture = ExtResource("2")
+shader_parameter/orm_texture = ExtResource("3")
+shader_parameter/normal_texture = ExtResource("4")
+shader_parameter/coat_a = Color(0.36, 0.42, 0.5, 1)
+shader_parameter/coat_b = Color(0.15, 0.17, 0.21, 1)
+shader_parameter/coat_c = Color(0.6, 0.6, 0.56, 1)
+shader_parameter/share_b = 0.38
+shader_parameter/share_c = 0.08
+shader_parameter/splinter = 4.0
+shader_parameter/sheet = Vector2(0.95, 0.6)
+shader_parameter/wear = 0.9
+shader_parameter/dirt = 0.7

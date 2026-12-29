@@ -1,13 +1,21 @@
-[gd_resource type="ORMMaterial3D" format=3]
+[gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Texture2D" path="res://assets/models/monsters/drone_albedo.jpg" id="1_b0sxx"]
-[ext_resource type="Texture2D" path="res://assets/models/monsters/drone_normal.jpg" id="2_12hv1"]
-[ext_resource type="Texture2D" path="res://assets/models/monsters/drone_orm.jpg" id="3_0cfqn"]
+[ext_resource type="Shader" path="res://scenes/enemies/boss_armor.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/models/monsters/drone_albedo.jpg" id="2"]
+[ext_resource type="Texture2D" path="res://assets/models/monsters/drone_orm.jpg" id="3"]
+[ext_resource type="Texture2D" path="res://assets/models/monsters/drone_normal.jpg" id="4"]
 
 [resource]
-albedo_texture = ExtResource("1_b0sxx")
-orm_texture = ExtResource("3_0cfqn")
-normal_enabled = true
-normal_texture = ExtResource("2_12hv1")
-ao_enabled = true
-texture_filter = 5
+shader = ExtResource("1")
+shader_parameter/albedo_texture = ExtResource("2")
+shader_parameter/orm_texture = ExtResource("3")
+shader_parameter/normal_texture = ExtResource("4")
+shader_parameter/coat_a = Color(0.6, 0.61, 0.63, 1)
+shader_parameter/coat_b = Color(0.2, 0.21, 0.24, 1)
+shader_parameter/coat_c = Color(0.52, 0.08, 0.04, 1)
+shader_parameter/share_b = 0.34
+shader_parameter/share_c = 0.1
+shader_parameter/splinter = 7.0
+shader_parameter/sheet = Vector2(9.0, 9.0)
+shader_parameter/wear = 0.7
+shader_parameter/dirt = 0.4
