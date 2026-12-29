@@ -53,6 +53,8 @@ class Prop:
 	var is_stone: bool = false
 	var hidden: Array = []
 	var rubble: Node3D
+	## Крыша дома и въезд на неё: стоят и падают вместе с домом.
+	var roof: Array[CSGShape3D] = []
 
 
 ## Поверхность модели: точки на ней, куда они смотрят, и площадь.
@@ -214,6 +216,11 @@ func _ready() -> void:
 				prop.full = TOUGHNESS[word]
 				prop.left = prop.full
 				prop.is_stone = word in STONES
+				if word == "House":
+					for part: String in ["Roof", "RoofRamp"]:
+						var shape := geometry.get_node_or_null(String(body.name).replace(word, part)) as CSGShape3D
+						if shape:
+							prop.roof.append(shape)
 				_props.append(prop)
 				break
 	ExactShapes.fit(get_parent())
@@ -549,6 +556,8 @@ func _show_props(items: PackedInt32Array, is_broken: bool, is_quiet: bool = fals
 		prop.is_broken = is_broken
 		prop.body.use_collision = not is_broken
 		ExactShapes.switch(prop.body, not is_broken)
+		for part: CSGShape3D in prop.roof:
+			part.use_collision = not is_broken
 		if not is_broken:
 			prop.left = prop.full
 	if Network.mode == Network.Mode.SERVER:
@@ -559,6 +568,7 @@ func _show_props(items: PackedInt32Array, is_broken: bool, is_quiet: bool = fals
 	# Откуда ударило, узнаём сразу: вспышки самих вещей собьют это место.
 	var blasts: Array[Vector3] = []
 	for i: int in changed:
+		_drop_sheets(i)
 		_hide_prop(_props[i])
 		blasts.append(Blast.get_recent(_props[i].body.global_position, 16.0))
 	# Вспышки и звук — только у первых: ядерный заряд ломает десяток вещей за кадр.
@@ -569,6 +579,15 @@ func _show_props(items: PackedInt32Array, is_broken: bool, is_quiet: bool = fals
 			if not is_inside_tree():
 				return
 		_wreck_prop(_props[changed[k]], blasts[k], is_quiet, k < LOUD_PROPS and not is_quiet)
+
+
+## Верхний контейнер разбили раньше: его листы лежали на этом и теперь повисли бы.
+func _drop_sheets(under: int) -> void:
+	for i in _props.size():
+		if i != under and _props[i].is_broken and is_instance_valid(_props[i].rubble) and _find_support(i) == under:
+			for sheets: Node in _props[i].rubble.get_children():
+				if sheets is Wreckage:
+					sheets.fade_after(0.0)
 
 
 func _wreck_prop(prop: Prop, blast: Vector3, is_quiet: bool, is_loud: bool) -> void:
@@ -596,7 +615,7 @@ func _wreck_prop(prop: Prop, blast: Vector3, is_quiet: bool, is_loud: bool) -> v
 				# Железо ложится низкой кучей: высокая торчала чёрными шипами.
 				heap = _add_rubble(ground, Vector3(size.x / count.x * 1.35, clampf(size.y * randf_range(0.2, 0.3), 0.5, 1.1), size.z / count.y * 1.35), 2, prop.body.global_basis)
 			heap.reparent(prop.rubble)
-	Wreckage.drop(prop.rubble, _cut_prop(prop), prop.body.global_transform, _get_prop_look(prop), blast, _find_rest, 110 if is_loud else 24)
+	Wreckage.drop(prop.rubble, _cut_prop(prop), prop.body.global_transform, _get_prop_look(prop), blast, _find_rest.bind(center.y - size.y * 0.5 if is_quiet else INF), 110 if is_loud else 24)
 	if not is_loud:
 		if not is_quiet:
 			_puff(center, clampf(size.length() * 0.28, 1.4, 3.5))
@@ -678,9 +697,13 @@ func _hide_prop(prop: Prop) -> void:
 			prop.hidden.append([mesh, "layers", mesh.layers])
 			mesh.layers = 0
 	# Сам блок виден только у некоторых вещей.
-	if prop.body.layers != 0:
-		prop.hidden.append([prop.body, "layers", prop.body.layers])
-		prop.body.layers = 0
+	var blocks: Array = [prop.body] + prop.roof
+	if prop.body.has_meta("look"):
+		blocks.append(prop.body.get_meta("look"))
+	for block: VisualInstance3D in blocks:
+		if block.layers != 0:
+			prop.hidden.append([block, "layers", block.layers])
+			block.layers = 0
 
 
 func _is_foreign(thing: Node3D, prop: Prop) -> bool:
@@ -715,7 +738,7 @@ func _get_things(holder: String) -> Array:
 	if known[0] != parent.get_child_count() or (known[1] and not is_instance_valid(known[1].back()[0])):
 		var list: Array = []
 		for node: Node in parent.get_children():
-			if not node is Node3D or node is MultiMeshInstance3D:
+			if not node is Node3D or node is MultiMeshInstance3D or node is RigidBody3D:
 				continue
 			if node is VisualInstance3D or not node.find_children("*", "VisualInstance3D", true, false).is_empty():
 				list.append([node, _get_middle(node)])
@@ -754,7 +777,7 @@ func _scatter(index: int, parts: Array[AABB], blast: Vector3, limit: int = Wreck
 	await get_tree().physics_frame
 	if not is_inside_tree() or _ruins[index].is_collapsed:
 		return
-	var pile: Wreckage = Wreckage.drop(self, parts, building.global_transform, _get_wall_look(index), blast, _find_rest, limit)
+	var pile: Wreckage = Wreckage.drop(self, parts, building.global_transform, _get_wall_look(index), blast, _find_rest, limit, 0.0, is_brief)
 	if pile and is_brief:
 		pile.fade_after(8.0)
 	elif pile:
@@ -810,6 +833,8 @@ func _cut_prop(prop: Prop) -> Array[AABB]:
 				for z in count.z:
 					parts.append(AABB((Vector3(x, y, z) / Vector3(count) - Vector3.ONE * 0.5) * size + step * 0.4, step))
 		return parts
+	if _is_block(prop):
+		return _cut_block(size)
 	# Листы берём с поверхности самой модели: сквозная вышка разваливается
 	# на балки и площадку, а не на стенки сплошной коробки.
 	var meshes: Array[MeshInstance3D] = _get_hidden_meshes(prop)
@@ -831,9 +856,42 @@ func _cut_prop(prop: Prop) -> Array[AABB]:
 	return parts
 
 
+## Простой блок виден сам, без модели: дом у склада, стенка уступа, барьер.
+func _is_block(prop: Prop) -> bool:
+	return prop.body.visible or prop.body.has_meta("look")
+
+
+## Дом распадается на куски стен и крыши, тонкая стенка — на куски поперёк.
+func _cut_block(size: Vector3) -> Array[AABB]:
+	var parts: Array[AABB] = []
+	var is_house: bool = minf(size.x, size.z) > 2.5
+	var count := Vector3i((size / (2.0 if is_house else 0.8)).round()).clamp(Vector3i.ONE, Vector3i(7, 3, 7))
+	var step: Vector3 = size / Vector3(count)
+	for x in count.x:
+		for y in count.y:
+			for z in count.z:
+				var spot := Vector3i(x, y, z)
+				var box := AABB(Vector3(spot) * step - size * 0.5, step)
+				if not is_house:
+					parts.append(box)
+					continue
+				for axis in 3:
+					# Пол дома остаётся землёй, поэтому снизу кусков нет.
+					for end: int in ([count[axis] - 1] if axis == 1 else [0, count[axis] - 1]):
+						if spot[axis] == end:
+							var slab: AABB = box
+							slab.size[axis] = 0.22
+							slab.position[axis] += 0.0 if end == 0 else step[axis] - 0.22
+							parts.append(slab)
+	return parts
+
+
 func _get_hidden_meshes(prop: Prop) -> Array[MeshInstance3D]:
 	var meshes: Array[MeshInstance3D] = []
 	for row: Array in prop.hidden:
+		# За время ожидания очереди спрятанная мелочь могла исчезнуть сама.
+		if not is_instance_valid(row[0]):
+			continue
 		var mesh := row[0] as MeshInstance3D
 		# Вещи других видов карты спрятаны вместе с этой, но их игрок не видел.
 		if mesh and mesh.mesh and mesh.is_visible_in_tree() and row[1] == "layers":
@@ -872,6 +930,9 @@ func _get_skin(mesh: Mesh) -> Surface:
 func _get_prop_look(prop: Prop) -> ShaderMaterial:
 	if prop.is_stone:
 		return Wreckage.make_look(Wreckage.Kind.STONE, Color.WHITE)
+	if _is_block(prop):
+		var is_concrete: bool = prop.body.material == null or "concrete" in prop.body.material.resource_path
+		return Wreckage.make_look(Wreckage.Kind.CONCRETE if is_concrete else Wreckage.Kind.METAL, Color(0.5, 0.49, 0.47) if is_concrete else Color(0.3, 0.3, 0.31), prop.body.material as ShaderMaterial)
 	var amounts: Dictionary[ShaderMaterial, float] = {}
 	for mesh: MeshInstance3D in _get_hidden_meshes(prop):
 		var room: Vector3 = mesh.get_aabb().size * mesh.global_basis.get_scale()
@@ -893,10 +954,13 @@ func _get_prop_look(prop: Prop) -> ShaderMaterial:
 
 
 ## Высота, на которой кусок ляжет: первое твёрдое под ним.
-func _find_rest(point: Vector3) -> float:
+## floor_y — запасной ответ: у вошедшего посреди боя земля могла ещё не построиться.
+func _find_rest(point: Vector3, floor_y: float = INF) -> float:
 	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.1, point - Vector3.UP * 40.0, 1 | ExactShapes.COARSE_LAYER)
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
-	return hit.position.y if hit else point.y - 0.5
+	if hit:
+		return hit.position.y
+	return floor_y if is_finite(floor_y) else point.y - 0.5
 
 
 ## На рухнувшем здании плиты лежат поверх куч щебня: кучи стоят сеткой, как в _add_heap.

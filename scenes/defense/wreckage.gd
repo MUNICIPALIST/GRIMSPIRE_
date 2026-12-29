@@ -30,18 +30,20 @@ var _look: ShaderMaterial
 
 ## parts — коробки, из которых состояла вещь, в осях frame. blast — откуда ударило
 ## (Vector3.INF — неизвестно). ground отвечает, на какой высоте лежать куску.
+## is_brief — крошка на несколько секунд: в счёт лежащих она не идёт и чужие куски не вытесняет.
 ## spread — здание оседает: куски срываются в течение этого времени, до того их не видно.
-static func drop(parent: Node3D, parts: Array[AABB], frame: Transform3D, look: ShaderMaterial, blast: Vector3, ground: Callable, limit: int = MAX_PIECES, spread: float = 0.0) -> Wreckage:
+static func drop(parent: Node3D, parts: Array[AABB], frame: Transform3D, look: ShaderMaterial, blast: Vector3, ground: Callable, limit: int = MAX_PIECES, spread: float = 0.0, is_brief: bool = false) -> Wreckage:
 	# «Тостер» заменил бы шейдер, и куски легли бы без падения: ему хватает куч.
 	if Network.mode == Network.Mode.SERVER or Toaster.is_on or parts.is_empty():
 		return null
 	_alive = _alive.filter(func(old: Variant) -> bool: return is_instance_valid(old))
-	if _alive.size() >= MAX_COUNT:
+	if not is_brief and _alive.size() >= MAX_COUNT:
 		_alive.pop_front().fade_after(0.0)
 	var node := Wreckage.new()
 	parent.add_child(node)
 	node._build(parts, frame, look, blast, ground, limit, spread)
-	_alive.append(node)
+	if not is_brief:
+		_alive.append(node)
 	return node
 
 

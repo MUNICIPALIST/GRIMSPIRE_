@@ -247,9 +247,21 @@ func _place_barriers() -> void:
 		var stretch := Vector3(length / count / 1.55, block.size.y / 0.83, minf(block.size.x, block.size.z) / 0.64)
 		var along: Vector3 = block.global_basis * (Vector3.BACK if is_turned else Vector3.RIGHT)
 		var bottom: Vector3 = block.global_position - Vector3.UP * block.size.y * 0.5
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.mesh = _dress_mesh("Barrier")
+		multi.instance_count = count
 		for i in count:
 			var turn: float = block.global_rotation.y + (PI / 2.0 if is_turned else 0.0) + (PI if _random.randf() < 0.5 else 0.0) + _random.randf_range(-0.03, 0.03)
-			_add("Barrier", bottom + along * (i + 0.5 - count * 0.5) * length / count, turn, stretch)
+			multi.set_instance_transform(i, Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(stretch), bottom + along * (i + 0.5 - count * 0.5) * length / count))
+		var look := MultiMeshInstance3D.new()
+		look.multimesh = multi
+		look.set_meta("layer", 0)
+		look.material_overlay = CAP
+		look.visibility_range_end = 90.0
+		add_child(look)
+		# Блок могут взорвать: MapRuin прячет его вид по этой ссылке.
+		block.set_meta("look", look)
 		block.visible = false
 
 
@@ -357,9 +369,7 @@ func _flush() -> void:
 		var instance := MultiMeshInstance3D.new()
 		instance.multimesh = multi
 		instance.set_meta("layer", key[3])
-		if kind == "Barrier":
-			instance.material_overlay = CAP
-		instance.visibility_range_end = 90.0 if kind.begins_with("Drift") or kind == "Barrier" else FAR if key[3] == 0 else 32.0
+		instance.visibility_range_end = 90.0 if kind.begins_with("Drift") else FAR if key[3] == 0 else 32.0
 		if kind.begins_with("Drift") or kind.begins_with("Rock"):
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			instance.set_meta("center", Vector2(key[1] + 0.5, key[2] + 0.5) * 24.0)

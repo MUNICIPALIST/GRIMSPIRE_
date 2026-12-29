@@ -292,7 +292,7 @@ func _shatter(thing: Thing) -> void:
 	if thing.space >= 0:
 		get_tree().call_group("space_blocks", "set_open", thing.space, true)
 	var room: float = float(thing.node.get_meta("room", 1.5))
-	Debris.throw_plates(self, thing.place.origin + Vector3.UP * (1.0 + room * 0.25), 7 + int(room * 2.0), 1.8 + room * 0.35, Color(0.4, 0.37, 0.33), Vector3.UP * (3.0 + room * 0.5))
+	Debris.throw_plates(get_parent(), thing.place.origin + Vector3.UP * (1.0 + room * 0.25), 7 + int(room * 2.0), 1.8 + room * 0.35, Color(0.4, 0.37, 0.33), Vector3.UP * (3.0 + room * 0.5))
 	if room >= 2.4 and Graphics.values.detail >= 1:
 		BossArrival.kick_dust(self, thing.place.origin, room * 0.8, 5, room * 0.45)
 
