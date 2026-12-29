@@ -343,6 +343,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_trigger_memory = TRIGGER_MEMORY
 	elif event.is_action_pressed("toggle_view") and _is_controlled:
 		is_first_person = not is_first_person
+		if _view_before >= 0:
+			# В рубке выбор вида тоже запоминается: при выходе он останется.
+			_view_before = int(is_first_person)
 		_apply_view()
 	elif event.is_action_pressed("reload") and _is_controlled and vehicle == null:
 		if blade.is_held():
@@ -857,15 +860,32 @@ func is_on_deck() -> bool:
 	return false
 
 
+## Вид из глаз общий на все бои: если бой кончился в рубке, возвращаем прежний.
+func _exit_tree() -> void:
+	if is_local and _view_before >= 0:
+		is_first_person = _view_before == 1
+
+
 ## Прыжок вниз с рубки или площадки: быстрая дуга до земли в сторону взгляда.
 ## reach — на сколько метров от середины постройки приземлиться.
-func hop_down(middle: Vector3, reach: float) -> void:
-	var way: Vector3 = -_camera.global_basis.z * Vector3(1, 0, 1)
+## wish — готовое направление (рубка даёт сторону ближнего окна), иначе берётся взгляд.
+func hop_down(middle: Vector3, reach: float, wish: Vector3 = Vector3.ZERO) -> void:
+	var way: Vector3 = wish if wish != Vector3.ZERO else -_camera.global_basis.z * Vector3(1, 0, 1)
 	way = way.normalized() if way.length() > 0.1 else (global_position - middle) * Vector3(1, 0, 1)
 	way = way.normalized() if way.length() > 0.1 else Vector3.BACK
-	var over: Vector3 = Vector3(middle.x, global_position.y, middle.z) + way * reach
-	var ray := PhysicsRayQueryParameters3D.create(over + Vector3.UP, over + Vector3.DOWN * 40.0, WORLD_LAYER, [get_rid()])
-	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(ray)
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	# Твёрдое для героя: мир и то, что замечает только он (постройки вида карты, груз, станции).
+	var solid: int = WORLD_LAYER | 16
+	var start: Vector3 = Vector3(middle.x, global_position.y, middle.z)
+	var over: Vector3 = start + way * reach
+	# Если на пути скала или стена, приземляемся перед ней, а не внутри.
+	var from: Vector3 = Vector3(global_position.x, global_position.y + 1.2, global_position.z)
+	var wall: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(from, over + Vector3.UP * 1.2, solid, [get_rid()]))
+	if wall:
+		var free: float = maxf(((wall.position - start) * Vector3(1, 0, 1)).length() - 0.9, 0.0)
+		over = start + way * minf(free, reach)
+	var ray := PhysicsRayQueryParameters3D.create(over + Vector3.UP, over + Vector3.DOWN * 40.0, solid, [get_rid()])
+	var hit: Dictionary = space.intersect_ray(ray)
 	var ground: Vector3 = hit.position if hit else over + Vector3.DOWN * 3.0
 	var path := Curve3D.new()
 	path.add_point(global_position, Vector3.ZERO, Vector3.UP * 1.2 + way)
@@ -1527,6 +1547,7 @@ func _rotate_camera(mouse_delta: Vector2) -> void:
 func respawn() -> void:
 	if not is_local:
 		return
+	_lift_path = null
 	climb.stop()
 	global_transform = _spawn_transform
 	velocity = Vector3.ZERO
@@ -1543,6 +1564,7 @@ func _slide_fallen(delta: float) -> void:
 
 ## Герой падает. Меню поражения откроет GameMenu.
 func _die() -> void:
+	_lift_path = null
 	jet.stop()
 	moves.stop()
 	_hook_time = 0.0

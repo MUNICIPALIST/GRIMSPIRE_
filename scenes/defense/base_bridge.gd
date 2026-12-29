@@ -181,7 +181,14 @@ func leave_cabin(hero: Player) -> void:
 	if not can_leave(hero):
 		return
 	# Прыжок в сторону взгляда прямо из окна: раньше героя везло к ближнему лучу, и это было долго.
-	hero.hop_down(town.global_position, maxf((town.get_parent() as Structure).radius + 2.4, (CabinLift.AWAY + 1.2) * town.get_scale_factor()))
+	# Сторона округляется до окна (их шестнадцать), иначе герой летел сквозь стойку.
+	var look: Vector3 = -hero.get_viewport().get_camera_3d().global_basis.z
+	var own: Vector3 = town.global_basis.orthonormalized().inverse() * look
+	var turn: float = snappedf(atan2(own.x, own.z), TAU / 16.0)
+	var way: Vector3 = town.global_basis.orthonormalized() * Vector3(sin(turn), 0.0, cos(turn))
+	# Садимся дальше лучей подъёма, иначе луч сразу увезёт обратно.
+	var reach: float = maxf((town.get_parent() as Structure).radius + 2.4, CabinLift.AWAY * town.get_scale_factor() + CabinLift.RADIUS + 0.6)
+	hero.hop_down(town.global_position, reach, way)
 
 
 ## Дорога в рубку с земли: вверх вдоль стены и внутрь через ближнее окно.

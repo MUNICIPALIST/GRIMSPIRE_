@@ -115,6 +115,10 @@ func _add_crater(point: Vector3, size: float) -> void:
 ## и дольше тлеет середина.
 func _add_pit(hit: Dictionary, size: float) -> void:
 	_pits = _pits.filter(func(old: Variant) -> bool: return is_instance_valid(old))
+	# Рядом уже есть воронка не меньше этой: вторую поверх не кладём.
+	for old: Node3D in _pits:
+		if float(old.get_meta("size", 0.0)) >= size * 0.8 and old.global_position.distance_to(hit.position) < size * PIT_REACH * 0.6:
+			return
 	if _pits.size() >= PITS:
 		_pits.pop_front().queue_free()
 	if _pit_rims.is_empty():
@@ -125,6 +129,7 @@ func _add_pit(hit: Dictionary, size: float) -> void:
 	var pit := Node3D.new()
 	add_child(pit)
 	pit.global_transform = Transform3D(_lie_on(hit.normal) * Basis(Vector3.UP, randf() * TAU), hit.position + hit.normal * (0.03 + _pits.size() * 0.003))
+	pit.set_meta("size", size)
 	_pits.append(pit)
 	var seed_value: float = randf() * 50.0
 	var looks: Array[ShaderMaterial] = []
@@ -155,7 +160,9 @@ func _add_pit(hit: Dictionary, size: float) -> void:
 		tween.tween_method(func(value: float) -> void: material.set_shader_parameter("heat", value), 1.0, 0.0, 3.0 + size * 2.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 		tween.tween_method(func(value: float) -> void: material.set_shader_parameter("fade", value), 1.0, 0.0, 5.0).set_delay(PIT_TIME)
 	# Вал выше, чем у ровного круга: так воронка читается как яма.
-	tween.tween_property(rim, "scale:y", wide * PIT_DEPTH, 0.3).set_delay(0.05).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	# Но не выше 1,2: вал без столкновений, высокий гребень выглядел бы стеной, сквозь которую ходят.
+	looks[1].set_shader_parameter("rim_size", wide)
+	tween.tween_property(rim, "scale:y", minf(wide * PIT_DEPTH, 1.2), 0.3).set_delay(0.05).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tween.tween_callback(pit.queue_free).set_delay(PIT_TIME + 5.0)
 
 

@@ -466,10 +466,11 @@ func _interact() -> void:
 			_hero.teleport(turret.get_deck_point(_hero.global_position))
 		else:
 			_use_turret(turret)
-	elif _is_near_bridge():
-		# С земли E поднимает в рубку, а уже в рубке — сажает за пульт мостика.
+	elif _is_near_base():
+		# С земли E поднимает в рубку, а уже в рубке — сажает за пульт мостика (если он свободен).
 		if _core.town.bridge.is_in_cabin(_hero.global_position):
-			_core.town.bridge.request_board(true)
+			if _is_near_bridge():
+				_core.town.bridge.request_board(true)
 		elif _hero.is_controlled() and not _hero.is_riding():
 			_hero.ride(_core.town.bridge.get_way_up(_hero.global_position))
 	elif _find_flood():
@@ -529,7 +530,12 @@ func _find_flood() -> Flood:
 
 
 func _is_near_bridge() -> bool:
-	if not _hero.health.is_alive() or _hero.vehicle or not _core.town or not _core.town.bridge.is_open() or _core.town.bridge.driver != 0:
+	return _is_near_base() and _core.town.bridge.driver == 0
+
+
+## Герой у стены базы или в рубке. Подняться можно, даже когда мостик занят товарищем.
+func _is_near_base() -> bool:
+	if not _hero.health.is_alive() or _hero.vehicle or not _core.town or not _core.town.bridge.is_open():
 		return false
 	var offset: Vector3 = _hero.global_position - _core.global_position
 	return Vector2(offset.x, offset.z).length() < _core.radius + 2.5

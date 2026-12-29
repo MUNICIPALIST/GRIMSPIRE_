@@ -173,6 +173,7 @@ func _show_work(delta: float, is_near: bool) -> void:
 ## Кто оказался под ним при посадке, того выталкивает наружу.
 func _make_solid() -> void:
 	var body := StaticBody3D.new()
+	body.name = "Solid"
 	body.collision_layer = 16
 	body.collision_mask = 0
 	var shape := CollisionShape3D.new()
@@ -184,7 +185,8 @@ func _make_solid() -> void:
 	body.add_child(shape)
 	add_child(body)
 	var hero: Player = Player.find_local(get_tree())
-	if hero == null or absf(hero.global_position.y - global_position.y - _ground) > SOLID.y:
+	if hero == null or hero.vehicle or not hero.health.is_alive() or hero.is_inside or hero.is_riding() \
+			or absf(hero.global_position.y - global_position.y - _ground) > SOLID.y:
 		return
 	var way: Vector3 = (hero.global_position - global_position) * Vector3(1, 0, 1)
 	if way.length() < SOLID.x + 0.5:
@@ -271,6 +273,8 @@ func _show_opening(hero: Player) -> void:
 	_title.hide()
 	_ring.hide()
 	_beam.hide()
+	if has_node("Solid"):
+		get_node("Solid").queue_free()
 	_pod.position = Vector3(0.0, _ground, 0.0)
 	BossArrival.flash(get_parent(), point + Vector3.UP * 1.2, COLOR, 8.0, 0.45)
 	BossArrival.send_ring(get_parent(), point, 5.0, COLOR, 0.45)

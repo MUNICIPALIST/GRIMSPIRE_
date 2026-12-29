@@ -9,6 +9,8 @@ uniform float heat = 1.0;
 uniform float fade = 1.0;
 uniform float grow = 1.0;
 uniform float kind = 0.0;
+// Во сколько раз вал растянут: у малых воронок он один на всех и лепится единичным.
+uniform float rim_size = 1.0;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7)) + seed) * 43758.5453);
@@ -67,10 +69,10 @@ void fragment() {
 	float fine = fbm(p * 26.0);
 	if (kind > 0.5) {
 		// Вал: комья горелой земли, сверху светлее от пепла.
-		float lumps = fbm(place.xz * 1.6) * 0.6 + fine * 0.4;
-		ALBEDO = mix(vec3(0.02, 0.018, 0.016), vec3(0.085, 0.075, 0.065), lumps * smoothstep(0.0, 0.7, place.y));
+		float lumps = fbm(place.xz * rim_size * 1.6) * 0.6 + fine * 0.4;
+		ALBEDO = mix(vec3(0.02, 0.018, 0.016), vec3(0.085, 0.075, 0.065), lumps * smoothstep(0.0, 0.7 / rim_size, place.y));
 		ROUGHNESS = 0.95;
-		float glow = smoothstep(0.62, 0.9, fbm(place.xz * 3.0 + 4.0)) * heat;
+		float glow = smoothstep(0.62, 0.9, fbm(place.xz * rim_size * 3.0 + 4.0)) * heat;
 		EMISSION = vec3(1.0, 0.32, 0.05) * glow * 1.6;
 		ALPHA = fade * smoothstep(0.0, 0.25, grow);
 	} else {

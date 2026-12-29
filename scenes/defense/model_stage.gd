@@ -100,6 +100,9 @@ func _keep_picture(picture: ImageTexture) -> void:
 			return
 		for node: Node3D in find_children("*", "Node3D", true, false):
 			node.reset_physics_interpolation()
+		# И прямо говорим рисовальщику, где камера: не ждём, пока он узнает сам.
+		$Camera.force_update_transform()
+		RenderingServer.camera_set_transform($Camera.get_camera_rid(), $Camera.global_transform)
 		render_target_update_mode = SubViewport.UPDATE_ONCE
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw

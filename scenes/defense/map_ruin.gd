@@ -607,7 +607,7 @@ func _add_stones(place: Vector3, size: Vector3, turn: Basis) -> Node3D:
 		var grade: float = big * (dice.randf_range(0.8, 1.05) if i < 2 else dice.randf_range(0.28, 0.55))
 		var away: float = dice.randf_range(0.0, 0.3) if i < 2 else sqrt(dice.randf_range(0.15, 1.0))
 		var angle: float = dice.randf() * TAU
-		var tilt := Basis(Vector3.UP, dice.randf() * TAU) * Basis(Vector3.RIGHT, dice.randf_range(-0.5, 0.5)) * Basis(Vector3.BACK, dice.randf_range(-0.5, 0.5))
+		var tilt := Basis(Vector3.UP, dice.randf() * TAU) * Basis(Vector3.RIGHT, dice.randf_range(-0.2, 0.2)) * Basis(Vector3.BACK, dice.randf_range(-0.2, 0.2))
 		rock.transform = Transform3D(tilt * Basis.from_scale(Vector3(grade, grade * dice.randf_range(0.7, 1.0), grade)),
 				Vector3(cos(angle) * reach.x * away, grade * 0.12, sin(angle) * reach.y * away))
 	return heap
