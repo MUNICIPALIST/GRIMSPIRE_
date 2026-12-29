@@ -78,9 +78,19 @@ const REPATH_INTERVAL: float = 0.2
 const STILL_REPATH: float = 8.0
 ## Старше стольких секунд дорогу ищем заново, даже если цель на месте.
 const PATH_AGE_LIMIT: float = 10.0
-## Поиск дороги по большой карте — около миллисекунды. Больше стольких
-## поисков за шаг физики не делаем, остальные мобы ждут следующего шага.
-const PATHS_PER_STEP: int = 2
+## Поиск дороги по большой карте — около миллисекунды, поэтому он идёт в рабочем
+## потоке (_ask_route), а не в главном. Больше стольких поисков за шаг физики
+## не начинаем: потоков четыре, остальные мобы ждут следующего шага.
+const PATHS_PER_STEP: int = 4
+## Как часто сервер рассылает движение врага рядом с героями и вдали, секунды.
+const NEAR_SYNC: float = 0.033
+const FAR_SYNC: float = 0.066
+## Выше или ниже точки дороги на столько метров враг её ещё не прошёл: это другой этаж.
+const ROUTE_FLOOR: float = 2.2
+## Дальше стольких метров от дороги враг ищет новую.
+const ROUTE_STRAY: float = 5.0
+## Найденная дорога старше стольких секунд уже не годится: враг был занят другим.
+const ROUTE_FRESH: float = 1.0
 ## Как часто враг заново выбирает цель (с) и проверяет, видит ли её (шагов физики).
 const CHOOSE_GAP: float = 0.25
 const SEE_STEPS: int = 8
@@ -164,6 +174,15 @@ var _far_rest: bool = randi() % 2 == 0
 var _map_version: int = 0
 var _path_wish := Vector3(INF, INF, INF)
 var _path_version: int = 0
+## Дорога: точки от навигации, номер следующей и задача поиска в рабочем потоке (-1 — не ищем).
+var _route := PackedVector3Array()
+var _route_at: int = 0
+var _route_task: int = -1
+## Пока дорогу искали, врага перенесли: найденное брать нельзя.
+var _is_route_stale: bool = false
+var _route_asked: int = 0
+var _route_query: NavigationPathQueryParameters3D
+var _route_result: NavigationPathQueryResult3D
 var _path_age: float = 0.0
 var _path_from := Vector3(INF, INF, INF)
 ## Зазор между телом и куполом и скорость, с которой купол выталкивает.
@@ -509,7 +528,17 @@ func _check_far(delta: float) -> bool:
 	if _far_wait > 0.0:
 		return _is_far
 	_far_wait = 0.5
-	_is_far = false
+	_is_far = _find_far()
+	# Далёких врагов сервер рассылает вдвое реже: игрок их почти не видит,
+	# а его компьютер сам ведёт врага по прямой между посылками.
+	if Network.mode == Network.Mode.SERVER:
+		var pace: float = FAR_SYNC if _is_far else NEAR_SYNC
+		if not is_equal_approx(_motion.replication_interval, pace):
+			_motion.replication_interval = pace
+	return _is_far
+
+
+func _find_far() -> bool:
 	if state != State.CHASE or goal == null or _knock_time > 0.0 or _pull_time > 0.0 or _hop_time > 0.0 or _dodge_time > 0.0 or is_piloted():
 		return false
 	if global_position.distance_squared_to(goal.global_position) < FAR_RANGE * FAR_RANGE:
@@ -517,7 +546,6 @@ func _check_far(delta: float) -> bool:
 	for hero: Node3D in get_tree().get_nodes_in_group("player"):
 		if global_position.distance_squared_to(hero.global_position) < FAR_RANGE * FAR_RANGE:
 			return false
-	_is_far = true
 	return true
 
 
@@ -1150,37 +1178,108 @@ func _direction_along_path(delta: float) -> Vector3:
 	if goal and (not is_same(_path_target, _target) or _has_reached_route()):
 		_repath_timer = 0.0
 	_path_age += delta
+	_take_route()
+	# Врага отбросило дальше 5 м от дороги (смерч, взрыв, прыжок): идти по ней
+	# значило бы идти сквозь стены. Ищем новую с того места, где он теперь.
+	if _route_at > 0 and _route_at < _route.size() and _route_task < 0:
+		var near: Vector3 = Geometry3D.get_closest_point_to_segment(global_position, _route[_route_at - 1], _route[_route_at])
+		if near.distance_squared_to(global_position) > ROUTE_STRAY * ROUTE_STRAY:
+			_repath_timer = 0.0
+			_path_wish = Vector3(INF, INF, INF)
 	if _repath_timer <= 0.0:
 		# Цель почти не сдвинулась, а карта та же: прежняя дорога годится, новую не ищем.
-		# Сам поиск (около миллисекунды) запускает запись target_position.
+		# Сам поиск (около миллисекунды) идёт в рабочем потоке, см. _ask_route.
 		var wish: Vector3 = _get_destination()
 		var slack: float = maxf(global_position.distance_to(wish) * 0.06, 0.8)
-		var is_needed: bool = wish.distance_to(_path_wish) > slack or map_version != _path_version or _path_age > PATH_AGE_LIMIT or _agent.is_navigation_finished()
+		var is_needed: bool = wish.distance_to(_path_wish) > slack or map_version != _path_version or _path_age > PATH_AGE_LIMIT or _is_route_done()
 		if not is_needed:
 			_repath_timer = _get_repath_time()
 			_path_target = _target
-		elif _may_search():
+		elif _route_task < 0 and _may_search():
 			_repath_timer = _get_repath_time()
 			_path_target = _target
 			_path_wish = wish
 			_path_version = map_version
 			_path_age = 0.0
 			_path_from = global_position
-			_agent.target_position = wish
-	if _agent.is_navigation_finished():
+			_ask_route(wish)
+	if _route_task >= 0 and _route_at >= _route.size():
+		# Первая дорога ещё ищется: шаг-другой стоим.
+		return Vector3.ZERO
+	if _is_route_done():
 		# Дорога кончилась раньше цели: следующую ищем скоро. Но если с этого же места
 		# уже искали (герой на крыше или площадке), то реже: иначе такие враги
 		# занимают всю очередь поиска, и новые стоят у портала без дороги.
 		_repath_timer = minf(_repath_timer, REPATH_INTERVAL if global_position.distance_to(_path_from) > 1.5 else 1.0)
 		return Vector3.ZERO
-	var direction: Vector3 = _agent.get_next_path_position() - global_position
+	var direction: Vector3 = _route[_route_at] - global_position
 	direction.y = 0.0
 	return direction.normalized()
+
+
+## Поиск дороги в рабочем потоке: главный поток только ставит задачу.
+## Пока она идёт, враг шагает по прежней дороге.
+func _ask_route(wish: Vector3) -> void:
+	if _route_query == null:
+		_route_query = NavigationPathQueryParameters3D.new()
+		_route_query.metadata_flags = 0
+		_route_result = NavigationPathQueryResult3D.new()
+	_route_query.map = _agent.get_navigation_map()
+	_route_query.navigation_layers = _agent.navigation_layers
+	_route_query.start_position = global_position
+	_route_query.target_position = wish
+	_is_route_stale = false
+	_route_asked = Time.get_ticks_msec()
+	_route_task = WorkerThreadPool.add_task(_search_route.bind(_route_query, _route_result))
+
+
+## Работает в чужом потоке: самого врага не трогает, он мог уже погибнуть.
+static func _search_route(query: NavigationPathQueryParameters3D, result: NavigationPathQueryResult3D) -> void:
+	NavigationServer3D.query_path(query, result)
+
+
+## Поиск закончился: берём дорогу. Первая точка — место, где враг стоял.
+func _take_route() -> void:
+	if _route_task >= 0 and WorkerThreadPool.is_task_completed(_route_task):
+		WorkerThreadPool.wait_for_task_completion(_route_task)
+		_route_task = -1
+		if _is_route_stale or Time.get_ticks_msec() - _route_asked > ROUTE_FRESH * 1000.0:
+			# Дорога от прежнего места: не берём, новую спросим сразу. Если врага
+			# не переносили, он пока идёт по прежней.
+			if _is_route_stale:
+				_route = PackedVector3Array()
+				_route_at = 0
+			_is_route_stale = false
+			_repath_timer = 0.0
+			_path_wish = Vector3(INF, INF, INF)
+			return
+		_route = _route_result.path
+		_route_at = 1 if _route.size() > 1 else 0
+
+
+## Пройденные точки дороги пропускаем. Дошли до конца — дорога кончилась.
+func _is_route_done() -> bool:
+	while _route_at < _route.size():
+		var to: Vector3 = _route[_route_at] - global_position
+		var near: float = _agent.target_desired_distance if _route_at == _route.size() - 1 else _agent.path_desired_distance
+		if Vector2(to.x, to.z).length() > near or absf(to.y) > ROUTE_FLOOR:
+			return false
+		_route_at += 1
+	return true
+
+
+func _exit_tree() -> void:
+	# Задачу надо дождаться, иначе рабочий поток её не отпустит.
+	if _route_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_route_task)
+		_route_task = -1
 
 
 ## Врага сдвинули или ему дали новое дело: прежняя дорога не годится, ищем заново.
 func _drop_path() -> void:
 	_repath_timer = 0.0
+	_route_at = _route.size()
+	_is_route_stale = _route_task >= 0
 	_path_wish = Vector3(INF, INF, INF)
 
 

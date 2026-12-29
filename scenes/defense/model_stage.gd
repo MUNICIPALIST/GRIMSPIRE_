@@ -81,7 +81,8 @@ func take_picture(model: Node3D, side: int) -> Texture2D:
 	is_spinning = false
 	set_process(false)
 	show_model(model)
-	render_target_update_mode = SubViewport.UPDATE_ONCE
+	# Снимать сразу нельзя, см. _keep_picture.
+	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	var picture := ImageTexture.create_from_image(Image.create_empty(side, side, false, Image.FORMAT_RGBA8))
 	_keep_picture(picture)
 	return picture
@@ -89,6 +90,17 @@ func take_picture(model: Node3D, side: int) -> Texture2D:
 
 func _keep_picture(picture: ImageTexture) -> void:
 	if DisplayServer.get_name() != "headless":
+		# Экран рисуется чаще, чем считается физика (180 против 60 раз в секунду),
+		# и между её шагами движок рисует камеру и модель на прежних местах.
+		# Тогда большую машину снимало с трёх метров, изнутри корпуса. Ждём шаг
+		# физики и говорим, что это перенос, а не движение.
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		if not is_inside_tree():
+			return
+		for node: Node3D in find_children("*", "Node3D", true, false):
+			node.reset_physics_interpolation()
+		render_target_update_mode = SubViewport.UPDATE_ONCE
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
