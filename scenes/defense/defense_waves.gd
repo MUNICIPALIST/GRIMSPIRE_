@@ -56,6 +56,10 @@ const SCENES: Dictionary[String, PackedScene] = {
 	"bastion": preload("res://scenes/enemies/bastion.tscn"),
 	"surgeon": preload("res://scenes/enemies/surgeon.tscn"),
 	"breaker": preload("res://scenes/enemies/breaker.tscn"),
+	"mole": preload("res://scenes/enemies/mole.tscn"),
+	"siphon": preload("res://scenes/enemies/siphon.tscn"),
+	"interceptor": preload("res://scenes/enemies/interceptor.tscn"),
+	"nemesis": preload("res://scenes/enemies/nemesis.tscn"),
 }
 const PAD: PackedScene = preload("res://scenes/defense/tower_pad.tscn")
 const STRIKE: PackedScene = preload("res://scenes/defense/orbital_strike.tscn")
@@ -115,13 +119,16 @@ const NAMES: Dictionary[String, String] = {
 	"squad": "Отряд", "trooper": "Солдат", "grenadier": "Гранатомётчик", "shielder": "Щитоносец", "heavy": "Пулемётчик",
 	"colossus": "КОЛОСС", "broodmother": "МАТКА", "leviathan": "ЛЕВИАФАН", "siege": "Осадная пушка", "jammer": "Глушилка", "arachna": "БОСС АРАХНА", "dread": "БОСС ДРЕДНОУТ",
 	"ravager": "Берсерк", "mender": "Ремонтник", "reaper": "Жнец",
+	"mole": "Крот", "siphon": "Иссушитель", "interceptor": "Перехватчик", "nemesis": "НЕМЕЗИДА",
 	"swarmer": "Скарабей", "mirror": "Зеркальщик", "bastion": "БАСТИОН", "surgeon": "ХИРУРГ", "breaker": "КРУШИТЕЛЬ",
 	"wartank": "Вражеский танк", "carrier": "Носитель", "gunship": "Боевой вертолёт", "wasp": "Оса", "kite": "Коршун", "manta": "Скат", "flak": "Зенитка", "raider": "Налётчик", "warjet": "Бомбардировщик",
 }
 ## Боссы всегда поодиночке и выходят первыми.
 const BOSSES: Array[String] = ["boss", "arachna", "dread", "colossus", "broodmother", "leviathan"]
 ## Мини-боссы: приходят каждые три волны, от числа игроков их больше не становится.
-const CHAMPIONS: Array[String] = ["surgeon", "bastion", "breaker"]
+const CHAMPIONS: Array[String] = ["surgeon", "bastion", "breaker", "nemesis"]
+## Враги-ответы: редкие и опасные, поэтому за каждого товарища их только на одного больше.
+const RARE: Array[String] = ["mole", "siphon", "interceptor"]
 ## Гиганты: в разы больше обычных боссов, выходят на поздних волнах.
 const GIANTS: Array[String] = ["colossus", "broodmother", "leviathan"]
 ## Отряд солдат: кто за кем вступает. Чем дальше волна, тем отряд больше.
@@ -141,6 +148,10 @@ const TIPS: Dictionary[String, String] = {
 	"mirror": "ЗЕРКАЛЬЩИК: под его куполом супер-башни бессильны. Убей его сам",
 	"bastion": "БАСТИОН: под куполом урон вдвое меньше. Сначала его",
 	"surgeon": "ХИРУРГ: лечит всех вокруг. Сначала его",
+	"mole": "КРОТ: роет к самой дорогой башне. Бей, когда вылезет",
+	"siphon": "ИССУШИТЕЛЬ: выпивает щит лучом. Убей его первым",
+	"interceptor": "ПЕРЕХВАТЧИК: сбивает всё, что летает. Сверни резко или сядь",
+	"nemesis": "НЕМЕЗИДА: закрывается от того, чем её бьют. Меняй оружие",
 	"breaker": "КРУШИТЕЛЬ: прыгает на башни. Красный круг — место удара",
 	"ravager": "БЕРСЕРК: отбеги от круга и перепрыгни волну",
 	"mender": "РЕМОНТНИК: лечит и собирает погибших. Стреляй в баллоны на спине",
@@ -168,22 +179,22 @@ const TIPS: Dictionary[String, String] = {
 	"drone 5, robot 5, bomber 2, sniper 1, raider 2, squad 1, breaker 1",
 	"arachna 1, spider 8, robot 4, bomber 2, charger 1, wasp 4",
 	"drone 8, robot 8, strider 2, bomber 3, sniper 2, oracle 1, mender 1, gunship 1, squad 1, siege 1, wasp 4, kite 2, swarmer 10",
-	"spider 14, robot 8, strider 3, drone 6, bomber 4, charger 2, phantom 2, jammer 1, ravager 1, wartank 1, raider 3, squad 1, wasp 6, kite 3, bastion 1, swarmer 12",
-	"dread 1, robot 8, drone 6, bomber 4, sniper 2, phantom 2, reaper 1, gunship 1, flak 1, squad 1, wasp 6, kite 3, manta 1, swarmer 12",
-	"spider 12, robot 10, strider 3, charger 3, oracle 2, jammer 2, siege 1, wartank 2, warjet 1, flak 1, ravager 1, mender 1, reaper 1, squad 2, wasp 8, kite 4, manta 1, swarmer 16",
-	"drone 12, robot 10, strider 4, phantom 3, sniper 3, bomber 6, jammer 2, siege 2, wartank 2, gunship 2, warjet 1, raider 4, ravager 2, mender 1, reaper 2, squad 2, carrier 2, wasp 8, kite 4, manta 1, surgeon 1, swarmer 16",
-	"boss 1, strider 3, robot 10, spider 10, drone 8, bomber 5, sniper 2, charger 3, phantom 3, oracle 2, jammer 1, siege 1, wartank 3, gunship 2, warjet 2, flak 2, ravager 1, mender 2, reaper 1, squad 2, wasp 8, kite 5, manta 2, mirror 1, swarmer 16",
+	"spider 14, robot 8, strider 3, drone 6, bomber 4, charger 2, phantom 2, jammer 1, ravager 1, wartank 1, raider 3, squad 1, wasp 6, kite 3, bastion 1, swarmer 12, mole 1",
+	"dread 1, robot 8, drone 6, bomber 4, sniper 2, phantom 2, reaper 1, gunship 1, flak 1, squad 1, wasp 6, kite 3, manta 1, swarmer 12, interceptor 1, siphon 1",
+	"spider 12, robot 10, strider 3, charger 3, oracle 2, jammer 2, siege 1, wartank 2, warjet 1, flak 1, ravager 1, mender 1, reaper 1, squad 2, wasp 8, kite 4, manta 1, swarmer 16, mole 1, siphon 1",
+	"drone 12, robot 10, strider 4, phantom 3, sniper 3, bomber 6, jammer 2, siege 2, wartank 2, gunship 2, warjet 1, raider 4, ravager 2, mender 1, reaper 2, squad 2, carrier 2, wasp 8, kite 4, manta 1, surgeon 1, swarmer 16, nemesis 1, interceptor 1",
+	"boss 1, strider 3, robot 10, spider 10, drone 8, bomber 5, sniper 2, charger 3, phantom 3, oracle 2, jammer 1, siege 1, wartank 3, gunship 2, warjet 2, flak 2, ravager 1, mender 2, reaper 1, squad 2, wasp 8, kite 5, manta 2, mirror 1, swarmer 16, mole 2",
 	# Вторая половина боя: боссов больше с каждой волной, в конце — по боссу на портал.
-	"spider 16, robot 12, drone 10, strider 4, bomber 6, charger 3, phantom 3, sniper 3, oracle 2, siege 2, wartank 3, gunship 2, flak 2, ravager 2, reaper 2, mender 2, squad 2, wasp 10, kite 5, manta 2, mirror 1, swarmer 20",
-	"arachna 2, spider 16, robot 10, drone 8, strider 4, bomber 6, charger 4, phantom 4, jammer 2, wartank 3, warjet 2, ravager 2, reaper 2, squad 2, carrier 2, wasp 10, kite 6, manta 2, breaker 1, bastion 1, mirror 1, swarmer 20",
-	"leviathan 1, drone 14, robot 14, strider 5, sniper 4, phantom 4, oracle 3, siege 3, jammer 2, wartank 4, gunship 3, warjet 2, flak 2, raider 5, ravager 3, mender 2, reaper 3, squad 3, wasp 10, kite 6, manta 2, mirror 2, swarmer 20",
-	"dread 2, boss 1, robot 12, spider 12, drone 10, strider 4, bomber 6, charger 4, sniper 3, wartank 3, gunship 2, flak 2, reaper 2, squad 2, carrier 2, wasp 12, kite 6, manta 3, mirror 2, swarmer 24",
-	"colossus 1, spider 20, robot 14, drone 12, strider 6, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, jammer 3, siege 3, wartank 4, gunship 3, warjet 3, flak 3, ravager 3, mender 3, reaper 3, squad 3, wasp 12, kite 7, manta 3, surgeon 1, breaker 1, mirror 2, swarmer 24",
-	"broodmother 1, boss 2, arachna 2, robot 14, drone 12, strider 5, bomber 6, phantom 4, sniper 4, siege 2, wartank 4, gunship 3, warjet 2, ravager 3, reaper 3, squad 3, carrier 3, wasp 12, kite 8, manta 3, mirror 2, swarmer 24",
-	"leviathan 1, colossus 1, drone 16, robot 16, spider 16, strider 6, charger 6, phantom 5, oracle 4, jammer 3, siege 4, wartank 5, gunship 4, warjet 3, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 3, wasp 14, kite 8, manta 3, mirror 3, swarmer 28",
-	"broodmother 1, colossus 1, dread 2, boss 2, arachna 2, robot 14, spider 14, drone 12, strider 6, bomber 8, sniper 4, phantom 4, wartank 4, gunship 3, flak 3, ravager 3, reaper 3, squad 3, carrier 3, wasp 14, kite 8, manta 4, surgeon 1, bastion 1, breaker 1, mirror 3, swarmer 28",
-	"colossus 1, leviathan 1, broodmother 1, spider 22, robot 18, drone 16, strider 8, bomber 10, charger 6, phantom 6, sniper 5, oracle 4, jammer 3, siege 4, wartank 6, gunship 4, warjet 4, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 4, wasp 16, kite 10, manta 4, mirror 3, swarmer 30",
-	"colossus 2, leviathan 2, broodmother 2, boss 4, arachna 4, dread 4, strider 8, robot 16, spider 16, drone 14, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, siege 3, wartank 5, gunship 4, warjet 3, flak 3, ravager 4, mender 3, reaper 4, squad 4, carrier 3, wasp 16, kite 10, manta 5, surgeon 1, bastion 1, breaker 2, mirror 3, swarmer 30",
+	"spider 16, robot 12, drone 10, strider 4, bomber 6, charger 3, phantom 3, sniper 3, oracle 2, siege 2, wartank 3, gunship 2, flak 2, ravager 2, reaper 2, mender 2, squad 2, wasp 10, kite 5, manta 2, mirror 1, swarmer 20, siphon 1, interceptor 2, mole 1",
+	"arachna 2, spider 16, robot 10, drone 8, strider 4, bomber 6, charger 4, phantom 4, jammer 2, wartank 3, warjet 2, ravager 2, reaper 2, squad 2, carrier 2, wasp 10, kite 6, manta 2, breaker 1, bastion 1, mirror 1, swarmer 20, nemesis 1, mole 2",
+	"leviathan 1, drone 14, robot 14, strider 5, sniper 4, phantom 4, oracle 3, siege 3, jammer 2, wartank 4, gunship 3, warjet 2, flak 2, raider 5, ravager 3, mender 2, reaper 3, squad 3, wasp 10, kite 6, manta 2, mirror 2, swarmer 20, interceptor 2, siphon 2, mole 2",
+	"dread 2, boss 1, robot 12, spider 12, drone 10, strider 4, bomber 6, charger 4, sniper 3, wartank 3, gunship 2, flak 2, reaper 2, squad 2, carrier 2, wasp 12, kite 6, manta 3, mirror 2, swarmer 24, mole 2, siphon 1, interceptor 2",
+	"colossus 1, spider 20, robot 14, drone 12, strider 6, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, jammer 3, siege 3, wartank 4, gunship 3, warjet 3, flak 3, ravager 3, mender 3, reaper 3, squad 3, wasp 12, kite 7, manta 3, surgeon 1, breaker 1, mirror 2, swarmer 24, nemesis 1, mole 3, siphon 2, interceptor 2",
+	"broodmother 1, boss 2, arachna 2, robot 14, drone 12, strider 5, bomber 6, phantom 4, sniper 4, siege 2, wartank 4, gunship 3, warjet 2, ravager 3, reaper 3, squad 3, carrier 3, wasp 12, kite 8, manta 3, mirror 2, swarmer 24, mole 3, interceptor 3, siphon 2",
+	"leviathan 1, colossus 1, drone 16, robot 16, spider 16, strider 6, charger 6, phantom 5, oracle 4, jammer 3, siege 4, wartank 5, gunship 4, warjet 3, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 3, wasp 14, kite 8, manta 3, mirror 3, swarmer 28, nemesis 1, mole 3, siphon 2, interceptor 3",
+	"broodmother 1, colossus 1, dread 2, boss 2, arachna 2, robot 14, spider 14, drone 12, strider 6, bomber 8, sniper 4, phantom 4, wartank 4, gunship 3, flak 3, ravager 3, reaper 3, squad 3, carrier 3, wasp 14, kite 8, manta 4, surgeon 1, bastion 1, breaker 1, mirror 3, swarmer 28, nemesis 1, mole 3, interceptor 3, siphon 2",
+	"colossus 1, leviathan 1, broodmother 1, spider 22, robot 18, drone 16, strider 8, bomber 10, charger 6, phantom 6, sniper 5, oracle 4, jammer 3, siege 4, wartank 6, gunship 4, warjet 4, flak 3, raider 6, ravager 4, mender 3, reaper 4, squad 4, wasp 16, kite 10, manta 4, mirror 3, swarmer 30, mole 4, siphon 3, interceptor 3, nemesis 1",
+	"colossus 2, leviathan 2, broodmother 2, boss 4, arachna 4, dread 4, strider 8, robot 16, spider 16, drone 14, bomber 8, charger 5, phantom 5, sniper 4, oracle 3, siege 3, wartank 5, gunship 4, warjet 3, flak 3, ravager 4, mender 3, reaper 4, squad 4, carrier 3, wasp 16, kite 10, manta 5, surgeon 1, bastion 1, breaker 2, mirror 3, swarmer 30, nemesis 2, mole 4, siphon 3, interceptor 4",
 ]
 ## Сколько врагов может быть на карте сразу. Остальные ждут в порталах:
 ## без этого на поздних волнах сервер не успевал считать бой.
@@ -235,9 +246,13 @@ var earned: int = 0
 ## под то, сколько команда вложила и как прошла прошлая волна. Числа предложил агент.
 const THREAT_LOW: float = 0.9
 const THREAT_HIGH: float = 1.6
+## С волны THREAT_LATE потолок поднимается каждую волну: к концу боя враг не отстаёт от богатой базы.
+const THREAT_LATE: int = 6
+const THREAT_GROWTH: float = 0.09
 const THREAT_HIGH_EASY: float = 1.2
 ## На сколько угроза меняется за одну волну, не больше.
 const THREAT_STEP: float = 0.08
+const THREAT_STEP_LATE: float = 0.14
 ## Сколько угрозы даёт доход сверх убийств (аванпосты, задания, обломки, грузы), если он равен доходу с убийств.
 const THREAT_WEALTH: float = 0.35
 var threat: float = 1.0
@@ -302,6 +317,7 @@ var _wished_towers: Array[Vector3] = []
 var _portal_order: Array = []
 ## Налёты между волнами. В «Двух базах» их нет.
 var _raids: Raids
+var lab: FoeLab
 var _disasters: Disasters
 var field_posts: Array[Outpost] = []
 var _post_money: float = 0.0
@@ -357,6 +373,8 @@ func _ready() -> void:
 	if not Network.is_bases:
 		_raids = Raids.new(self)
 		add_child(_raids)
+		lab = FoeLab.new(self)
+		add_child(lab)
 		_disasters = Disasters.new(self)
 		add_child(_disasters)
 		_add_field_posts()
@@ -579,7 +597,8 @@ func _add_endless_wave() -> void:
 	var extra: int = waves.size() - 8
 	var text: String = "spider %d, robot %d, drone %d, strider %d, bomber %d" % [mini(8 + extra * 2, 24), mini(6 + extra, 16), mini(4 + extra, 14), mini(1 + extra / 2, 6), mini(4 + extra, 12)]
 	text += ", sniper %d, charger %d, phantom %d, oracle %d" % [mini(1 + extra / 2, 5), mini(1 + extra / 2, 5), mini(1 + extra / 2, 6), mini(1 + extra / 3, 3)]
-	text += ", swarmer %d, mirror %d, %s 1" % [mini(16 + extra * 2, 36), mini(1 + extra / 3, 4), CHAMPIONS[waves.size() % 3]]
+	text += ", swarmer %d, mirror %d, %s 1" % [mini(16 + extra * 2, 36), mini(1 + extra / 3, 4), CHAMPIONS[waves.size() % CHAMPIONS.size()]]
+	text += ", mole %d, siphon %d, interceptor %d" % [mini(2 + extra / 3, 6), mini(1 + extra / 4, 4), mini(2 + extra / 3, 6)]
 	text += ", squad %d, siege %d, jammer %d" % [mini(2 + extra / 3, 4), mini(1 + extra / 2, 5), mini(1 + extra / 3, 3)]
 	text += ", ravager %d, mender %d, reaper %d" % [mini(1 + extra / 2, 5), mini(1 + extra / 3, 3), mini(1 + extra / 2, 5)]
 	text += ", wartank %d, gunship %d, flak %d, raider %d, warjet %d" % [mini(2 + extra / 3, 5), mini(1 + extra / 3, 4), mini(1 + extra / 4, 3), mini(3 + extra / 2, 8), mini(1 + extra / 4, 3)]
@@ -604,6 +623,8 @@ func _scale_count(kind: String, count: int, number: int = 1) -> int:
 	# Носителей больше не становится: каждый и так приводит своё звено.
 	if kind in BOSSES or kind in CHAMPIONS or kind == "carrier":
 		return count
+	if kind in RARE:
+		return count + maxi(get_tree().get_nodes_in_group("player").size() - 1, 0)
 	# Отрядов за каждого товарища на один больше, зато они не раздуваются.
 	if kind == "squad":
 		return count + maxi(get_tree().get_nodes_in_group("player").size() - 1, 0)
@@ -634,12 +655,30 @@ func _get_parts(index: int) -> PackedStringArray:
 	var parts: PackedStringArray = waves[index].split(", ")
 	var only: Array = WaveTwist.get_value(twist, "only", []) if index == wave else []
 	if only.is_empty():
-		return parts
+		return _add_hunters(parts, index)
 	var kept: PackedStringArray = []
 	for part: String in parts:
 		if part.get_slice(" ", 0) in only:
 			kept.append(part)
-	return kept if not kept.is_empty() else parts
+	return _add_hunters(kept if not kept.is_empty() else parts, index)
+
+
+## Кого враг добавил сам: ответ разведки (FoeLab) и особой волны.
+func _add_hunters(parts: PackedStringArray, index: int) -> PackedStringArray:
+	if index != wave or lab == null:
+		return parts
+	var more: Dictionary = lab.get_hunters()
+	var from_twist: Dictionary = WaveTwist.get_value(twist, "extra", {})
+	for kind: String in from_twist:
+		more[kind] = more.get(kind, 0) + from_twist[kind]
+	for i in parts.size():
+		var kind: String = parts[i].get_slice(" ", 0)
+		if more.has(kind):
+			parts[i] = "%s %d" % [kind, parts[i].get_slice(" ", 1).to_int() + more[kind]]
+			more.erase(kind)
+	for kind: String in more:
+		parts.append("%s %d" % [kind, more[kind]])
+	return parts
 
 
 ## Превращает строку в список видов: босс первым, остальные вперемешку.
@@ -659,6 +698,8 @@ func _read_wave(text: String, number: int = 1) -> Array[String]:
 
 func _schedule_next_wave() -> void:
 	_wait_for_wave(first_delay if wave == 0 else wave_delay)
+	if lab and wave > 0:
+		lab.study(wave + 1)
 	twist = _pick_twist()
 	_open_next_portals()
 	_raids.plan(wave)
@@ -675,7 +716,11 @@ func _wait_for_wave(time: float) -> void:
 
 ## В «Двух базах» волн нет, поэтому и условий нет.
 func _pick_twist() -> int:
-	return WaveTwist.pick(wave + 1, _has_boss(waves[wave]), twist)
+	var kind: int = WaveTwist.pick(wave + 1, _has_boss(waves[wave]), twist)
+	# «Эволюция» без вывода разведки ничего не меняет, а награду платит.
+	if kind == WaveTwist.Kind.EVOLUTION and (lab == null or lab.source <= 0):
+		return WaveTwist.Kind.ASSAULT if twist != WaveTwist.Kind.ASSAULT and wave + 1 >= WaveTwist.KINDS[WaveTwist.Kind.ASSAULT].from else WaveTwist.Kind.NONE
+	return kind
 
 
 func _has_boss(text: String) -> bool:
@@ -719,18 +764,19 @@ func _update_threat() -> void:
 			_form += 0.1
 		elif lost > 0.12 or _wave_deaths >= heroes * 2:
 			_form -= 0.15
-		_form = clampf(_form, -0.2, 0.3)
+		_form = clampf(_form, -0.2, 0.3 + THREAT_GROWTH * maxi(wave - THREAT_LATE, 0))
 	_wave_core = core.health.current
 	_wave_deaths = 0
 	_wave_lost = 0.0
 	# Вложенное — это потраченное: сколько пришло минус сколько лежит. Сравниваем с тем, что дают
 	# одни убийства и награда за волну: кто тратит ровно столько, получает обычных врагов.
-	var plain: float = maxf(_kill_income + credits_per_wave * wave, 300.0)
+	# Надбавка за награду — тоже сила: без неё богатая команда выглядела бы обычной.
+	var plain: float = maxf(_kill_income / (1.0 + _get_team_bonus("bounty", Team.BLUE)) + credits_per_wave * wave, 300.0)
 	var spent: float = maxf(start_credits + earned - credits, 0.0)
 	var extra: float = clampf(spent / plain - 1.0, 0.0, 1.5)
-	var top: float = THREAT_HIGH_EASY if Difficulty.level < Difficulty.NORMAL else THREAT_HIGH
+	var top: float = THREAT_HIGH_EASY if Difficulty.level < Difficulty.NORMAL else THREAT_HIGH + THREAT_GROWTH * maxi(wave - THREAT_LATE, 0)
 	var before: float = threat
-	threat = move_toward(threat, clampf(1.0 + THREAT_WEALTH * extra + _form, THREAT_LOW, top), THREAT_STEP)
+	threat = move_toward(threat, clampf(1.0 + THREAT_WEALTH * extra + _form, THREAT_LOW, top), THREAT_STEP_LATE if wave >= THREAT_LATE else THREAT_STEP)
 	if wave > 0 and absf(threat - before) > 0.005:
 		_tell_threat.rpc(roundi(threat * 100.0), threat > before)
 
@@ -950,6 +996,8 @@ func _send_robot(kind: String, point: Vector3) -> Robot:
 		# С 10-й волны элитные ещё и крепче.
 		if wave >= VETERAN_WAVE:
 			robot.health.maximum = roundi(robot.health.maximum * VETERAN_HEALTH)
+	if lab:
+		lab.equip(robot)
 	robot.health.restore()
 	robot.health.died.connect(_pay_bounty.bind(robot))
 	if kind in BOSSES:
@@ -1751,6 +1799,8 @@ func stop_match() -> void:
 		_raids.reset()
 	if _disasters and Network.is_host():
 		_disasters.reset()
+	if lab and Network.is_host():
+		lab.reset()
 	_reset_posts()
 	get_tree().call_group("rovers", "reset")
 	get_tree().call_group("supplies", "queue_free")
@@ -1774,7 +1824,7 @@ func describe_battle() -> Dictionary:
 	var passed: int = wave if is_preparing() else wave - 1
 	return {
 		"kind": Network.get_kind(), "difficulty": Difficulty.level, "wave": passed, "rest": rest, "is_endless": is_endless,
-		"score": score, "credits": credits, "kills": kills, "hero_kills": hero_kills, "earned": earned, "fight_time": fight_time, "threat": threat, "kill_income": _kill_income, "form": _form,
+		"score": score, "credits": credits, "kills": kills, "hero_kills": hero_kills, "earned": earned, "fight_time": fight_time, "threat": threat, "kill_income": _kill_income, "form": _form, "lab": lab.describe() if lab else [-1, 0],
 		"twist": twist, "portals": open_portals, "portal_order": _portal_order, "sites": _sites, "met": _met,
 		"strike_time": strike_times[0], "power_time": power_time, "ammo_time": ammo_time,
 		"core": [core.health.current, core.health.maximum], "guard": core.guard.describe(), "town": core.town.describe(),
@@ -1843,6 +1893,8 @@ func resume_battle(state: Dictionary) -> void:
 	threat = state.get("threat", 1.0)
 	_kill_income = state.get("kill_income", earned)
 	_form = state.get("form", 0.0)
+	if lab:
+		lab.restore(state.get("lab", [-1, 0]))
 	_wave_core = -1
 	fight_time = state.fight_time
 	score = state.score
@@ -2302,6 +2354,8 @@ func _receive_state(cores: Array, list: Array, extra: Dictionary) -> void:
 	for tower: Array in list:
 		_add_tower.callv(tower)
 	MapRuin.restore(get_tree(), extra.ruin)
+	if lab:
+		lab.restore(extra.get("lab", [-1, 0]))
 	# Вошли посреди задания: ставим его сразу, остальное пришлёт сервер.
 	if extra.mission:
 		_start_mission.callv(extra.mission)
@@ -2319,7 +2373,7 @@ func _describe_extra() -> Dictionary:
 		guards[home.team] = home.guard.describe()
 		towns[home.team] = home.town.describe()
 	var mission: Mission = get_mission()
-	return {"difficulty": Difficulty.level, "guards": guards, "towns": towns, "ruin": MapRuin.describe(get_tree()), "mission": mission.describe() if mission else []}
+	return {"difficulty": Difficulty.level, "guards": guards, "towns": towns, "ruin": MapRuin.describe(get_tree()), "mission": mission.describe() if mission else [], "lab": lab.describe() if lab else [-1, 0]}
 
 
 func get_progress_text() -> String:

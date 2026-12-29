@@ -265,7 +265,7 @@ func _hurt_robots(point: Vector3, radius: float, damage: int, share: float, gian
 			continue
 		var is_giant: bool = robot is Boss or not robot.is_head_deadly
 		robot.knock_back(point)
-		robot.take_damage(giant_damage if is_giant else damage + roundi(robot.health.maximum * share))
+		Robot.hurt_from(Robot.Hurt.OTHER, robot, giant_damage if is_giant else damage + roundi(robot.health.maximum * share))
 
 
 func _hurt_structures(point: Vector3, radius: float, tower_damage: int, core_damage: int, stun: float = 0.0) -> void:
@@ -478,13 +478,13 @@ func _spin_robots(eye: Vector3, core: float, pull_reach: float) -> void:
 			# В столбе враг кружит и поднимается, а наверху его выбрасывает наружу.
 			if robot.global_position.y - eye.y < TORNADO_TOP:
 				robot.hurl(around * 16.0 - way.normalized() * 5.0 + Vector3.UP * 14.0, TORNADO_TICK + 0.15)
-				robot.take_damage(maxi(1, roundi(robot.health.maximum * TORNADO_ROBOT_SHARE)))
+				Robot.hurt_from(Robot.Hurt.OTHER, robot, maxi(1, roundi(robot.health.maximum * TORNADO_ROBOT_SHARE)))
 			else:
 				robot.hurl(around * 10.0 + way.normalized() * 22.0 + Vector3.UP * 3.0, 2.4)
 				robot.set_meta(&"thrown", Time.get_ticks_msec() + 6000)
-				robot.take_damage(TORNADO_ROBOT_DAMAGE + roundi(robot.health.maximum * 0.3))
+				Robot.hurt_from(Robot.Hurt.OTHER, robot, TORNADO_ROBOT_DAMAGE + roundi(robot.health.maximum * 0.3))
 			continue
-		robot.take_damage(TORNADO_ROBOT_DAMAGE / 2)
+		Robot.hurt_from(Robot.Hurt.OTHER, robot, TORNADO_ROBOT_DAMAGE / 2)
 
 
 ## Малый вихрь подбрасывает и отшвыривает, но не затягивает.
@@ -498,7 +498,7 @@ func _toss_robots(spot: Vector3) -> void:
 		var out: Vector3 = way.normalized() if way.length() > 0.1 else Vector3.RIGHT
 		robot.hurl(out * 9.0 + Vector3.UP * 11.0, 0.5)
 		robot.set_meta(&"thrown", Time.get_ticks_msec() + 2500)
-		robot.take_damage(SATELLITE_DAMAGE + roundi(robot.health.maximum * 0.05))
+		Robot.hurt_from(Robot.Hurt.OTHER, robot, SATELLITE_DAMAGE + roundi(robot.health.maximum * 0.05))
 
 
 ## Куда упадёт обломок: чаще во врагов рядом, иногда в героя или башню.
@@ -742,7 +742,7 @@ func _burn(delta: float) -> void:
 		if Network.is_host():
 			for robot: Robot in get_tree().get_nodes_in_group("enemies"):
 				if robot.health.is_alive() and not robot.is_flying and robot.global_position.distance_to(point) < FIRE_RADIUS:
-					robot.take_damage(3)
+					Robot.hurt_from(Robot.Hurt.OTHER, robot, 3)
 		if Network.mode != Network.Mode.SERVER and int(_fires[i].left * 2.0) % 2 == 0:
 			_hit_hero(point, FIRE_RADIUS, 1, Kind.METEORS, 0.0)
 

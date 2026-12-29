@@ -155,7 +155,7 @@ func _wash() -> void:
 		var is_giant: bool = robot is Boss or not robot.is_head_deadly
 		robot.chill(CHILL, CHILL_TIME)
 		robot.knock_back(robot.global_position - _get_course(robot.global_position) * 3.0)
-		robot.take_damage(roundi(robot.health.maximum * GIANT_SHARE) + GIANT_DAMAGE if is_giant else DAMAGE + roundi(robot.health.maximum * SHARE))
+		Robot.hurt_from(Robot.Hurt.OTHER, robot, roundi(robot.health.maximum * GIANT_SHARE) + GIANT_DAMAGE if is_giant else DAMAGE + roundi(robot.health.maximum * SHARE))
 
 
 func _is_under(point: Vector3) -> bool:

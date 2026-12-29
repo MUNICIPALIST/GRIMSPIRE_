@@ -149,11 +149,11 @@ func _process(delta: float) -> void:
 	var is_zoomed: bool = Input.is_action_pressed("aim")
 	_camera.fov = lerpf(_camera.fov, ZOOM_FOV if is_zoomed else FOV, minf(delta * 10.0, 1.0))
 	_camera.global_transform = Transform3D(Basis.from_euler(Vector3(_pitch, _yaw, 0.0)), _train.get_car_place(0) + Vector3.UP * EYE_HEIGHT)
-	if Input.is_action_pressed("shoot") and _train.shot_wait <= 0.0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if Input.is_action_pressed("shoot") and _train.shot_wait <= 0.0 and not _train.is_halted() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# Сначала просьба: ведущий бой сам проверяет срок.
 		_train.request_fire(_find_point())
 		_train.shot_wait = ArmoredTrain.SHOT_INTERVAL
-	var wait: String = tr("готов") if _train.shot_wait <= 0.0 else "%.1f" % _train.shot_wait
+	var wait: String = tr("рельсы взорваны, %d с") % ceili(_train.halt_time) if _train.is_halted() else tr("готов") if _train.shot_wait <= 0.0 else "%.1f" % _train.shot_wait
 	_label.text = tr("БРОНЕПОЕЗД   главный калибр: %s   ход: %s\nЛКМ огонь   ПКМ прицел   W / S ход   J выйти") % [wait, tr(DRIVE_NAMES[_drive])]
 
 

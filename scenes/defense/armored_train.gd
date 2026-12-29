@@ -60,6 +60,8 @@ var ring_wait: float = RING_INTERVAL
 var lance_wait: float = 0.0
 ## Путь носа поезда вдоль рельса, метров. У игроков подтягивается к серверному.
 var way: float = 0.0
+## Сколько ещё поезд стоит: крот взорвал рельсы. Пушки в это время молчат.
+var halt_time: float = 0.0
 
 var _gun_time: float = 0.0
 var _next_gun: int = 0
@@ -92,6 +94,8 @@ func _ready() -> void:
 func set_part(item: String, level: int) -> void:
 	if item == "train":
 		rank = clampi(level, 0, 1)
+		if rank == 0:
+			halt_time = 0.0
 		if rank == 0 and gunner != 0 and Network.is_host():
 			_set_gunner.rpc(0)
 	elif parts.has(item):
@@ -105,6 +109,26 @@ func set_part(item: String, level: int) -> void:
 		return
 	if Network.mode != Network.Mode.SERVER:
 		_show_turrets()
+
+
+## Крот подорвал путь. Решает ведущий бой.
+func halt(time: float) -> void:
+	_show_halt.rpc(time)
+
+
+func is_halted() -> bool:
+	return halt_time > 0.0
+
+
+@rpc("authority", "call_local", "reliable")
+func _show_halt(time: float) -> void:
+	halt_time = clampf(time, 0.0, 60.0)
+	_sync_time = 0.0
+	if Network.mode == Network.Mode.SERVER:
+		return
+	for i in 4:
+		Blast.burst(self, get_car_place(i * 2) + Vector3.UP * 2.0, 1.2)
+	get_tree().call_group("hud", "show_news", tr("Рельсы взорваны: бронепоезд встал на %d с") % roundi(time), Color(1.0, 0.45, 0.3))
 
 
 ## Ступень модуля. Без самого поезда модулей нет.
@@ -127,11 +151,12 @@ func _physics_process(delta: float) -> void:
 		way = fposmod(way + speed * delta, TAU * SkyLife.RAIL_RADIUS)
 	shot_wait = maxf(shot_wait - delta, 0.0)
 	lance_wait = maxf(lance_wait - delta, 0.0)
+	halt_time = maxf(halt_time - delta, 0.0)
 	if not Network.is_host():
 		if get_part("train_ring") > 0:
 			ring_wait = maxf(ring_wait - delta, 0.0)
 		return
-	var wish: float = SkyLife.TRAIN_SPEED * (_drive if gunner != 0 else 1.0)
+	var wish: float = SkyLife.TRAIN_SPEED * (_drive if gunner != 0 else 1.0) if halt_time <= 0.0 else 0.0
 	if not is_equal_approx(speed, wish):
 		speed = move_toward(speed, wish, DRIVE_PULL * delta)
 		_sync_time = minf(_sync_time, 0.25)
@@ -143,7 +168,7 @@ func _physics_process(delta: float) -> void:
 	if _seat_check <= 0.0:
 		_seat_check = 1.0
 		_check_gunner()
-	if rank <= 0:
+	if rank <= 0 or halt_time > 0.0:
 		return
 	if get_part("train_field") > 0:
 		_update_field(delta)
@@ -161,7 +186,7 @@ func _physics_process(delta: float) -> void:
 		var victim: Robot = _find_victim(from, GUN_RANGE, false)
 		if victim:
 			var point: Vector3 = victim.global_position + Vector3.UP * victim.aim_height
-			victim.take_damage(GUN_DAMAGE[get_part("train_guns")])
+			Robot.hurt_from(Robot.Hurt.TRAIN, victim, GUN_DAMAGE[get_part("train_guns")])
 			_show_shot.rpc(_next_gun, point)
 	_cannon_time -= delta
 	if _cannon_time <= 0.0:
@@ -174,7 +199,7 @@ func _physics_process(delta: float) -> void:
 		var point: Vector3 = victim.global_position
 		for robot: Robot in get_tree().get_nodes_in_group("enemies"):
 			if robot.health.is_alive() and robot.team != Team.BLUE and robot.global_position.distance_to(point) < CANNON_RADIUS + robot.body_half_width:
-				robot.take_damage(CANNON_DAMAGE if robot == victim else CANNON_DAMAGE / 2)
+				Robot.hurt_from(Robot.Hurt.TRAIN, robot, CANNON_DAMAGE if robot == victim else CANNON_DAMAGE / 2)
 		_show_cannon.rpc(point, false)
 
 
@@ -243,7 +268,7 @@ func _update_ring(delta: float) -> void:
 		return
 	ring_wait = RING_INTERVAL
 	for robot: Robot in foes:
-		robot.take_damage(RING_DAMAGE)
+		Robot.hurt_from(Robot.Hurt.TRAIN, robot, RING_DAMAGE)
 	_show_ring.rpc(way)
 
 
@@ -260,7 +285,7 @@ func _update_lance(delta: float) -> void:
 	var to: Vector3 = victim.global_position + Vector3.UP * victim.aim_height
 	var line: Vector3 = (to - from).normalized()
 	var end: Vector3 = from + line * (from.distance_to(to) + 40.0)
-	victim.take_damage(LANCE_DAMAGE)
+	Robot.hurt_from(Robot.Hurt.TRAIN, victim, LANCE_DAMAGE)
 	var count: int = 1
 	for robot: Robot in get_tree().get_nodes_in_group("enemies"):
 		if count >= LANCE_LIMIT or robot == victim or not robot.health.is_alive() or robot.team == Team.BLUE:
@@ -269,7 +294,7 @@ func _update_lance(delta: float) -> void:
 		var along: float = clampf((at - from).dot(line), 0.0, from.distance_to(end))
 		if at.distance_to(from + line * along) < LANCE_WIDTH + robot.body_half_width:
 			count += 1
-			robot.take_damage(LANCE_DAMAGE / 2)
+			Robot.hurt_from(Robot.Hurt.TRAIN, robot, LANCE_DAMAGE / 2)
 	_show_lance.rpc(end)
 
 
@@ -375,7 +400,7 @@ func _ask_fire(point: Vector3) -> void:
 
 func _take_fire(peer: int, point: Vector3) -> void:
 	# Запас в 0,15 с: игрок считает срок сам и может прийти чуть раньше.
-	if peer != gunner or rank <= 0 or shot_wait > 0.15 or not point.is_finite():
+	if peer != gunner or rank <= 0 or halt_time > 0.0 or shot_wait > 0.15 or not point.is_finite():
 		return
 	var from: Vector3 = get_car_place(0)
 	if point.distance_to(from) > SHOT_RANGE + 20.0:

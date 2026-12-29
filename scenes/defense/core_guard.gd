@@ -244,7 +244,7 @@ func _shoot_guards() -> void:
 		if get_world_3d().direct_space_state.intersect_ray(wall):
 			continue
 		points.append(robot.get_aim_point())
-		robot.take_damage(GUARD_DAMAGE[levels.guards])
+		Robot.hurt_from(Robot.Hurt.BASE, robot, GUARD_DAMAGE[levels.guards])
 	if points:
 		_show_shots.rpc(points)
 
@@ -266,7 +266,7 @@ func _strike_pulse() -> void:
 		robot.chill(0.4, 3.0)
 		if Network.is_host():
 			robot.knock_back(global_position)
-			robot.take_damage(PULSE_DAMAGE[levels.wave])
+			Robot.hurt_from(Robot.Hurt.BASE, robot, PULSE_DAMAGE[levels.wave])
 
 
 func _show_orbs(count: int) -> void:

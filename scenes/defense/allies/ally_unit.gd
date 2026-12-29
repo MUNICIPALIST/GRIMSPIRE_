@@ -125,7 +125,7 @@ func _shoot(target: Robot, eye: Vector3, amount: float) -> Vector3:
 	if hit and hit.collider is EnergyDome:
 		hit.collider.absorb(get_damage(amount))
 		return hit.position
-	target.take_damage(get_damage(amount))
+	Robot.hurt_from(Robot.Hurt.SQUAD, target, get_damage(amount))
 	return point
 
 

@@ -39,7 +39,7 @@ func _strike() -> void:
 		var offset: Vector3 = robot.global_position - global_position
 		# Луч бьёт сверху, поэтому достаёт и летающих.
 		if Network.is_host() and Vector2(offset.x, offset.z).length() < RADIUS and robot.team != team and robot.health.is_alive() and not EnergyDome.is_covered(get_tree(), place, robot.get_aim_point(), team):
-			robot.take_damage(DAMAGE)
+			Robot.hurt_from(Robot.Hurt.OTHER, robot, DAMAGE)
 	if Network.is_host():
 		Team.hurt_others(get_tree(), place, RADIUS, team, Team.MAX_HERO_HIT, DAMAGE, 0)
 		Cover.hurt_all(get_tree(), global_position + Vector3.UP, RADIUS * 0.85, RUIN)

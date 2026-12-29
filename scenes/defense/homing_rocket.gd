@@ -12,6 +12,8 @@ const MAX_SPEED: float = 30.0
 var is_real: bool = true
 var team: int = Team.BLUE
 var damage: int = 5
+## Чей это урон, см. FoeLab.
+var source: Robot.Hurt = Robot.Hurt.HERO
 var radius: float = RADIUS
 ## Больше нуля — ракета врага: ранит героев и башни.
 var hero_damage: int = 0
@@ -118,7 +120,7 @@ func _explode(place: Vector3) -> void:
 		for node: Node in get_tree().get_nodes_in_group("enemies"):
 			var robot := node as Robot
 			if robot and robot.team != team and robot.health.is_alive() and not EnergyDome.is_covered(get_tree(), place, robot.get_aim_point(), team) and robot.get_aim_point().distance_to(place) < radius + (1.5 if not robot.is_head_deadly else 0.0):
-				robot.take_damage(damage)
+				Robot.hurt_from(source, robot, damage)
 		if hero_damage > 0:
 			Team.hurt_by_mob(get_tree(), place, radius, team, hero_damage, shooter_title)
 		else:

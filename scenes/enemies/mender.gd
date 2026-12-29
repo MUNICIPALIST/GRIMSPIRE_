@@ -15,7 +15,7 @@ const BUILD_WAIT: float = 11.0
 const MEMORY: float = 9.0
 const COLOR := Color(0.25, 1.0, 0.4, 0.75)
 ## Кого собрать нельзя: слишком сильные и те, кто взорвался.
-const NOT_REPAIRED: Array[String] = ["boss", "arachna", "dread", "ravager", "mender", "bomber", "siege", "surgeon", "bastion", "breaker", "mirror", "swarmer", "colossus", "broodmother", "leviathan", "carrier"]
+const NOT_REPAIRED: Array[String] = ["boss", "arachna", "dread", "ravager", "mender", "bomber", "siege", "surgeon", "bastion", "breaker", "mirror", "nemesis", "mole", "siphon", "swarmer", "colossus", "broodmother", "leviathan", "carrier"]
 
 ## Как далеко лечит, какую долю здоровья за шаг и скольких сразу.
 @export var heal_range: float = HEAL_RANGE

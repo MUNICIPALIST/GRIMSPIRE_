@@ -477,7 +477,7 @@ func _fire_cannon(point: Vector3) -> void:
 	for robot: Robot in get_tree().get_nodes_in_group("enemies"):
 		if robot.team != _core.team and robot.health.is_alive() and robot.global_position.distance_to(point) < CANNON_RADIUS:
 			robot.knock_back(point)
-			robot.take_damage(roundi(CANNON_DAMAGE * float(Turret.boosts[_core.team].get("damage", 1.0))))
+			Robot.hurt_from(Robot.Hurt.BASE, robot, roundi(CANNON_DAMAGE * float(Turret.boosts[_core.team].get("damage", 1.0))))
 	Team.hurt_others(get_tree(), point, CANNON_RADIUS, _core.team, 3, CANNON_DAMAGE, 0)
 
 
@@ -523,7 +523,7 @@ func sweep_laser(point: Vector3) -> void:
 				var reach: float = LASER_WIDTH if not robot.is_flying else 0.0
 				if place.distance_to(near) < reach or place.distance_to(spot * Vector3(1, 0, 1)) < LASER_WIDTH * 1.6:
 					# Великанов и боссов луч жжёт вполсилы: иначе Титан сгорал бы за один залп.
-					robot.take_damage(damage if robot.is_head_deadly else damage / 2)
+					Robot.hurt_from(Robot.Hurt.BASE, robot, damage if robot.is_head_deadly else damage / 2)
 					if place.distance_to(spot * Vector3(1, 0, 1)) < LASER_WIDTH * 1.6:
 						robot.knock_back(spot - way * 2.0)
 			Team.hurt_others(get_tree(), spot, LASER_WIDTH * 1.6, _core.team, 2, damage, 0)

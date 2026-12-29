@@ -14,6 +14,8 @@ signal called_help(count: int)
 ## Расстояние между зарядами.
 @export var bolt_spacing: float = 0.8
 ## Больше нуля — летает на этой высоте.
+## Как быстро летающий набирает и теряет высоту.
+@export var climb_speed: float = 5.0
 @export var hover_height: float = 0.0
 ## Не отвлекается на героя, идёт ломать башни и базу.
 @export var ignores_heroes: bool = false
@@ -95,7 +97,7 @@ func _physics_process(delta: float) -> void:
 	if state != State.DEAD:
 		if is_flying and Network.is_host():
 			var height: float = hover_height + sin(_age * 2.0) * 0.4
-			var climb: float = 5.0
+			var climb: float = climb_speed
 			if Network.is_dam:
 				# Над каньоном летают поверх скал, а не сквозь них.
 				var ahead: Vector3 = global_position + velocity * Vector3(1.4, 0.0, 1.4)

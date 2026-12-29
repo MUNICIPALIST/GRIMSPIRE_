@@ -241,7 +241,7 @@ func _crash() -> void:
 	Team.hurt_by_mob(get_tree(), point, FALL_RADIUS, team, FALL_DAMAGE, get_title())
 	for other: Robot in get_tree().get_nodes_in_group("enemies"):
 		if other != self and other.health.is_alive() and not other.is_flying and other.global_position.distance_to(point) < FALL_RADIUS * 0.7:
-			other.take_damage(FALL_DAMAGE * 4)
+			hurt_from(Hurt.OTHER, other, FALL_DAMAGE * 4)
 
 
 func _physics_process(delta: float) -> void:

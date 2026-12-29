@@ -367,7 +367,8 @@ func _hurt(victim: Object, hit: Hit) -> void:
 			# Взрыв сначала толкает: тогда и погибший отлетит.
 			if hit.part == Robot.Part.BLAST:
 				victim.feel_hit(hit.part, hit.push, damage)
-			victim.take_damage(damage)
+			var pilot: Player = Player.find_local(get_tree()) if victim is Robot else null
+			Robot.hurt_from(Robot.Hurt.VEHICLE if pilot and pilot.vehicle else Robot.Hurt.HERO, victim, damage)
 			if victim is Robot and hit.part != Robot.Part.BLAST:
 				victim.feel_hit(hit.part, hit.push, damage)
 	if victim is Robot:

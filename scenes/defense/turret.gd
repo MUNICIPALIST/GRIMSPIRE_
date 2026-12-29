@@ -743,7 +743,7 @@ func _shoot_ray(pierce: int, material: Material, width: float) -> void:
 			if hit.collider is Player:
 				hit.collider.take_damage(_get_hero_damage(), Player.Source.SHOT, _get_hero_title())
 			else:
-				hit.collider.take_damage(power)
+				Robot.hurt_from(_get_source(), hit.collider, power)
 		if first == null and hit.collider is AnimatableBody3D:
 			first = hit.collider.get("robot")
 		exclude.append(hit.rid)
@@ -788,6 +788,7 @@ func _launch_shell() -> void:
 	for i in count:
 		var shell: MortarShell = MortarShell.create()
 		shell.is_real = _is_real()
+		shell.source = _get_source()
 		shell.team = team
 		shell.radius = MortarShell.RADIUS * get_trait("blast")
 		shell.flight_time = MortarShell.FLIGHT_TIME + i * 0.12
@@ -853,6 +854,15 @@ func _burn() -> void:
 	_hurt(victim, power)
 
 
+## Чей это урон для «Разведки врага». За пультом игрок — урон его собственный, броня против башен не спасёт.
+func _get_source() -> Robot.Hurt:
+	if driver != 0:
+		return Robot.Hurt.HERO
+	if is_fixed:
+		return Robot.Hurt.BASE
+	return Robot.Hurt.SUPER if kind in SUPER else Robot.Hurt.TURRET
+
+
 func _hurt(victim: Object, power: int) -> void:
 	# Под куполом зеркальщика супер-башни бессильны.
 	if kind in SUPER and victim is Robot and _is_mirrored(victim):
@@ -860,7 +870,7 @@ func _hurt(victim: Object, power: int) -> void:
 	if victim is Player:
 		victim.take_damage(_get_hero_damage(), Player.Source.SHOT, _get_hero_title())
 	elif victim.has_method("take_damage"):
-		victim.take_damage(power)
+		Robot.hurt_from(_get_source(), victim, power)
 	elif victim is Structure and is_manual and Network.is_bases:
 		victim.hit_by_player(power)
 
@@ -911,6 +921,7 @@ func _launch_rockets() -> void:
 			victims.append(victim)
 	for i in count:
 		var rocket := HomingRocket.new()
+		rocket.source = _get_source()
 		rocket.is_real = _is_real()
 		rocket.team = team
 		rocket.damage = _get_damage(DAMAGE[kind])
@@ -939,7 +950,7 @@ func _chill() -> void:
 			continue
 		robot.chill(0.6 - 0.1 * level, CHILL_TIME)
 		if _is_real():
-			robot.take_damage(_get_damage(DAMAGE[kind] * (3 if is_manual else 1)))
+			Robot.hurt_from(_get_source(), robot, _get_damage(DAMAGE[kind] * (3 if is_manual else 1)))
 
 
 ## Куда смотрит ствол. В гнезде на стене базы башня уменьшена, поэтому длину приводим к единице:

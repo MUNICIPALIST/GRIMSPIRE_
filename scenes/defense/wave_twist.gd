@@ -4,11 +4,12 @@ extends RefCounted
 ## в метель не видно врагов издалека, рой требует взрывов, броня — точности.
 ## Условие выбирает сервер, номер приходит всем в DefenseWaves.twist.
 
-enum Kind { NONE, BLIZZARD, SWARM, ARMOR, RUSH, NIGHT, TREASURE, AIR, GIANTS, PINCER }
+enum Kind { NONE, BLIZZARD, SWARM, ARMOR, RUSH, NIGHT, TREASURE, AIR, GIANTS, PINCER, TUNNEL, EVOLUTION, ASSAULT }
 
 ## Название, подсказка игроку и числа. Чего нет в списке — то обычное.
 ## count, health, speed — множители; tower_range — дальность башен;
 ## reward — на сколько больше кредитов за врагов; only — кто остаётся в волне;
+## extra — кого добавить; adapted — у какой доли броня разведки (FoeLab);
 ## from — с какой волны; with_boss — годится для волны с боссом; rear — открыты все ворота.
 const KINDS: Dictionary[Kind, Dictionary] = {
 	Kind.NONE: {"title": "", "hint": ""},
@@ -49,6 +50,18 @@ const KINDS: Dictionary[Kind, Dictionary] = {
 	Kind.PINCER: {
 		"title": "Клещи", "hint": "Враги идут со всех сторон: открыты все ворота, и ближние тоже",
 		"rear": true, "reward": 0.2, "from": 4, "with_boss": true, "color": Color(1.0, 0.4, 0.7),
+	},
+	Kind.TUNNEL: {
+		"title": "Подкоп", "hint": "Кроты роют к твоим лучшим башням. Встречай их там, где вылезут. За врагов +20%",
+		"extra": {"mole": 4}, "reward": 0.2, "from": 7, "with_boss": true, "color": Color(0.85, 0.65, 0.35),
+	},
+	Kind.EVOLUTION: {
+		"title": "Эволюция", "hint": "Броня против главного оружия прошлой волны почти у всех. Бей другим! За врагов +40%",
+		"adapted": 0.9, "reward": 0.4, "from": 8, "with_boss": true, "color": Color(0.8, 0.45, 1.0),
+	},
+	Kind.ASSAULT: {
+		"title": "Штурм", "hint": "Со всех сторон, быстро и с элитой. Готовь всё, что есть. За врагов +30%",
+		"rear": true, "count": 1.25, "speed": 1.12, "elite": 0.15, "extra": {"siphon": 1, "interceptor": 1}, "reward": 0.3, "from": 10, "with_boss": true, "color": Color(1.0, 0.35, 0.25),
 	},
 }
 

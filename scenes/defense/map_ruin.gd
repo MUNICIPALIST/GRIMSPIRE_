@@ -392,7 +392,7 @@ func _drop_stacked(broken: PackedInt32Array) -> void:
 func _crush(building: Building) -> void:
 	for robot: Robot in get_tree().get_nodes_in_group("enemies"):
 		if robot.health.is_alive() and not robot.is_flying and building.has_inside(robot.global_position):
-			robot.take_damage(COLLAPSE_DAMAGE)
+			Robot.hurt_from(Robot.Hurt.OTHER, robot, COLLAPSE_DAMAGE)
 	for hero: Player in get_tree().get_nodes_in_group("player"):
 		if hero.health.is_alive() and building.has_inside(hero.global_position):
 			hero.take_damage(4, Player.Source.OTHER, "Обвал здания")

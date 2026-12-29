@@ -585,6 +585,7 @@ func _launch_volley(paths: Array[NodePath], is_real: bool) -> void:
 			continue
 		var rocket := HomingRocket.new()
 		rocket.is_real = is_real
+		rocket.source = Robot.Hurt.BASE
 		rocket.team = get_team()
 		rocket.damage = roundi(VOLLEY_DAMAGE[town.level - FIRST_LEVEL] * float(Turret.boosts[get_team()].get("damage", 1.0)))
 		rocket.target = robot
@@ -692,7 +693,7 @@ func _use_power(id: String, point: Vector3, who: NodePath, luck: int) -> void:
 				robot.chill(0.35, 4.0)
 				if is_host:
 					robot.knock_back(town.global_position)
-					robot.take_damage(roundi(WAVE_DAMAGE[town.level - FIRST_LEVEL] * boost))
+					Robot.hurt_from(Robot.Hurt.BASE, robot, roundi(WAVE_DAMAGE[town.level - FIRST_LEVEL] * boost))
 		"rush":
 			Turret.rushes[team] = RUSH_SPEED
 			_rush_time = RUSH_TIME
@@ -732,6 +733,7 @@ func _start_barrage(point: Vector3, luck: int, damage: int) -> void:
 		var spot: Vector3 = point + Vector3.FORWARD.rotated(Vector3.UP, dice.randf() * TAU) * sqrt(dice.randf()) * BARRAGE_RADIUS
 		var shell: MortarShell = MortarShell.create()
 		shell.is_real = Network.is_host()
+		shell.source = Robot.Hurt.BASE
 		shell.team = get_team()
 		shell.radius = 3.6
 		shell.ruin_damage = 60

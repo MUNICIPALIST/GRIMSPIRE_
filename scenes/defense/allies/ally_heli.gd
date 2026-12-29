@@ -123,6 +123,7 @@ func show_shot(points: PackedVector3Array) -> void:
 func show_volley(point: Vector3, target: Robot) -> void:
 	for i in VOLLEY:
 		var rocket := HomingRocket.new()
+		rocket.source = Robot.Hurt.SQUAD
 		rocket.is_real = Network.is_host()
 		rocket.team = team
 		rocket.damage = get_damage(ROCKET_DAMAGE)

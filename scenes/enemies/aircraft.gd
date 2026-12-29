@@ -40,7 +40,7 @@ func _add_parts(shown: Node3D) -> void:
 	shown.add_child(_body)
 	if Network.mode == Network.Mode.SERVER:
 		return
-	var kit: Node = (load(KIT_PATH) as PackedScene).instantiate()
+	var kit: Node = (load(_get_kit()) as PackedScene).instantiate()
 	_take(kit, part, _body)
 	for fan_name: String in fans:
 		var source: Node3D = kit.get_node_or_null(fan_name) as Node3D
@@ -57,6 +57,11 @@ func _add_parts(shown: Node3D) -> void:
 		_body.add_child(flame)
 		flame.position = place
 		_flames.append(flame)
+
+
+## Из какого набора деталь.
+func _get_kit() -> String:
+	return KIT_PATH
 
 
 func _take(kit: Node, part_name: String, parent: Node3D) -> void:

@@ -54,7 +54,7 @@ func explode() -> void:
 	for robot: Robot in get_tree().get_nodes_in_group("enemies"):
 		if robot.health.is_alive() and robot.get_aim_point().distance_to(center) < radius + 0.5:
 			robot.knock_back(global_position)
-			robot.take_damage(damage)
+			Robot.hurt_from(Robot.Hurt.OTHER, robot, damage)
 	Cover.hurt_all(get_tree(), center, radius, 60)
 	for hero: Player in get_tree().get_nodes_in_group("player"):
 		if hero.health.is_alive() and hero.get_aim_point().distance_to(center) < radius:

@@ -282,6 +282,7 @@ func show_shot(points: PackedVector3Array) -> void:
 			_play(GUN, -17.0, 1.1)
 		return
 	var shell: MortarShell = MortarShell.create()
+	shell.source = Robot.Hurt.SQUAD
 	shell.is_real = Network.is_host()
 	shell.team = team
 	shell.radius = SHELL_BLAST

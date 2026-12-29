@@ -747,6 +747,8 @@ func _update_labels() -> void:
 		var from: String = waves.get_portals_text()
 		var twist: Dictionary = WaveTwist.KINDS[waves.twist]
 		var rule: String = "%s: %s\n" % [twist.title.to_upper(), twist.hint] if twist.title else ""
+		if waves.lab and waves.lab.source >= 0:
+			rule += waves.lab.get_text() + "\n"
 		if rule and mode == Mode.HERO:
 			text = "Tab — командир" if is_full else ""
 		if not is_full:

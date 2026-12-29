@@ -67,6 +67,9 @@ const FURY_RATE: float = 1.4
 @export var limb_height: float = 0.35
 @export var body_half_width: float = 0.6
 
+## Чем ранили врага. По этому «Разведка врага» (FoeLab) решает, против чего дать броню.
+enum Hurt { HERO, VEHICLE, TURRET, SUPER, BASE, TRAIN, SQUAD, OTHER }
+
 const XRAY: Material = preload("res://scenes/enemies/xray.tres")
 const WRECK: PackedScene = preload("res://scenes/enemies/robot_wreck.tscn")
 const MATERIAL: StandardMaterial3D = preload("res://assets/models/robot/robot_material.tres")
@@ -125,6 +128,8 @@ const FLAG_CRIPPLED: int = 8
 ## Моба прикрывает щит оракула. И фантом сейчас невидим.
 const FLAG_WARD: int = 1 << 9
 const FLAG_CLOAK: int = 1 << 10
+## Четыре бита: против чего броня, на единицу больше (ноль — брони нет).
+const ADAPTED_SHIFT: int = 12
 ## Какую часть урона пропускает щит оракула.
 const WARD_FACTOR: float = 0.5
 ## Два бита: какие щиты сбиты. У босса здесь четыре детали.
@@ -169,6 +174,12 @@ const POST_LEASH: float = 22.0
 ## Не через preload: скрипты ссылаются друг на друга, и сцена бывала пустой.
 static var _bolt_scene: PackedScene
 var state: State = State.IDLE
+## Кто бьёт прямо сейчас. Ставит hurt_from, без него — герой.
+static var hurt_by: Hurt = Hurt.HERO
+## Против чего у врага броня (Hurt), минус один — брони нет. И какую долю урона она пропускает.
+var adapted: int = -1
+var adapted_share: float = 1.0
+var _adapted_rest: float = 0.0
 ## Как часто двигается модель.
 var _pace := AnimationPace.new()
 ## Далеко ли враг от всех (см. FAR_RANGE), когда проверять снова и отдыхает ли он в этот шаг.
@@ -472,6 +483,8 @@ func _physics_process(delta: float) -> void:
 		if not is_crippled and _motion.net_flags & FLAG_CRIPPLED:
 			_cripple()
 		_show_broken(_motion.net_flags >> BROKEN_SHIFT & 15)
+		if adapted < 0 and _motion.net_flags >> ADAPTED_SHIFT & 15:
+			adapt((_motion.net_flags >> ADAPTED_SHIFT & 15) - 1, 1.0)
 		_animate(_motion.net_flags & FLAG_WARNING)
 		_show_limp(delta)
 		return
@@ -556,16 +569,36 @@ func _find_far() -> bool:
 	return true
 
 
+## Ранит врага и говорит, чем: башней, поездом, отрядом. victim — сам враг или его хитбокс.
+static func hurt_from(source: Hurt, victim: Object, amount: int) -> void:
+	var before: Hurt = hurt_by
+	hurt_by = source
+	victim.take_damage(amount)
+	hurt_by = before
+
+
+## Броня против одного вида урона, см. FoeLab. share — какая доля проходит.
+func adapt(source: int, share: float) -> void:
+	adapted = source
+	adapted_share = share
+	Team.add_glow_ring(self, FoeLab.COLORS[source], clampf(aim_height * 0.8, 0.8, 3.4) * 1.3)
+
+
 ## Этот метод вызывает бластер, как и у мишени.
 func take_damage(amount: int) -> void:
 	if not Network.is_host():
 		_request_damage.rpc_id(1, amount)
 		return
+	if adapted == hurt_by:
+		_adapted_rest += amount * adapted_share
+		amount = floori(_adapted_rest + 0.001)
+		_adapted_rest = maxf(_adapted_rest - amount, 0.0)
 	if is_warded:
 		# Здоровье целое, поэтому половинки копим.
 		_ward_rest += amount * WARD_FACTOR
 		amount = floori(_ward_rest + 0.001)
 		_ward_rest = maxf(_ward_rest - amount, 0.0)
+	FoeLab.note(hurt_by, mini(amount, health.current))
 	health.take_damage(amount)
 	# Раненый враг звереет: быстрее идёт и чаще бьёт. Великаны держатся ровно.
 	if not _is_enraged and is_head_deadly and goal and health.is_alive() and health.current < health.maximum * FURY_HEALTH and Difficulty.get_value("smart"):
@@ -579,7 +612,7 @@ func take_damage(amount: int) -> void:
 
 ## Всё мелкое, что товарищи должны увидеть, одним числом.
 func _get_flags(is_warning: bool) -> int:
-	return int(is_warning) | (FLAG_WARD if is_warded else 0) | (FLAG_CLOAK if is_cloaked else 0) | elite << ELITE_SHIFT | (FLAG_CRIPPLED if is_crippled else 0) | broken << BROKEN_SHIFT
+	return int(is_warning) | (FLAG_WARD if is_warded else 0) | (FLAG_CLOAK if is_cloaked else 0) | elite << ELITE_SHIFT | (FLAG_CRIPPLED if is_crippled else 0) | broken << BROKEN_SHIFT | (adapted + 1) << ADAPTED_SHIFT
 
 
 ## Во что именно попал луч: в ногу, в щит или в корпус.
@@ -880,8 +913,9 @@ func _update_chill(delta: float) -> void:
 ## Игрок сообщает серверу, что попал в робота.
 @rpc("any_peer", "call_remote", "reliable")
 func _request_damage(amount: int) -> void:
-	if Network.is_host() and HitGuard.find_shooter(self, team):
-		take_damage(clampi(amount, 0, health.maximum))
+	var shooter: Player = HitGuard.find_shooter(self, team) if Network.is_host() else null
+	if shooter:
+		hurt_from(Hurt.VEHICLE if shooter.vehicle else Hurt.HERO, self, clampi(amount, 0, health.maximum))
 
 
 func _on_health_changed(current: int, _maximum: int) -> void:
@@ -1601,7 +1635,7 @@ func _blow_up() -> void:
 	await get_tree().create_timer(0.12, false).timeout
 	for other: Robot in get_tree().get_nodes_in_group("enemies"):
 		if other != self and other.health.is_alive() and other.global_position.distance_to(global_position) < death_blast:
-			other.take_damage(power * 2)
+			hurt_from(Hurt.OTHER, other, power * 2)
 
 
 ## Взрыв и обломки.

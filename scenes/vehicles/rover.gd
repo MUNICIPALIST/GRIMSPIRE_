@@ -575,7 +575,7 @@ func _explode() -> void:
 	for robot: Robot in get_tree().get_nodes_in_group("enemies"):
 		if robot.health.is_alive() and robot.global_position.distance_to(place) < 5.0:
 			robot.knock_back(place)
-			robot.take_damage(15)
+			Robot.hurt_from(Robot.Hurt.VEHICLE, robot, 15)
 	if hero:
 		hero.take_damage(CRASH_DAMAGE, Player.Source.OTHER, "Взрыв машины")
 
@@ -851,7 +851,7 @@ func _ram(hero: Player) -> void:
 		var power: int = maxi(roundi(speed * ram_power), 1)
 		var is_kill: bool = robot.health.current <= power
 		robot.feel_hit(Robot.Part.BLAST, flat.normalized(), power)
-		robot.take_damage(power)
+		Robot.hurt_from(Robot.Hurt.VEHICLE, robot, power)
 		hero.hit_confirmed.emit(is_kill, false)
 		CameraShake.add(hero.get_camera(), hero.global_position, 0.35 if is_small else 0.9)
 		Impact.burst(get_tree(), hero.global_position + flat * 0.6 + Vector3.UP * 0.9, -flat.normalized())
@@ -1111,7 +1111,7 @@ func _shoot(is_real: bool) -> void:
 		if is_real and hit.collider.has_method("take_damage") and not hit.collider is Player:
 			var robot: Robot = hit.collider.get("robot")
 			var is_kill: bool = robot != null and robot.health.is_alive() and robot.health.current <= shot_damage
-			hit.collider.take_damage(shot_damage)
+			Robot.hurt_from(Robot.Hurt.VEHICLE, hit.collider, shot_damage)
 			struck = robot
 			if robot:
 				_hero.hit_confirmed.emit(is_kill, false)
@@ -1141,7 +1141,7 @@ func _splash(point: Vector3, struck: Robot) -> void:
 			continue
 		if robot.get_aim_point().distance_to(point) < shot_blast + robot.aim_height * 0.5 \
 				and not EnergyDome.is_covered(get_tree(), point, robot.get_aim_point(), _hero.team):
-			robot.take_damage(shot_damage)
+			Robot.hurt_from(Robot.Hurt.VEHICLE, robot, shot_damage)
 			is_hit = true
 			left -= 1
 			if left <= 0:

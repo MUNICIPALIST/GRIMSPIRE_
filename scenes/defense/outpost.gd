@@ -502,7 +502,7 @@ func _strike() -> void:
 	for robot: Robot in _find_foes(PULSE_RADIUS):
 		robot.chill(0.5, 2.5)
 		if Network.is_host():
-			robot.take_damage(PULSE_DAMAGE[level - 1])
+			Robot.hurt_from(Robot.Hurt.BASE, robot, PULSE_DAMAGE[level - 1])
 
 
 func _physics_process(delta: float) -> void:

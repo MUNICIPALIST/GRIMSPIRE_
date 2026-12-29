@@ -25,6 +25,8 @@ var radius: float = RADIUS
 
 ## Ранит ли взрыв. У остальных игроков тот же снаряд летит только для вида.
 var is_real: bool = true
+## Чей это урон, см. FoeLab.
+var source: Robot.Hurt = Robot.Hurt.HERO
 ## Больше нуля — снаряд моба: ранит героев и башни в обороне.
 var hero_damage: int = 0
 var shooter_title: String = "Взрыв"
@@ -92,7 +94,7 @@ func _explode() -> void:
 		if robot.global_position.distance_to(_to) < radius and not EnergyDome.is_covered(get_tree(), _to, robot.get_aim_point(), team):
 			if has_push:
 				robot.feel_hit(Robot.Part.BLAST, _to.direction_to(robot.get_aim_point()), _damage)
-			robot.take_damage(_damage)
+			Robot.hurt_from(source, robot, _damage)
 			if kind == Kind.CRYO:
 				robot.chill_by_hero(CRYO_SPEED, CRYO_TIME)
 	if is_real and hero_damage > 0:
@@ -124,6 +126,7 @@ func _scatter() -> void:
 		if ground:
 			point = ground.position
 		var bomblet: MortarShell = MortarShell.create()
+		bomblet.source = source
 		bomblet.is_real = is_real
 		bomblet.team = team
 		bomblet.has_push = true

@@ -118,6 +118,21 @@ func pose_model(shown: Node3D) -> void:
 		_add_parts(shown)
 
 
+## Берёт деталь из набора и красит её красками носителя. glow — свой светящийся материал.
+static func add_kit_part(kit_scene: Node, part_name: String, parent: Node3D, glow_look: Material = null) -> void:
+	var source := kit_scene.get_node_or_null(part_name) as MeshInstance3D
+	if source == null or source.mesh == null:
+		return
+	var looks: Dictionary = Carrier._get_looks()
+	var part := MeshInstance3D.new()
+	part.mesh = source.mesh
+	for i in part.mesh.get_surface_count():
+		var look: Material = part.mesh.surface_get_material(i)
+		var kind: String = look.resource_name if look else "plate"
+		part.set_surface_override_material(i, glow_look if glow_look and kind == "glow" else looks.get(kind, looks["plate"]))
+	parent.add_child(part)
+
+
 ## Недостающие части: гусеницы, колёса, пламя.
 func _add_parts(_shown: Node3D) -> void:
 	pass
