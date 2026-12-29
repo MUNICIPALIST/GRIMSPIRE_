@@ -4,12 +4,15 @@ extends Node3D
 ## Только картинка и звук: кого он задел, решает Disasters.
 
 const SHADER: Shader = preload("res://scenes/defense/twister.gdshader")
-const NOISE: Texture2D = preload("res://assets/models/canyon/foam_noise.png")
+const INSIDE: Shader = preload("res://scenes/defense/twister_inside.gdshader")
+const LID: Shader = preload("res://scenes/defense/twister_lid.gdshader")
 const WIND: AudioStream = preload("res://assets/audio/wind_loop.wav")
-const HEIGHT: float = 64.0
+const HEIGHT: float = 78.0
 ## Радиус столба у земли и под тучами.
-const FOOT: float = 3.4
-const TOP: float = 22.0
+const FOOT: float = 2.6
+const TOP: float = 30.0
+## Радиус тучи над столбом.
+const LID_RADIUS: float = 85.0
 
 var _layers: Array[ShaderMaterial] = []
 var _dust: GPUParticles3D
@@ -21,34 +24,38 @@ var _power: float = 0.0
 var _wanted: float = 1.0
 var _force: float = 1.0
 var _funnels: Array[MeshInstance3D] = []
+var _skirt: MeshInstance3D
+var _lid: MeshInstance3D
+var _haze: GPUParticles3D
 
 ## Малый вихрь — тот же смерч в уменьшенном виде. Задаётся до добавления в сцену.
 var size: float = 1.0
 
 
 func _ready() -> void:
-	for i in 2:
-		var material := ShaderMaterial.new()
-		material.shader = SHADER
-		material.set_meta(Toaster.KEEP, true)
-		material.set_shader_parameter("noise_texture", NOISE)
-		material.set_shader_parameter("spin", [1.0, -0.6][i])
-		material.set_shader_parameter("tint", [Color(0.07, 0.068, 0.065), Color(0.2, 0.19, 0.18)][i])
-		material.set_shader_parameter("power", 0.0)
-		material.render_priority = i
-		var funnel := MeshInstance3D.new()
-		funnel.mesh = _make_funnel([1.0, 1.55][i])
-		funnel.material_override = material
-		funnel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		funnel.custom_aabb = AABB(Vector3(-40, 0, -40), Vector3(80, HEIGHT, 80))
-		add_child(funnel)
-		_layers.append(material)
-		_funnels.append(funnel)
+	# Столб из трёх слоёв: плотное ядро и два слоя клочьев вокруг. Ядро видно и изнутри.
+	_add_shell(SHADER, _make_funnel(0.78), {"density": 1.25, "spin": 1.0})
+	_add_shell(SHADER, _make_funnel(1.0), {"density": 1.0, "spin": 0.8, "twist": 6.5, "bump": 2.0})
+	_add_shell(SHADER, _make_funnel(1.4), {"density": 0.82, "spin": 0.55, "twist": 8.0, "bump": 3.2, "dark": Color(0.26, 0.255, 0.25), "light": Color(0.7, 0.69, 0.67)})
+	_add_shell(INSIDE, _make_funnel(0.78), {"density": 1.25, "spin": 1.0})
+	_add_lid()
 	_add_skirt()
-	_dust = _make_particles(360, 3.0, 16.0, Color(0.3, 0.27, 0.24, 0.6), null)
+	_dust = _make_particles(260, 3.4, 15.0, Color(0.24, 0.2, 0.16, 0.5), null)
+	# Пыль, которую тянет к столбу по земле издалека.
+	_haze = _make_particles(140, 4.5, 22.0, Color(0.3, 0.26, 0.21, 0.28), null)
+	var far: ParticleProcessMaterial = _haze.process_material
+	far.emission_ring_radius = 30.0
+	far.emission_ring_inner_radius = 14.0
+	far.initial_velocity_min = 0.5
+	far.initial_velocity_max = 2.0
+	far.radial_velocity_min = -7.0
+	far.radial_velocity_max = -4.0
+	far.orbit_velocity_min = 0.12
+	far.orbit_velocity_max = 0.2
+	far.gravity = Vector3(0, 0.4, 0)
 	var plate := BoxMesh.new()
-	plate.size = Vector3(0.7, 0.08, 0.45)
-	_junk = _make_particles(200, 4.2, 1.0, Color(0.1, 0.1, 0.11), plate)
+	plate.size = Vector3(0.38, 0.06, 0.24)
+	_junk = _make_particles(260, 5.0, 1.0, Color(0.1, 0.1, 0.11), plate)
 	# Вспышки внутри столба: разряды подсвечивают его изнутри.
 	_bolt = OmniLight3D.new()
 	_bolt.light_color = Color(0.75, 0.85, 1.0)
@@ -60,6 +67,8 @@ func _ready() -> void:
 	if size < 1.0:
 		scale = Vector3.ONE * size
 		_dust.amount_ratio = 0.3
+		_haze.amount_ratio = 0.2
+		_lid.visible = false
 		_junk.amount_ratio = 0.25
 		_bolt.visible = false
 	_sound = AudioStreamPlayer3D.new()
@@ -78,6 +87,7 @@ func _ready() -> void:
 func fade() -> void:
 	_wanted = 0.0
 	_dust.emitting = false
+	_haze.emitting = false
 	_junk.emitting = false
 	await get_tree().create_timer(4.0, false).timeout
 	queue_free()
@@ -93,7 +103,7 @@ func _process(delta: float) -> void:
 	if _bolt_wait <= 0.0 and _wanted > 0.0:
 		_bolt_wait = randf_range(0.5, 2.4)
 		_bolt.light_energy = randf_range(8.0, 16.0) * _power
-		_bolt.position.y = randf_range(6.0, 30.0)
+		_bolt.position.y = randf_range(10.0, 50.0)
 	# Столб покачивается, как живой.
 	rotation.x = sin(Time.get_ticks_msec() * 0.0007) * 0.05
 	rotation.z = cos(Time.get_ticks_msec() * 0.0009) * 0.05
@@ -111,6 +121,8 @@ func set_force(force: float) -> void:
 	_dust.amount_ratio = lerpf(0.35, 1.0, force)
 	_junk.amount_ratio = lerpf(0.15, 1.0, force)
 	_dust.scale = Vector3(wide, 1.0, wide)
+	_skirt.scale = Vector3(wide, 1.0, wide)
+	_haze.amount_ratio = lerpf(0.3, 1.0, force)
 	_junk.scale = Vector3(wide, 1.0, wide)
 	_sound.pitch_scale = lerpf(0.78, 0.58, force)
 
@@ -135,33 +147,73 @@ func _add_skirt() -> void:
 			var b: int = a + SIDES + 1
 			for index: int in [a, b, a + 1, a + 1, b, b + 1]:
 				tool.add_index(index)
+	_add_shell(SHADER, tool.commit(), {"density": 0.7, "spin": 1.5, "twist": 2.0, "sway": 0.0, "ground": 1.0, "fade_from": 0.25})
+
+
+## Один слой смерча со своим материалом.
+func _add_shell(shader: Shader, mesh: Mesh, numbers: Dictionary) -> void:
 	var material := ShaderMaterial.new()
-	material.shader = SHADER
+	material.shader = shader
 	material.set_meta(Toaster.KEEP, true)
-	material.set_shader_parameter("noise_texture", NOISE)
-	material.set_shader_parameter("spin", 1.6)
-	material.set_shader_parameter("sway", 0.0)
-	material.set_shader_parameter("tint", Color(0.3, 0.27, 0.24))
+	for key: String in numbers:
+		material.set_shader_parameter(key, numbers[key])
 	material.set_shader_parameter("power", 0.0)
-	material.render_priority = 2
-	var skirt := MeshInstance3D.new()
-	skirt.mesh = tool.commit()
-	skirt.material_override = material
-	skirt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(skirt)
+	material.render_priority = _layers.size()
+	var shell := MeshInstance3D.new()
+	shell.mesh = mesh
+	shell.material_override = material
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shell.custom_aabb = AABB(Vector3(-LID_RADIUS, 0, -LID_RADIUS), Vector3(LID_RADIUS * 2.0, HEIGHT + 4.0, LID_RADIUS * 2.0))
+	add_child(shell)
 	_layers.append(material)
-	_funnels.append(skirt)
+	if not numbers.has("fade_from"):
+		_funnels.append(shell)
+	else:
+		_skirt = shell
 
 
-## Воронка: тело вращения, внизу узкое, вверху расходится.
-func _make_funnel(wide: float) -> ArrayMesh:
-	const RINGS: int = 26
-	const SIDES: int = 28
+## Туча над столбом: диск, чуть провисший к середине.
+func _add_lid() -> void:
+	const SIDES: int = 40
+	const RINGS: int = 8
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for ring in RINGS + 1:
 		var part: float = float(ring) / RINGS
-		var radius: float = (FOOT + (TOP - FOOT) * pow(part, 1.9)) * wide
+		for side in SIDES + 1:
+			var angle: float = TAU * side / SIDES
+			tool.set_uv(Vector2(float(side) / SIDES, part))
+			tool.set_normal(Vector3.DOWN)
+			tool.add_vertex(Vector3(cos(angle) * part * LID_RADIUS, HEIGHT - 5.0 + part * 9.0, sin(angle) * part * LID_RADIUS))
+	for ring in RINGS:
+		for side in SIDES:
+			var a: int = ring * (SIDES + 1) + side
+			var b: int = a + SIDES + 1
+			for index: int in [a, b, a + 1, a + 1, b, b + 1]:
+				tool.add_index(index)
+	var material := ShaderMaterial.new()
+	material.shader = LID
+	material.set_meta(Toaster.KEEP, true)
+	material.set_shader_parameter("power", 0.0)
+	material.render_priority = -1
+	_lid = MeshInstance3D.new()
+	_lid.mesh = tool.commit()
+	_lid.material_override = material
+	_lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_lid)
+	_layers.append(material)
+
+
+## Воронка: тело вращения, внизу узкое, вверху расходится.
+func _make_funnel(wide: float) -> ArrayMesh:
+	const RINGS: int = 40
+	const SIDES: int = 36
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ring in RINGS + 1:
+		var part: float = float(ring) / RINGS
+		# Хобот: долго узкий, под тучей резко расходится.
+		var radius: float = (FOOT + 7.0 * part + (TOP - FOOT - 7.0) * pow(part, 4.5)) * wide
 		for side in SIDES + 1:
 			var angle: float = TAU * side / SIDES
 			tool.set_uv(Vector2(float(side) / SIDES, part))
@@ -239,7 +291,7 @@ func _make_particles(amount: int, life: float, size: float, color: Color, shape:
 	particles.process_material = process
 	particles.draw_pass_1 = shape
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	particles.visibility_aabb = AABB(Vector3(-30, -2, -30), Vector3(60, 50, 60))
+	particles.visibility_aabb = AABB(Vector3(-40, -2, -40), Vector3(80, 70, 80))
 	particles.position.y = 0.6
 	add_child(particles)
 	return particles
