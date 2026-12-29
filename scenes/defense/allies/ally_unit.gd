@@ -54,6 +54,7 @@ var _blind: float = 0.0
 var _skipped: Robot
 var _skip_until: int = 0
 var _damage_rest: float = 0.0
+var _is_quiet: bool = false
 var _sound: AudioStreamPlayer3D
 
 
@@ -206,13 +207,16 @@ func _can_hunt(robot: Robot) -> bool:
 ## Цель для выстрела: ближайший, кого видно. Лучей не больше четырёх за раз.
 func _find_target(reach: float, eye: Vector3) -> Robot:
 	var near: Array[Robot] = []
+	var scores: Array[float] = []
 	for robot: Robot in get_tree().get_nodes_in_group("enemies"):
 		if _can_hunt(robot) and robot.get_aim_point().distance_to(eye) < reach:
 			near.append(robot)
-	near.sort_custom(func(a: Robot, b: Robot) -> bool: return a.get_aim_point().distance_squared_to(eye) * _get_taste(a) < b.get_aim_point().distance_squared_to(eye) * _get_taste(b))
+			scores.append(robot.get_aim_point().distance_squared_to(eye) * _get_taste(robot))
 	for i in mini(near.size(), 4):
-		if can_see(eye, near[i].get_aim_point()):
-			return near[i]
+		var best: int = scores.find(scores.min())
+		if can_see(eye, near[best].get_aim_point()):
+			return near[best]
+		scores[best] = INF
 	return null
 
 
@@ -299,6 +303,8 @@ func pack() -> PackedFloat32Array:
 
 func unpack(data: PackedFloat32Array) -> void:
 	var place := Vector3(data[0], data[1], data[2])
+	# Вошли в бой, а боец уже сбит: взрывать его второй раз незачем.
+	_is_quiet = not _net_place.is_finite() and data[6] <= 0.0
 	var is_first: bool = not _net_place.is_finite() or not health.is_alive()
 	if not is_first:
 		velocity = velocity.lerp((place - _net_place) / maxf(_net_age, Allies.SEND_TIME), 0.6)
@@ -414,8 +420,9 @@ func _on_died() -> void:
 	_prey = null
 	return_time = RETURN_TIME
 	if _model:
-		Blast.burst(get_parent(), get_aim_point(), 1.0 if is_flying else 1.8)
-		_leave_wreck()
+		if not _is_quiet:
+			Blast.burst(get_parent(), get_aim_point(), 1.0 if is_flying else 1.8)
+			_leave_wreck()
 		# Модель могла уйти в остов: тогда она уже не наша.
 		if _model.get_parent() == self:
 			_model.queue_free()

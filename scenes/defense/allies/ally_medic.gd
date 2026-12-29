@@ -3,6 +3,8 @@ extends AllyUnit
 ## Ремонтный дрон: летит к самому побитому и чинит его зелёным лучом.
 ## Чинит башни, отряд и технику, героям возвращает здоровье.
 
+## Столько ждёт у того, до кого не дотянуться.
+const PATIENCE: float = 3.0
 const REACH: float = 11.0
 const INTERVAL: float = 0.5
 ## Доля запаса прочности за один раз.
@@ -18,6 +20,11 @@ var _wait: float = 0.0
 var _hero_wait: float = 0.0
 var _arms: Array[Node3D] = []
 var _work: float = 0.0
+
+## Сколько секунд ремонтник висит рядом без дела.
+var _idle: float = 0.0
+var _given_up: Node3D
+var _give_up_until: int = 0
 
 
 func _init() -> void:
@@ -40,7 +47,7 @@ func _find_patient() -> Node3D:
 	var leash: float = 60.0 if squad.order != Allies.Order.ATTACK else squad.get_leash()
 	for node: Node3D in get_tree().get_nodes_in_group("turrets") + squad.units + get_tree().get_nodes_in_group("player") + get_tree().get_nodes_in_group("rovers"):
 		var lost: float = _get_lost(node)
-		if lost <= 0.0 or node == self or _flat(_get_place(node) - post).length() > leash:
+		if lost <= 0.0 or node == self or (node == _given_up and Time.get_ticks_msec() < _give_up_until) or _flat(_get_place(node) - post).length() > leash:
 			continue
 		var score: float = lost - _get_place(node).distance_to(global_position) * 0.004 + (0.15 if node == _patient else 0.0) + (0.2 if node is Player else 0.0)
 		if score > best_score and not squad.is_treated(node, self):
@@ -71,10 +78,18 @@ func _act(delta: float) -> void:
 	_hero_wait -= delta
 	if not is_instance_valid(_patient) or _get_lost(_patient) <= 0.0:
 		_patient = null
+	# Не дотянуться (высоко в небе или под крышей): на время берём другого.
+	_idle = _idle + delta if _patient and _flat(_get_place(_patient) - global_position).length() < REACH else 0.0
+	if _idle > PATIENCE:
+		_idle = 0.0
+		_given_up = _patient
+		_give_up_until = Time.get_ticks_msec() + SKIP_TIME
+		_patient = null
 	if _wait > 0.0 or _patient == null:
 		pass
 	elif global_position.distance_to(_get_place(_patient)) < REACH:
 		_wait = INTERVAL
+		_idle = 0.0
 		_heal()
 		squad.send_shot(self, [_get_place(_patient)])
 	var turn: float = Time.get_ticks_msec() * 0.00035 + PI * index
@@ -100,7 +115,10 @@ func _heal() -> void:
 	elif _patient is Player:
 		if _hero_wait <= 0.0:
 			_hero_wait = HERO_WAIT / power
+			# Лечение не сбивает герою его собственное восстановление.
+			var regen: float = _patient.regen_wait
 			_patient.health.restore_part(1)
+			_patient.regen_wait = regen
 	else:
 		_patient.health.restore_part(ceili(_patient.health.maximum * share))
 

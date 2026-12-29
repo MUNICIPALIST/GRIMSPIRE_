@@ -979,7 +979,7 @@ func _find_ally(best_distance: float) -> Structure:
 	var best: Structure = null
 	for ally: Structure in get_tree().get_nodes_in_group("allies"):
 		var gap: float = ((ally.global_position - global_position) * Vector3(1, 0, 1)).length() - ally.radius
-		if ally.team != team and ally.health.is_alive() and gap < best_distance and _can_hurt_ally(ally):
+		if ally.team != team and ally.health.is_alive() and gap < best_distance and _can_hurt_ally(ally) and not _is_off_post(ally.global_position):
 			best = ally
 			best_distance = gap
 	return best
@@ -1158,7 +1158,7 @@ func _predict_aim() -> Vector3:
 	if is_piloted():
 		return pilot.aim
 	var point: Vector3 = _target.get_aim_point()
-	if goal and (_target is Player or _target is AllyUnit) and Difficulty.get_value("smart"):
+	if goal and (_target is Player or _target.is_in_group(&"allies")) and Difficulty.get_value("smart"):
 		var time: float = _muzzle.global_position.distance_to(point) / RobotBolt.SPEED
 		point += _target.velocity * Vector3(1, 0, 1) * time * randf_range(0.5, 1.0)
 	return point
@@ -1374,10 +1374,10 @@ func _step_off() -> void:
 	for i in get_slide_collision_count():
 		var hit: KinematicCollision3D = get_slide_collision(i)
 		# На машину героя тоже не встаём: босс так оставался стоять на танке.
-		if hit.get_normal().y > 0.5 and (hit.get_collider() is Robot or hit.get_collider() is Player):
+		if hit.get_normal().y > 0.5 and (hit.get_collider() is Robot or hit.get_collider() is Player or hit.get_collider().is_in_group(&"allies")):
 			_free_time = 1.0
 			set_collision_mask_value(2, false)
-			if hit.get_collider() is Player:
+			if not hit.get_collider() is Robot:
 				set_collision_mask_value(4, false)
 				_off_hero = true
 			return

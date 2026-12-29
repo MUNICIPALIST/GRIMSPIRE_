@@ -77,7 +77,7 @@ func _act(delta: float) -> void:
 	_look_wait -= delta
 	var eye: Vector3 = _get_eye()
 	if _look_wait <= 0.0:
-		_look_wait = 0.3
+		_look_wait = randf_range(0.9, 1.1) * 0.3
 		_target = _find_target(REACH, eye)
 	if not is_instance_valid(_target) or not _target.health.is_alive():
 		_target = null

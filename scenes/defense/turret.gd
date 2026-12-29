@@ -722,6 +722,9 @@ func _shoot_ray(pierce: int, material: Material, width: float) -> void:
 			# Сидя в башне, можно бить и по чужим постройкам.
 			if hit.collider is Structure and is_manual and Network.is_bases:
 				hit.collider.hit_by_player(power)
+			# Танк отряда прикрывает героя собой, но и сам получает.
+			elif is_foe() and _is_real() and hit.collider.is_in_group(&"allies"):
+				hit.collider.take_robot_damage(power)
 			end = hit.position
 			break
 		if _is_real():
