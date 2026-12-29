@@ -509,6 +509,12 @@ func hurt(amount: int) -> void:
 		_explode()
 
 
+## Ремонтный дрон чинит машину и посреди поля.
+func mend(amount: int) -> void:
+	if not is_broken and armor < max_armor:
+		_set_armor.rpc(mini(armor + amount, max_armor))
+
+
 ## Попадание чужого героя в «Базах». Считает стрелявший, решает сервер.
 func hit_by_player(amount: int) -> void:
 	if Network.is_host():

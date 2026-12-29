@@ -99,7 +99,7 @@ func _physics_process(delta: float) -> void:
 			var next: Vector3 = _way.slerp(to.normalized(), turn) if angle < PI - 0.01 else (_way + Vector3(0.1, 0, 0.1)).normalized()
 			_way = next.normalized()
 	var step: Vector3 = _way * _speed * delta
-	var hit: Dictionary = Team.cast_ray(get_world_3d(), global_position, global_position + step, 1 if _time < 0.35 else 5 | (8 if hero_damage > 0 or Network.is_bases else 0), [], team)
+	var hit: Dictionary = Team.cast_ray(get_world_3d(), global_position, global_position + step, 1 if _time < 0.35 else 5 | (136 if hero_damage > 0 or Network.is_bases else 0), [], team)
 	if hit and _time < 0.35 and hit.collider is Structure:
 		hit = {}
 	global_position += step

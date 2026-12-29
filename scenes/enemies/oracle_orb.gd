@@ -94,7 +94,7 @@ func _physics_process(delta: float) -> void:
 		hero.take_damage(_power, Player.Source.SHOT, _title)
 		take_damage(1)
 		return
-	var hit: Dictionary = Team.cast_ray(get_world_3d(), global_position, next, 1, [], _oracle_team)
+	var hit: Dictionary = Team.cast_ray(get_world_3d(), global_position, next, 1 | 128, [], _oracle_team)
 	if hit:
 		global_position = hit.position
 		if hit.collider is EnergyDome:

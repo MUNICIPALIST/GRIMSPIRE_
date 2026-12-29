@@ -104,12 +104,17 @@ const EYE_WARNING_GLOW: float = 24.0
 ## Во сколько раз ускорить анимацию ходьбы на полной скорости робота.
 const WALK_ANIMATION_SPEED: float = 3.5
 ## Что может заслонить героя: стены (слой 1). И сами герои (слой 4).
-const SIGHT_LAYERS: int = 1 | 8
+const SIGHT_LAYERS: int = 1 | 8 | 128
 ## Другой герой должен быть ближе хотя бы на столько метров,
 ## чтобы робот переключился на него. Иначе он метался бы между двумя.
 const SWITCH_DISTANCE: float = 2.0
 ## В режиме обороны робот отвлекается на героя только с такого расстояния.
 const AGGRO_RANGE: float = 10.0
+## С какого расстояния отвлекается на бойца из отряда игроков.
+const ALLY_RANGE: float = 14.0
+## Сколько миллисекунд отбивается от отряда и сколько потом идёт к базе, не глядя на него.
+const ALLY_TIME: int = 4000
+const ALLY_REST: int = 6000
 ## Невидимого фантома башни замечают только так близко.
 const CLOAK_SIGHT: float = 7.0
 ## Признак для сети: робот вот-вот выстрелит.
@@ -239,6 +244,7 @@ var _strafe_time: float = 0.0
 var _rest_color := Color(1.0, 0.75, 0.6, 0.0)
 ## Чужой боец, с которым дерёмся.
 var _rival: Robot
+var _ally_until: int = -100000
 var _next_search: int = 0
 var is_crippled: bool = false
 var is_cloaked: bool = false
@@ -912,6 +918,10 @@ func _choose_target() -> void:
 	if goal and (best == null or best_distance > hunt_range):
 		_target = _find_structure()
 		return
+	# Охрана аванпоста без героя рядом отбивается и от их отряда.
+	if best == null and goal == null:
+		_target = _find_ally(sight_range)
+		return
 	_target = best
 
 
@@ -953,7 +963,31 @@ func _find_structure() -> Structure:
 		if turret.team != team and turret.health.is_alive() and distance < best_distance and not _is_off_post(turret.get_foot()):
 			best = turret
 			best_distance = distance
+	# Свой отряд игроков: кто подобрался близко, тот мешает не меньше башни.
+	# Великаны и шагатели на них не отвлекаются, остальные — ненадолго.
+	var now: int = Time.get_ticks_msec()
+	if not is_head_deadly or (now > _ally_until and now < _ally_until + ALLY_REST):
+		return best
+	var ally: Structure = _find_ally(minf(best_distance, ALLY_RANGE) if best != goal else ALLY_RANGE)
+	if ally and now > _ally_until:
+		_ally_until = now + ALLY_TIME
+	return ally if ally else best
+
+
+## Ближайший боец из отряда игроков.
+func _find_ally(best_distance: float) -> Structure:
+	var best: Structure = null
+	for ally: Structure in get_tree().get_nodes_in_group("allies"):
+		var gap: float = ((ally.global_position - global_position) * Vector3(1, 0, 1)).length() - ally.radius
+		if ally.team != team and ally.health.is_alive() and gap < best_distance and _can_hurt_ally(ally):
+			best = ally
+			best_distance = gap
 	return best
+
+
+## Ближний бой до летающих не достаёт, см. Monster.
+func _can_hurt_ally(_ally: Structure) -> bool:
+	return true
 
 
 ## Встать и держать место. INF отменяет приказ.
@@ -1124,7 +1158,7 @@ func _predict_aim() -> Vector3:
 	if is_piloted():
 		return pilot.aim
 	var point: Vector3 = _target.get_aim_point()
-	if goal and _target is Player and Difficulty.get_value("smart"):
+	if goal and (_target is Player or _target is AllyUnit) and Difficulty.get_value("smart"):
 		var time: float = _muzzle.global_position.distance_to(point) / RobotBolt.SPEED
 		point += _target.velocity * Vector3(1, 0, 1) * time * randf_range(0.5, 1.0)
 	return point
@@ -1160,7 +1194,7 @@ func _look_at_target() -> bool:
 	var query := PhysicsRayQueryParameters3D.create(eyes, _target.get_aim_point(), SIGHT_LAYERS)
 	var hit: Dictionary = Team.look(get_world_3d(), query)
 	# Герой заслонил базу — значит, стрелять всё равно есть в кого.
-	return not hit.is_empty() and (hit.collider is Player or hit.collider == _target)
+	return not hit.is_empty() and (hit.collider is Player or hit.collider == _target or hit.collider.is_in_group(&"allies"))
 
 
 ## Спрашивает у навигации, куда сделать следующий шаг.
@@ -1298,7 +1332,7 @@ func _may_search() -> bool:
 func _get_repath_time() -> float:
 	if goal == null:
 		return REPATH_INTERVAL
-	if _target is Structure and state != State.COVER:
+	if _target is Structure and state != State.COVER and not _target.is_in_group(&"allies"):
 		return STILL_REPATH * randf_range(0.8, 1.2)
 	return clampf(global_position.distance_to(_target.global_position) * 0.03, REPATH_INTERVAL, 1.6)
 

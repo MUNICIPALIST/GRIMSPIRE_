@@ -17,11 +17,18 @@ const PRICES: Dictionary[String, Array] = {
 	"train_field": [700],
 	"train_lance": [1400],
 	"train_shot": [250, 350, 400],
+	"ally_drone": [280, 330, 400, 480],
+	"ally_tank": [450, 650],
+	"ally_heli": [600, 850],
+	"ally_medic": [300, 400],
+	"ally_power": [300, 500, 800, 1200, 1700, 2300],
 }
 const TITLES: Dictionary[String, String] = {
 	"shield": "Щит реактора", "guards": "Стражи", "wave": "Импульс реактора", "train": "Бронепоезд",
 	"train_guns": "Бортовые пушки", "train_ring": "Круговой залп", "train_field": "Тормозящее поле",
 	"train_lance": "Рельсотрон", "train_shot": "Снаряды главного калибра",
+	"ally_drone": "Летающая турель", "ally_tank": "Танк-страж", "ally_heli": "Вертолёт прикрытия",
+	"ally_medic": "Ремонтный дрон", "ally_power": "Выучка отряда",
 }
 const HINTS: Dictionary[String, String] = {
 	"shield": "Купол над базой держит заряды и удары: 80, 160, 280, 450, 700 урона. Через 6 секунд тишины заряжается сам.",
@@ -33,6 +40,11 @@ const HINTS: Dictionary[String, String] = {
 	"train_field": "Поле вокруг локомотива тормозит врагов ближе 48 м. Великанов — слабее.",
 	"train_lance": "Рельсотрон бронепоезда раз в 11 секунд бьёт по самому крепкому врагу до 230 м и прошивает всех на линии.",
 	"train_shot": "Выстрел наводчика бронепоезда (клавиша J) сильнее: 70, 100 и 135 урона вместо 45. На автоматический огонь не влияет.",
+	"ally_drone": "Сама кружит над врагами и бьёт из двух стволов, летающих сбивает в первую очередь. До четырёх сразу. Сбитая вернётся через 30 секунд. Приказы отряду: Y — в атаку, U — к базе, I — за мной.",
+	"ally_tank": "Сам едет к врагам, стреляет разрывными и прикрывает бронёй. До двух сразу. Подбитый вернётся через 30 секунд.",
+	"ally_heli": "Держится над боем: пулемёт и залпы самонаводящихся ракет, сначала по великанам. До двух сразу.",
+	"ally_medic": "Летит к самому побитому и чинит: башни, отряд, технику. Лечит и героев. До двух сразу.",
+	"ally_power": "Весь отряд сильнее: каждая ступень прибавляет 45% урона и 40% прочности.",
 }
 const SHIELD_POWER: Array[int] = [0, 80, 160, 280, 450, 700]
 const SHIELD_RADIUS: float = 8.0
@@ -54,6 +66,7 @@ const WAVE: PackedScene = preload("res://scenes/player/ability_wave.tscn")
 var levels: Dictionary[String, int] = {
 	"shield": 0, "guards": 0, "wave": 0, "train": 0,
 	"train_guns": 0, "train_ring": 0, "train_field": 0, "train_lance": 0, "train_shot": 0,
+	"ally_drone": 0, "ally_tank": 0, "ally_heli": 0, "ally_medic": 0, "ally_power": 0,
 }
 var dome: EnergyDome
 
@@ -115,6 +128,8 @@ func set_level(item: String, level: int) -> void:
 		_:
 			if item.begins_with("train"):
 				get_tree().call_group(ArmoredTrain.GROUP, "set_part", item, level)
+			elif item.begins_with("ally_"):
+				get_tree().call_group(Allies.GROUP, "set_part", item, level)
 	changed.emit()
 
 

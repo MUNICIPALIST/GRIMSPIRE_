@@ -77,7 +77,8 @@ func zoom(factor: float) -> void:
 ## Один снимок для кнопки. Потом сцена со светом и камерой удаляется сама:
 ## иначе полтора десятка таких сцен держат 150 МБ видеопамяти.
 func take_picture(model: Node3D, side: int) -> Texture2D:
-	size = Vector2i(side, side)
+	# Снимаем вдвое крупнее: потом лишние поля обрезаем.
+	size = Vector2i(side, side) * 2
 	is_spinning = false
 	set_process(false)
 	show_model(model)
@@ -112,8 +113,19 @@ func _keep_picture(picture: ImageTexture) -> void:
 		var image: Image = get_texture().get_image()
 		if image and not image.is_empty():
 			image.convert(Image.FORMAT_RGBA8)
+			_trim(image, picture.get_width())
 			picture.update(image)
 	queue_free()
+
+
+## Пустые поля вокруг модели убираем: длинная машина на значке становится крупнее.
+static func _trim(image: Image, side: int) -> void:
+	var used: Rect2i = image.get_used_rect()
+	if used.size.x > 4 and used.size.y > 4:
+		var wide: int = mini(ceili(maxi(used.size.x, used.size.y) * 1.06), image.get_width())
+		var corner: Vector2i = (used.get_center() - Vector2i(wide, wide) / 2).clamp(Vector2i.ZERO, image.get_size() - Vector2i(wide, wide))
+		image.copy_from(image.get_region(Rect2i(corner, Vector2i(wide, wide))))
+	image.resize(side, side, Image.INTERPOLATE_LANCZOS)
 
 
 func _measure(root: Node3D) -> AABB:

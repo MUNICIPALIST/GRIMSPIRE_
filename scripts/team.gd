@@ -146,7 +146,7 @@ static func hurt_by_mob(tree: SceneTree, point: Vector3, radius: float, team: in
 	for hero: Player in tree.get_nodes_in_group("player"):
 		if hero.team != team and hero.health.is_alive() and hero.global_position.distance_to(point) < radius and not EnergyDome.is_covered(tree, point, hero.get_aim_point(), team):
 			hero.take_damage(damage, Player.Source.SHOT, title)
-	for structure: Structure in tree.get_nodes_in_group("turrets") + tree.get_nodes_in_group("core"):
+	for structure: Structure in tree.get_nodes_in_group("turrets") + tree.get_nodes_in_group("core") + tree.get_nodes_in_group("allies"):
 		if structure.team != team and structure.health.is_alive() and structure.global_position.distance_to(point) < radius + structure.radius and not EnergyDome.is_covered(tree, point, structure.get_aim_point(), team):
 			structure.take_robot_damage(core_damage if core_damage >= 0 and structure.is_in_group("core") else damage)
 

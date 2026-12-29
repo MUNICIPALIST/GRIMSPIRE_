@@ -10,6 +10,8 @@ const FLYER := Color(1.0, 0.62, 0.15)
 const OWN := Color(1.0, 1.0, 1.0)
 const CORE := Color.WHITE
 const ROVER := Color(0.72, 0.72, 0.74)
+## Бойцы своего отряда.
+const ALLY := Color(0.35, 0.8, 1.0)
 const EDGE := Color(0.027, 0.027, 0.027, 0.9)
 ## Моб с такой наградой уже великан: у него большой значок.
 const GIANT_BOUNTY: int = 60
@@ -116,6 +118,9 @@ func _draw_things() -> void:
 	for rover: Rover in get_tree().get_nodes_in_group("rovers"):
 		if rover.driver == 0 and rover.is_owned and not rover.is_broken:
 			_draw_box(to_map(rover.global_position), 4.0 * icon_size, ROVER)
+	for unit: Node3D in get_tree().get_nodes_in_group("allies"):
+		if unit.health.is_alive():
+			_draw_box(to_map(unit.global_position), 3.2 * icon_size, ALLY)
 	_draw_missions()
 	for robot: Robot in get_tree().get_nodes_in_group("enemies"):
 		if robot.health.is_alive() and not robot.is_cloaked:

@@ -360,6 +360,7 @@ func _ready() -> void:
 		_disasters = Disasters.new(self)
 		add_child(_disasters)
 		_add_field_posts()
+		add_child(Allies.new(core))
 		if not Network.is_dam:
 			var train := ArmoredTrain.new()
 			train.name = "ArmoredTrain"
@@ -2050,6 +2051,11 @@ func _ask_buy(item: String) -> void:
 	# Бронепоезд есть только там, где есть эстакада и одна команда.
 	if item.begins_with("train") and ArmoredTrain.find(get_tree()) == null:
 		price = -1
+	# Отряд есть только в обороне, а учить можно лишь того, кто уже куплен.
+	if item.begins_with("ally_"):
+		var squad: Allies = Allies.find(get_tree())
+		if squad == null or (item == "ally_power" and squad.units.is_empty()):
+			price = -1
 	# Модули ставят на купленный поезд.
 	if item.begins_with("train_") and home.guard.levels.train == 0:
 		price = -1
@@ -2167,6 +2173,11 @@ func get_place_problem(point: Vector3, team: int = Team.BLUE) -> String:
 	query.shape = shape
 	query.transform.origin = point + Vector3.UP * 1.05
 	query.collision_mask = BLOCKING_LAYERS
+	# Свой танк подвинется.
+	var movers: Array[RID] = []
+	for unit: CollisionObject3D in get_tree().get_nodes_in_group("allies"):
+		movers.append(unit.get_rid())
+	query.exclude = movers
 	return "Место занято" if space.intersect_shape(query, 1) else ""
 
 

@@ -248,6 +248,10 @@ func _can_reach(other: Robot) -> bool:
 	return not is_melee or not other.is_flying
 
 
+func _can_hurt_ally(ally: Structure) -> bool:
+	return not is_melee or not ally.get("is_flying")
+
+
 func _paint_team() -> void:
 	# Свой оттенок мешал бы: титан бурый, и синего не отличить от красного.
 	tint = Color.WHITE.lerp(Team.COLORS[team], 0.75)

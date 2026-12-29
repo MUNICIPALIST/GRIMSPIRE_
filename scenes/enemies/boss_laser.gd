@@ -64,7 +64,7 @@ func _physics_process(delta: float) -> void:
 	var is_hot: bool = _time > WARNING
 	var turn: float = lerpf(-SPREAD, SPREAD, clampf((_time - WARNING) / SWEEP, 0.0, 1.0)) * _side
 	var way: Vector3 = from.direction_to(_point).rotated(Vector3.UP, turn)
-	var hit: Dictionary = Team.cast_ray(get_world_3d(), from, from + way * MAX_RANGE, 1, [], _boss.team)
+	var hit: Dictionary = Team.cast_ray(get_world_3d(), from, from + way * MAX_RANGE, 1 | 128, [], _boss.team)
 	var end: Vector3 = hit.position if hit else from + way * MAX_RANGE
 	# Луч упирается в землю у ног героя, но метёт и дальше неё: иначе его легко переждать.
 	if _beam:

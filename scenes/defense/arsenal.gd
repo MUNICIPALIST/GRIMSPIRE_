@@ -16,7 +16,7 @@ const STAGE: PackedScene = preload("res://scenes/defense/model_stage.tscn")
 const HERO_MODEL: PackedScene = preload("res://assets/models/hero/hero.glb")
 const SKELETON: NodePath = ^"Robot_Skeleton/Skeleton3D"
 ## Порядок карточек в магазине.
-const ITEMS: Array[String] = ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "blade", "nuke", "jetpack", "armor", "speed", "regen", "shield", "guards", "wave", "train", "train_guns", "train_ring", "train_field", "train_lance", "train_shot", "core"] + VEHICLES
+const ITEMS: Array[String] = ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "blade", "nuke", "jetpack", "armor", "speed", "regen", "shield", "guards", "wave", "train", "train_guns", "train_ring", "train_field", "train_lance", "train_shot", "core", "ally_drone", "ally_tank", "ally_heli", "ally_medic", "ally_power"] + VEHICLES
 ## Техника: названия сцен из scenes/vehicles. Стоит в гараже, пока не купят.
 const VEHICLES: Array[String] = ["rover", "hoverbike", "tank", "artillery", "helicopter", "jet"]
 ## Разделы магазина: название и что в нём лежит. Пустой список — всё подряд.
@@ -26,6 +26,7 @@ const TABS: Array[Array] = [
 	["Снаряжение", ["jetpack", "armor", "speed", "regen"]],
 	["База", ["shield", "guards", "wave", "train", "train_guns", "train_ring", "train_field", "train_lance", "train_shot", "core"]],
 	["Техника", VEHICLES],
+	["Отряд", ["ally_drone", "ally_tank", "ally_heli", "ally_medic", "ally_power"]],
 ]
 const VEHICLE_HINTS: Dictionary[String, String] = {
 	"rover": "Быстрый багги с пулемётом и ракетами. Появится у базы.",
@@ -94,6 +95,9 @@ func _ready() -> void:
 	for item: String in ITEMS:
 		# Бронепоезд есть только на круглой карте обороны: там эстакада.
 		if item.begins_with("train") and (Network.is_bases or Network.is_dam):
+			continue
+		# Свой отряд — только в обороне: в «Базах» вместо него армия.
+		if item.begins_with("ally_") and Network.is_bases:
 			continue
 		if item not in VEHICLES:
 			_add_card(item)
@@ -487,6 +491,8 @@ func _create_guard_model(item: String) -> Node3D:
 		return CoreGuard.create_orb(color)
 	if item.begins_with("train"):
 		return _create_train_model(item)
+	if item.begins_with("ally_"):
+		return AllyUnit.create_sample(item)
 	var model: Node3D = _create_core_model()
 	var extra := MeshInstance3D.new()
 	if item == "shield":
@@ -678,6 +684,8 @@ func _get_state(item: String) -> String:
 	# Модули ставят на купленный поезд.
 	if item.begins_with("train_") and waves.get_own_core().guard.levels.train == 0:
 		return "сначала бронепоезд"
+	if item == "ally_power" and not ["ally_drone", "ally_tank", "ally_heli", "ally_medic"].any(func(unit: String) -> bool: return waves.get_own_core().guard.levels[unit] > 0):
+		return "сначала купи бойца"
 	if HeroGear.get_price(item, _get_count(item)) >= 0:
 		return ""
 	var weapon: int = HeroGear.WEAPON_IDS.find(item)

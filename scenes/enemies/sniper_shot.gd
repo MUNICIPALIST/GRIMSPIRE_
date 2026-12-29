@@ -92,7 +92,7 @@ func _physics_process(delta: float) -> void:
 		_point = _point.lerp(_victim.get_aim_point(), 1.0 - exp(-14.0 * delta))
 	var from: Vector3 = _sniper.call("get_barrel_tip")
 	var end: Vector3 = from + from.direction_to(_point) * MAX_RANGE
-	var hit: Dictionary = Team.cast_ray(get_world_3d(), from, end, 1 | 8, [], _sniper.team)
+	var hit: Dictionary = Team.cast_ray(get_world_3d(), from, end, 1 | 8 | 128, [], _sniper.team)
 	if hit:
 		end = hit.position
 	if _beam:

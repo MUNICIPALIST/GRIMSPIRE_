@@ -13,6 +13,7 @@ const BLOCKS: Dictionary[String, Dictionary] = {
 	"money": {"title": "Кредиты", "rect": Rect2(922, 10, 218, 48), "side": Vector2(1, 0), "size": 0.85},
 	"mission": {"title": "Задание", "rect": Rect2(20, 256, 300, 66), "side": Vector2(0, 0), "size": 0.85},
 	"army": {"title": "Армия", "rect": Rect2(20, 256, 204, 40), "side": Vector2(0, 0.4), "size": 0.9},
+	"squad": {"title": "Отряд", "rect": Rect2(20, 330, 236, 101), "side": Vector2(0, 0), "size": 0.85},
 	"health": {"title": "Здоровье", "rect": Rect2(20, 566, 268, 62), "side": Vector2(0, 1), "size": 0.85},
 	"tips": {"title": "Отсчёт волны", "rect": Rect2(376, 596, 400, 32), "side": Vector2(0.5, 1), "size": 0.9},
 	"weapon": {"title": "Оружие", "rect": Rect2(892, 524, 248, 104), "side": Vector2(1, 1), "size": 0.85},
