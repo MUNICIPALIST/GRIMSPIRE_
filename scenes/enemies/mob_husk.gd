@@ -98,7 +98,7 @@ func _fall(model: Node3D, size: float, tips_over: bool) -> void:
 
 ## Танк оседает на месте, сбитая машина ложится на брюхо: ни на корме, ни на носу техника не стоит.
 func _settle(model: Node3D) -> void:
-	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 3.0, global_position + Vector3.DOWN * 200.0, 1)
+	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.0, global_position + Vector3.DOWN * 200.0, 1)
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(ray)
 	var ground: float = hit.position.y if hit else 0.0
 	var up: Vector3 = hit.normal if hit and hit.normal.y > 0.8 else Vector3.UP
@@ -112,14 +112,16 @@ func _settle(model: Node3D) -> void:
 		swung = swing.transform
 		swing.transform = Transform3D.IDENTITY
 	var size: Vector3 = from.basis.get_scale()
-	var level: Basis = Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, turn)
+	var level := Basis(Vector3.UP, turn)
 	# Чем шире машина, тем меньше крен: иначе она повисла бы на одном крыле.
 	var wide: float = _measure(model, Transform3D(level.scaled_local(size), Vector3.ZERO)).size.length() * 0.35
 	var roll: float = minf(randf_range(0.05, 0.13), 0.22 / maxf(wide, 1.0))
 	var lean: Basis = level * Basis.from_euler(Vector3(randf_range(-0.03, 0.03), 0.0, [-1.0, 1.0].pick_random() * roll))
-	var lying := Transform3D(lean.scaled_local(size), from.origin)
-	# Самая низкая точка в новой позе встаёт на землю и чуть вдавливается.
-	lying.origin.y += ground - global_position.y - _measure(model, lying).position.y - 0.22
+	# Низ меряем на ровном месте и только потом кладём машину по уклону: так она прилегает и к склону.
+	var low: float = _measure(model, Transform3D(lean.scaled_local(size), Vector3.ZERO)).position.y
+	var slope := Basis(Quaternion(Vector3.UP, up))
+	var spot := Vector3(from.origin.x, ground - global_position.y, from.origin.z)
+	var lying := Transform3D((slope * lean).scaled_local(size), spot - up * (low + 0.22))
 	if swing:
 		swing.transform = swung
 	var time: float = clampf(from.origin.distance_to(lying.origin) * 0.12, 0.25, 0.6)

@@ -167,3 +167,7 @@ func _find_near_hero() -> Player:
 ## Дуло на экране. На сервере модели нет, там точка примерная.
 func _get_tip() -> Vector3:
 	return _barrel_tip.global_position if _barrel_tip else _muzzle.global_position
+
+
+func _is_machine() -> bool:
+	return true

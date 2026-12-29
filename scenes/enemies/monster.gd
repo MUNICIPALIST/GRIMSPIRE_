@@ -457,7 +457,12 @@ func _show_death() -> void:
 		# Тело остаётся на поле. Модель больше не наша: плёнку вспышки на неё не надеваем.
 		_meshes.clear()
 		_flash_material.next_pass = null
-		MobHusk.leave($Visual/Model, get_parent(), clampf(aim_height * 1.4, 0.6, 5.0), not is_down, self is WarMachine)
+		MobHusk.leave($Visual/Model, get_parent(), clampf(aim_height * 1.4, 0.6, 5.0), not is_down, _is_machine())
 	_visual.hide()
 	Debris.throw_plates(get_parent(), _visual.global_position + Vector3.UP * aim_height * 0.7, 4, clampf(aim_height, 0.7, 2.6), tint * Color(0.5, 0.5, 0.55))
 	Blast.burst(get_parent(), _visual.global_position, blast_size)
+
+
+## Техника, а не робот: её остов ложится на днище.
+func _is_machine() -> bool:
+	return false
