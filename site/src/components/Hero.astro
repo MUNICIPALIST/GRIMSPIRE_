@@ -1,7 +1,7 @@
 ---
 import { Image } from 'astro:assets';
 import { pics, fill } from '../i18n/images';
-import { DOWNLOAD, DOWNLOAD_MAC, RELEASE } from '../i18n/text';
+import { DOWNLOAD, DOWNLOAD_MAC, DOWNLOAD_LINUX, RELEASE } from '../i18n/text';
 const { t } = Astro.props;
 const img = pics('worlds');
 const names = Object.entries(t.worlds) as [string, string][];
@@ -22,7 +22,7 @@ const names = Object.entries(t.worlds) as [string, string][];
       <span class="meta" data-meta={t.meta}>{fill(t.meta, { v: RELEASE.version, s: RELEASE.size })}</span>
       <span class="quiet phone">{t.start.phone}</span>
     </p>
-    <p class="other"><a href={DOWNLOAD_MAC} download>{t.mac}</a></p>
+    <p class="other"><a href={DOWNLOAD_MAC} download>{t.mac}</a><br /><a href={DOWNLOAD_LINUX} download>{t.linux}</a></p>
   </div>
   <div class="wrap worlds">
     <p id="worlds-label">{t.hero.worlds}</p>

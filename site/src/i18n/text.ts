@@ -6,6 +6,8 @@ export const RELEASE = { version: '0.47.1', size: 690 };
 export const DOWNLOAD = '/GrimSpire.zip';
 /** Сборка для Mac с процессором Apple. Собирается отдельно: см. CLAUDE.md. */
 export const DOWNLOAD_MAC = '/GrimSpire-mac.zip';
+/** Сборка для Linux (x86_64). Тоже собирается отдельно. */
+export const DOWNLOAD_LINUX = '/GrimSpire-linux.tar.gz';
 export const REPO = 'https://github.com/MUNICIPALIST/GRIMSPIRE_';
 
 const en = {
@@ -17,6 +19,8 @@ const en = {
   downloadShort: 'Download',
   meta: 'Version {v}, {s} MB. Free.',
   mac: 'Mac with an Apple chip (M1 or newer): test build, 1.2 GB',
+  linux: 'Linux (64-bit, Vulkan): test build, 0.8 GB',
+  linuxNote: 'Linux: unpack the archive and run ./GrimSpire.x86_64. You need a graphics card with Vulkan. Like the Mac build, it does not update itself.',
   macNote: 'The Mac build is a test one and is not signed with an Apple developer certificate. On first launch macOS will block it: open System Settings → Privacy & Security and press «Open Anyway». It does not update itself: download the new file from this page.',
   hero: {
     head: 'Hold the base. On\u00a0foot and from\u00a0orbit.',
@@ -137,7 +141,7 @@ const en = {
     keys: 'Main keys',
     keyList: [['WASD', 'move'], ['Shift', 'run'], ['LMB / RMB', 'shoot / aim'], ['Tab', 'commander view'], ['B', 'shop'], ['T', 'skills'], ['V', 'first person'], ['E', 'enter, use']],
     needs: 'You need Windows 10 or 11, 64-bit. It was made and tested on a GTX 1070. If the game is slow, lower the quality in the settings: the lowest one, “Toaster”, can run even without a graphics card.',
-    phone: 'The game runs on Windows computers and on Macs with an Apple chip. On a phone, save this page and open it on your PC.',
+    phone: 'The game runs on Windows, on Macs with an Apple chip and on Linux. On a phone, save this page and open it on your PC.',
   },
   footer: {
     made: 'GrimSpire is a free game in development, made with Godot.',
@@ -157,6 +161,8 @@ const ru: typeof en = {
   downloadShort: 'Скачать',
   meta: 'Версия {v}, {s} МБ. Бесплатно.',
   mac: 'Mac с процессором Apple (M1 и новее): пробная сборка, 1,2 ГБ',
+  linux: 'Linux (64 бита, Vulkan): пробная сборка, 0,8 ГБ',
+  linuxNote: 'Linux: распакуйте архив и запустите ./GrimSpire.x86_64. Нужна видеокарта с Vulkan. Как и сборка для Mac, сама она не обновляется.',
   macNote: 'Сборка для Mac пробная и не подписана сертификатом разработчика Apple. При первом запуске macOS её заблокирует: откройте «Системные настройки → Конфиденциальность и безопасность» и нажмите «Всё равно открыть». Сама она не обновляется: новую версию скачивайте с этой страницы.',
   hero: {
     head: 'Держи базу. С\u00a0земли и\u00a0с\u00a0орбиты.',
@@ -277,7 +283,7 @@ const ru: typeof en = {
     keys: 'Главные клавиши',
     keyList: [['WASD', 'ходить'], ['Shift', 'бежать'], ['ЛКМ / ПКМ', 'стрелять / целиться'], ['Tab', 'режим командира'], ['B', 'магазин'], ['T', 'прокачка'], ['V', 'от первого лица'], ['E', 'сесть, использовать']],
     needs: 'Нужен компьютер с Windows 10 или 11, 64 бита. Игра сделана и проверена на GTX 1070. Если тормозит, снизь качество в настройках: самое низкое, «Тостер», запускается даже без видеокарты.',
-    phone: 'Игра работает на компьютере с Windows и на Mac с процессором Apple. С телефона сохрани эту страницу и открой её на компьютере.',
+    phone: 'Игра работает на компьютере с Windows, на Mac с процессором Apple и на Linux. С телефона сохрани эту страницу и открой её на компьютере.',
   },
   footer: {
     made: 'GrimSpire — бесплатная игра в разработке, сделана на Godot.',
