@@ -5,10 +5,14 @@ extends Node3D
 ## Кто стоит рядом, решает сервер, остальные только показывают.
 
 const MODEL: PackedScene = preload("res://assets/models/shared/supply_pod.glb")
-const RING: Shader = preload("res://scenes/defense/range_ring.gdshader")
+const RING: Shader = preload("res://scenes/defense/mission_ring.gdshader")
 const LAND_SOUND: AudioStream = preload("res://assets/audio/cover_break.wav")
 const RADIUS: float = 3.0
-const OPEN_TIME: float = 3.0
+const OPEN_TIME: float = 2.4
+## Ящик твёрдый для героя: радиус и высота.
+const SOLID := Vector2(1.2, 1.7)
+## Ближе стольких метров маяк над грузом гаснет: вблизи он только мешает смотреть.
+const BEAM_HIDE: float = 9.0
 ## Сколько секунд груз летит с неба: сначала падает с огненным хвостом, потом тормозит двигателем.
 const FALL_TIME: float = 3.4
 const FALL_HEIGHT: float = 150.0
@@ -30,6 +34,9 @@ var _pod: Node3D
 var _title: Label3D
 var _ring: MeshInstance3D
 var _trail: Node3D
+var _beam: MeshInstance3D
+var _look: ShaderMaterial
+var _lamp: OmniLight3D
 var _flame: JetFlame
 ## На сколько земля под грузом выше его точки.
 var _ground: float = 0.0
@@ -75,25 +82,33 @@ func _ready() -> void:
 	_ring = MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(2, 2)
-	var look := ShaderMaterial.new()
-	look.shader = RING
-	look.set_shader_parameter("color", COLOR)
-	plane.material = look
+	_look = ShaderMaterial.new()
+	_look.shader = RING
+	_look.set_shader_parameter("color", COLOR)
+	plane.material = _look
 	_ring.mesh = plane
 	_ring.scale = Vector3.ONE * RADIUS
 	_ring.position.y = 0.06
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ring)
 	_add_beam()
+	_lamp = OmniLight3D.new()
+	_lamp.light_color = COLOR
+	_lamp.light_energy = 0.0
+	_lamp.omni_range = 6.0
+	_lamp.shadow_enabled = false
+	_lamp.position.y = 1.9
+	add_child(_lamp)
 
 
 ## Столб света: груз видно через всю карту.
 func _add_beam() -> void:
 	var beam := MeshInstance3D.new()
+	_beam = beam
 	var tube := CylinderMesh.new()
-	tube.top_radius = 0.5
-	tube.bottom_radius = 0.22
-	tube.height = 50.0
+	tube.top_radius = 0.16
+	tube.bottom_radius = 0.05
+	tube.height = 46.0
 	tube.cap_top = false
 	tube.cap_bottom = false
 	var glow := StandardMaterial3D.new()
@@ -101,10 +116,10 @@ func _add_beam() -> void:
 	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	glow.cull_mode = BaseMaterial3D.CULL_DISABLED
-	glow.albedo_color = Color(COLOR, 0.16)
+	glow.albedo_color = Color(COLOR, 0.3)
 	tube.material = glow
 	beam.mesh = tube
-	beam.position.y = 26.0
+	beam.position.y = 26.5
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(beam)
 
@@ -124,8 +139,7 @@ func _physics_process(delta: float) -> void:
 		return hero.health.is_alive() and hero.global_position.distance_to(global_position) < RADIUS)
 	_opened = clampf(_opened + (delta if is_near else -delta * 0.5), 0.0, OPEN_TIME)
 	if _title:
-		_title.text = "Открываю… %d%%" % roundi(_opened / OPEN_TIME * 100.0) if _opened > 0.0 else "ГРУЗ +%d\n%d с" % [reward, ceili(_life_time - _time)]
-		_ring.scale = Vector3.ONE * RADIUS * (1.0 - 0.6 * _opened / OPEN_TIME)
+		_show_work(delta, is_near)
 	if not Network.is_host():
 		return
 	if (get_parent() as DefenseWaves).outcome != WaveManager.Outcome.NONE:
@@ -138,6 +152,44 @@ func _physics_process(delta: float) -> void:
 	elif _time > _life_time and not is_near:
 		_is_over = true
 		_finish.rpc(false)
+
+
+## Пока герой рядом: дуга на земле заполняется, ящик гудит и светится сильнее.
+func _show_work(delta: float, is_near: bool) -> void:
+	var part: float = _opened / OPEN_TIME
+	_title.text = "Вскрытие %d%%" % roundi(part * 100.0) if _opened > 0.0 else "ГРУЗ +%d\n%d с" % [reward, ceili(_life_time - _time)]
+	_look.set_shader_parameter("progress", part)
+	_lamp.light_energy = 0.6 + part * 2.4 + (sin(_time * 22.0) * 0.3 * part if is_near else 0.0)
+	# Ящик мелко дрожит, пока замки сдаются.
+	_pod.position.x = sin(_time * 61.0) * 0.012 * part if is_near else 0.0
+	_pod.position.z = cos(_time * 47.0) * 0.012 * part if is_near else 0.0
+	var hero: Player = Player.find_local(get_tree())
+	var away: float = hero.global_position.distance_to(global_position) if hero else 99.0
+	_beam.transparency = move_toward(_beam.transparency, 1.0 if away < BEAM_HIDE else 0.0, delta * 3.0)
+	_beam.visible = _beam.transparency < 0.99
+
+
+## Ящик твёрдый только для героя (слой 5): врагам и выстрелам он не мешает.
+## Кто оказался под ним при посадке, того выталкивает наружу.
+func _make_solid() -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 16
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var form := CylinderShape3D.new()
+	form.radius = SOLID.x
+	form.height = SOLID.y
+	shape.shape = form
+	body.position.y = _ground + SOLID.y * 0.5
+	body.add_child(shape)
+	add_child(body)
+	var hero: Player = Player.find_local(get_tree())
+	if hero == null or absf(hero.global_position.y - global_position.y - _ground) > SOLID.y:
+		return
+	var way: Vector3 = (hero.global_position - global_position) * Vector3(1, 0, 1)
+	if way.length() < SOLID.x + 0.5:
+		way = way.normalized() if way.length() > 0.05 else Vector3.BACK
+		hero.teleport(global_position * Vector3(1, 0, 1) + way * (SOLID.x + 0.6) + Vector3.UP * hero.global_position.y)
 
 
 ## Земля под грузом: уступ или плита могут быть выше его точки.
@@ -174,6 +226,7 @@ func _show_landing() -> void:
 	_pod.position.y = _ground
 	_pod.rotation = Vector3.ZERO
 	_flame.set_power(0.0)
+	_make_solid()
 	BossArrival.send_ring(get_parent(), point, 7.0, COLOR, 0.6)
 	# Вспышки мелкие: посадка мягкая, груз должен остаться на виду.
 	BossArrival.kick_dust(get_parent(), point, 2.2, 4, 0.28)
@@ -203,9 +256,62 @@ func _finish(is_taken: bool) -> void:
 			hero.gun.give(999)
 			get_tree().call_group("progress", "count", "supplies")
 		get_tree().call_group("hud", "show_news", "Груз наш: +%d кредитов" % reward, COLOR)
-		Debris.throw_plates(self, global_position + Vector3.UP, 5, 0.5, Color(0.72, 0.4, 0.06), Vector3.UP * 3.0)
+		await _show_opening(hero)
 	elif _pod:
 		Blast.burst(get_parent(), global_position + Vector3.UP * 0.5, 0.6)
-	# Обломки живут в уровне, поэтому сам груз можно убрать сразу.
-	await get_tree().create_timer(0.1, false).timeout
+		await get_tree().create_timer(0.1, false).timeout
+	else:
+		await get_tree().create_timer(0.1, false).timeout
 	queue_free()
+
+
+## Замки срывает, из ящика бьёт свет, кредиты летят к герою, пустой ящик складывается.
+func _show_opening(hero: Player) -> void:
+	var point: Vector3 = global_position + Vector3.UP * _ground
+	_title.hide()
+	_ring.hide()
+	_beam.hide()
+	_pod.position = Vector3(0.0, _ground, 0.0)
+	BossArrival.flash(get_parent(), point + Vector3.UP * 1.2, COLOR, 8.0, 0.45)
+	BossArrival.send_ring(get_parent(), point, 5.0, COLOR, 0.45)
+	Debris.throw_plates(self, point + Vector3.UP * 1.5, 4, 0.34, Color(0.72, 0.4, 0.06), Vector3.UP * 4.0)
+	var pop: Tween = create_tween()
+	pop.tween_property(_pod, "scale", Vector3(1.1, 1.16, 1.1), 0.09)
+	pop.tween_property(_pod, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	create_tween().tween_property(_lamp, "light_energy", 6.0, 0.1)
+	# Светящиеся пластинки летят дугой к тому, кто открыл; если он далеко — просто вверх.
+	var glow: StandardMaterial3D = BossArrival.make_glow(COLOR, 4.0)
+	var is_close: bool = hero != null and hero.global_position.distance_to(global_position) < RADIUS + 4.0
+	for i in 9:
+		var chip := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.16, 0.035, 0.1)
+		box.material = glow
+		chip.mesh = box
+		chip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		chip.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(chip)
+		var angle: float = TAU * i / 9.0
+		var from: Vector3 = point + Vector3.UP * 1.5
+		var top: Vector3 = from + Vector3(cos(angle) * 1.1, 1.3 + (i % 3) * 0.35, sin(angle) * 1.1)
+		chip.global_position = from
+		chip.rotation = Vector3(angle, angle * 2.0, 0.0)
+		var flight: Tween = create_tween()
+		flight.tween_interval(i * 0.03)
+		flight.tween_property(chip, "global_position", top, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if is_close:
+			# Куда лететь, смотрим каждый кадр: герой не стоит на месте.
+			flight.tween_method(func(share: float) -> void:
+				if is_instance_valid(hero) and is_instance_valid(chip):
+					chip.global_position = top.lerp(hero.global_position + Vector3.UP * 1.1, share * share), 0.0, 1.0, 0.34)
+		else:
+			flight.tween_property(chip, "global_position", top + Vector3.UP * 3.0, 0.34)
+		flight.parallel().tween_property(chip, "scale", Vector3.ONE * 0.3, 0.34)
+		flight.tween_callback(chip.queue_free)
+	await get_tree().create_timer(0.75, false).timeout
+	# Пустой ящик уходит в землю, а не пропадает на глазах.
+	var fold: Tween = create_tween().set_parallel()
+	fold.tween_property(_pod, "position:y", _ground - SOLID.y - 0.2, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fold.tween_property(_lamp, "light_energy", 0.0, 0.5)
+	BossArrival.kick_dust(get_parent(), point, 1.6, 3, 0.22)
+	await fold.finished

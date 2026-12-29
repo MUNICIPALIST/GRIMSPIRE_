@@ -494,6 +494,7 @@ const TEXTS: Dictionary[String, String] = {
 	"Вернуться в бой (T)": "Back to battle (T)",
 	# scenes/defense/supply_drop.gd
 	"Открываю… %d%%": "Opening… %d%%",
+	"Вскрытие %d%%": "Unlocking %d%%",
 	"ГРУЗ +%d\n%d с": "SUPPLIES +%d\n%d s",
 	"Груз наш: +%d кредитов": "Supplies are ours: +%d credits",
 	# scenes/defense/turret.gd
