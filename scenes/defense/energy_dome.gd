@@ -123,7 +123,8 @@ func take_damage(amount: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request_hit(amount: int) -> void:
-	if not Network.is_host() or not Network.is_bases:
+	# Свой купол герою не сбить: find_shooter не пропускает стрелка той же команды.
+	if not Network.is_host() or max_power == 0:
 		return
 	if HitGuard.find_shooter(self, team):
 		absorb(clampi(amount, 0, 60))

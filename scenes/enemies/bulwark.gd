@@ -21,6 +21,8 @@ func _ready() -> void:
 	super()
 	if is_mirror:
 		add_to_group("mirrors")
+	# По этой группе башни обрывают свои лучи на куполе.
+	add_to_group("aura_domes")
 	if Network.mode != Network.Mode.SERVER:
 		_add_dome()
 

@@ -5,6 +5,8 @@ extends Node3D
 ## со 2-го уровня защитное поле, с 3-го лечит героев внутри, с 4-го бьёт врагов импульсом. Чьи бойцы или герои одни стоят рядом, того она
 ## и станет. Владелец получает кредиты каждую секунду. Решает сервер, игрокам
 ## состояние приходит одним числом из BasesMatch.post_states.
+## Аванпост обороны бывает и вражеским: тогда пушки и поле работают против героев, рядом стоит охрана,
+## а чтобы его занять, надо сбить поле и выбить охрану из круга. Охрану и штурмы ведёт DefenseWaves.
 
 ## Кредитов в секунду владельцу.
 @export var income: float = 1.5
@@ -13,7 +15,7 @@ const RANGE: float = 7.0
 ## Секунд, чтобы занять точку одному. Втроём — вдвое быстрее.
 const CAPTURE_TIME: float = 6.0
 const NOBODY := Color(0.75, 0.8, 0.85)
-const LETTERS: Array[String] = ["A", "B", "C", "D", "E"]
+const LETTERS: Array[String] = ["A", "B", "C", "D", "E", "F", "G", "H"]
 ## Аванпост в обороне: цена второго и третьего уровня, доход каждого уровня, пушки по уровням.
 const MAX_LEVEL: int = 5
 const PRICES: Array[int] = [300, 600, 1000, 1600]
@@ -44,6 +46,40 @@ const PULSE_DAMAGE: Array[int] = [0, 0, 0, 18, 36]
 const PULSE_RADIUS: float = 12.0
 const PULSE_COOLDOWN: float = 8.0
 const WAVE: PackedScene = preload("res://scenes/player/ability_wave.tscn")
+## Вражеский аванпост обороны. Пушки без прямых лучей: герою с 10 здоровья мгновенный луч — верная смерть.
+const ENEMY_GUNS: Array[Array] = [
+	[[Turret.Kind.MORTAR, 1]],
+	[[Turret.Kind.MORTAR, 1], [Turret.Kind.TESLA, 1]],
+	[[Turret.Kind.MORTAR, 2], [Turret.Kind.TESLA, 2], [Turret.Kind.ROCKET, 1]],
+	[[Turret.Kind.MORTAR, 2], [Turret.Kind.TESLA, 2], [Turret.Kind.ROCKET, 2], [Turret.Kind.MORTAR, 2]],
+	[[Turret.Kind.MORTAR, 3], [Turret.Kind.TESLA, 3], [Turret.Kind.ROCKET, 2], [Turret.Kind.MORTAR, 3], [Turret.Kind.STORM, 1]],
+]
+## Во сколько раз медленнее наших стреляют пушки врага (Turret.rushes красных в обороне).
+const ENEMY_RUSH: float = 0.5
+## Охрана вражеского аванпоста по уровням: кто стоит, по порядку.
+const GARRISON: Array[Array] = [
+	["trooper", "shielder", "trooper"],
+	["trooper", "shielder", "trooper", "grenadier"],
+	["trooper", "shielder", "grenadier", "heavy", "trooper"],
+	["trooper", "shielder", "grenadier", "heavy", "trooper", "heavy"],
+	["shielder", "grenadier", "heavy", "trooper", "heavy", "bastion"],
+]
+## Сколько первых охранников элитные, по уровням.
+const GARRISON_ELITE: Array[int] = [0, 0, 0, 1, 2]
+## Враги занимают наш аванпост дольше, чем мы их.
+const ENEMY_CAPTURE_TIME: float = 10.0
+## Сбитое поле врага возвращается позже нашего: за это время надо выбить охрану и занять круг.
+const ENEMY_SHIELD_RETURN: float = 40.0
+## Вражеское поле жжёт героя внутри: раз в столько секунд, столько здоровья.
+const BURN_TIME: float = 1.5
+const BURN_DAMAGE: int = 1
+## Штурм: столько запаса нашего поля в секунду снимает каждый живой боец отряда у его края.
+const DRAIN: float = 4.0
+const DRAIN_REACH: float = 4.0
+const ENEMY_DOME := Color(1.0, 0.36, 0.24)
+## Награда за захват вражеского аванпоста: за каждый его уровень. Опорная точка в первый раз — не меньше PRIZE.
+const REWARD: int = 200
+const PRIZE: int = 600
 
 ## Чья точка. Минус один — ничья.
 var holder: int = -1
@@ -55,6 +91,19 @@ var letter: String = "A"
 var is_field: bool = false
 var level: int = 1
 var index: int = 0
+## С чем аванпост начинает бой. Опорные точки врага сразу красные.
+var start_holder: int = -1
+var start_level: int = 1
+## Опорная точка: за первый захват особая награда.
+var is_stronghold: bool = false
+var is_prize_taken: bool = false
+## Отряд, который штурмует наш аванпост, и охрана вражеского. Их заполняет DefenseWaves, только у ведущего бой.
+var raiders: Array[Robot] = []
+var guards: Array[Robot] = []
+## Сколько охранников живо, считая тех, кого пока нет на карте: охрана появляется, когда герой рядом.
+var garrison: int = 0
+## О штурме объявлено или он идёт: это уходит игрокам по сети.
+var is_raided: bool = false
 
 var _glow := StandardMaterial3D.new()
 var _light := OmniLight3D.new()
@@ -72,6 +121,9 @@ var _shield_quiet: float = 0.0
 var _shield_down: float = 0.0
 var _heal_time: float = 0.0
 var _pulse_time: float = 0.0
+var _burn_time: float = 0.0
+var _drain: float = 0.0
+var _drain_time: float = 0.0
 
 
 func _ready() -> void:
@@ -116,6 +168,8 @@ func _process(delta: float) -> void:
 
 ## Считает, кто стоит рядом. Возвращает true, если точка сменила хозяина.
 func advance(delta: float) -> bool:
+	if is_field:
+		return _advance_field(delta)
 	var counts: Dictionary[int, int] = {}
 	# Аванпост обороны занимают только герои: иначе каждая колонна врагов отбирала бы его по дороге.
 	for group: String in (["player"] if is_field else ["player", "enemies"]):
@@ -140,11 +194,84 @@ func advance(delta: float) -> bool:
 	return true
 
 
+## Аванпост обороны. Всех врагов не перебираем: считаем только отряд, который пришёл его
+## штурмовать, и охрану. Иначе каждая колонна по дороге отбирала бы его, а сервер считал бы лишнее.
+func _advance_field(delta: float) -> bool:
+	var heroes: int = 0
+	for hero: Player in get_tree().get_nodes_in_group("player"):
+		if hero.health.is_alive() and hero.global_position.distance_to(global_position) < RANGE:
+			heroes += 1
+	var foes: int = count_near(raiders, RANGE) + count_near(guards, RANGE)
+	# И те и другие в круге: спор, захват стоит.
+	if heroes > 0 and foes > 0:
+		return false
+	var team: int = Team.BLUE if heroes > 0 else Team.RED if foes > 0 else -1
+	# Пока вражеское поле держит, герою его не занять: сначала сбей.
+	if team == -1 or team == holder or (team == Team.BLUE and has_live_shield()):
+		progress = maxf(progress - delta / CAPTURE_TIME, 0.0)
+		return false
+	if team != taker:
+		taker = team
+		progress = 0.0
+	var time: float = CAPTURE_TIME if team == Team.BLUE else ENEMY_CAPTURE_TIME
+	# Герои втроём занимают вдвое быстрее, врагам число не помогает.
+	progress += delta / time * (1.0 + 0.5 * (mini(heroes, 3) - 1) if team == Team.BLUE else 1.0)
+	if progress < 1.0:
+		return false
+	# Отбитый аванпост теряет уровень: всё построенное прежним хозяином — не наше.
+	if holder >= 0:
+		level = maxi(level - 1, 1)
+	holder = team
+	progress = 0.0
+	_place_guns()
+	return true
+
+
+## Сколько живых бойцов из списка стоит ближе reach.
+func count_near(troops: Array[Robot], reach: float) -> int:
+	var count: int = 0
+	# Удалённого бойца нельзя даже положить в переменную с типом: сначала проверяем по номеру.
+	for i in troops.size():
+		if is_instance_valid(troops[i]) and troops[i].health.is_alive() and troops[i].global_position.distance_to(global_position) < reach:
+			count += 1
+	return count
+
+
+## Поле есть и держит.
+func has_live_shield() -> bool:
+	return _dome != null and is_shield_up
+
+
+## Враги стали сильнее: вражеский аванпост поднял уровень.
+func grow() -> void:
+	level = mini(level + 1, MAX_LEVEL)
+	_place_guns()
+
+
+## Сколько охраны положено по уровню.
+func get_garrison_size() -> int:
+	return GARRISON[level - 1].size()
+
+
+## Сколько кредитов дать героям за захват. level_was — уровень, с которым аванпост стоял у врага.
+func take_reward(level_was: int) -> int:
+	var reward: int = REWARD * level_was
+	if is_stronghold and not is_prize_taken:
+		is_prize_taken = true
+		reward = maxi(reward, PRIZE)
+	return reward
+
+
 func reset() -> void:
-	holder = -1
+	holder = start_holder if is_field else -1
 	taker = -1
 	progress = 0.0
-	level = 1
+	level = start_level if is_field else 1
+	raiders.clear()
+	guards.clear()
+	garrison = get_garrison_size() if holder == Team.RED else 0
+	is_raided = false
+	is_prize_taken = false
 	_place_guns()
 
 
@@ -158,25 +285,31 @@ func get_price() -> int:
 	return PRICES[level - 1] if is_field and level < MAX_LEVEL else -1
 
 
-## Пушки аванпоста стоят, только пока он наш. Одинаково у всех игроков.
+## Пушки и поле аванпоста — того, кто его держит. Одинаково у всех игроков.
 func _place_guns() -> void:
 	if not is_field:
 		return
-	var state: int = level if holder == Team.BLUE else 0
+	var state: int = (holder + 1) * 10 + level if holder >= 0 else 0
 	if state == _gun_state:
 		return
 	_gun_state = state
+	# Прежние узлы сразу вынимаем из дерева: их имена не должны достаться новым в этом же кадре.
 	for gun: Turret in _guns:
 		if is_instance_valid(gun):
+			remove_child(gun)
 			gun.queue_free()
 	_guns.clear()
 	if _dome:
+		remove_child(_dome)
 		_dome.queue_free()
 		_dome = null
-	if state >= 2:
+	if state > 0 and level >= 2:
 		_dome = EnergyDome.new()
-		_dome.name = "Dome%d" % level
-		_dome.team = Team.BLUE
+		# В имени и хозяин: по нему игрок шлёт серверу свои попадания по полю.
+		_dome.name = "Dome%d_%d" % [holder, level]
+		_dome.team = holder
+		if holder != Team.BLUE:
+			_dome.color = ENEMY_DOME
 		_dome.max_power = SHIELD_POWER[level - 1]
 		add_child(_dome)
 		_dome.cover(SHIELD_WIDTH, SHIELD_TOP)
@@ -187,15 +320,17 @@ func _place_guns() -> void:
 		_dome.power = _dome.max_power
 	if state == 0:
 		return
-	var wished: Array = GUNS[level - 1]
+	var wished: Array = GUNS[level - 1] if holder == Team.BLUE else ENEMY_GUNS[level - 1]
 	for i in wished.size():
 		var turret: Turret = load(TowerPad.TURRET).instantiate()
-		turret.name = "Gun%d_%d" % [level, i]
+		turret.name = "Gun%d_%d_%d" % [holder, level, i]
 		turret.kind = wished[i][0]
-		turret.team = Team.BLUE
+		turret.team = holder
 		turret.is_fixed = true
 		turret.position = GUN_POINTS[i]
 		add_child(turret)
+		if holder != Team.BLUE:
+			Team.add_ring(turret, holder, 1.2)
 		while turret.level < wished[i][1]:
 			turret.upgrade()
 		_guns.append(turret)
@@ -208,19 +343,25 @@ func can_upgrade(hero: Player) -> bool:
 			and hero.global_position.distance_to(global_position) < RANGE * 1.5
 
 
-## Для сохранения боя.
+## Для сохранения боя. Захват и штурм не запоминаем: бойцов отряда после загрузки уже нет.
 func get_save() -> int:
-	return pack()
+	return int(is_prize_taken) * 100000000 + 1000000 + level * 100000 + (holder + 1) * 10000
 
 
 func load_save(state: Variant) -> void:
 	unpack(int(state))
+	taker = -1
+	progress = 0.0
+	raiders.clear()
+	guards.clear()
+	garrison = get_garrison_size() if holder == Team.RED else 0
 
 
 # --- Для сети: хозяин, захватчик и доля в одном числе ---
 
 func pack() -> int:
-	return int(is_shield_up) * 1000000 + level * 100000 + (holder + 1) * 10000 + (taker + 1) * 1000 + int(progress * 100.0)
+	# Разряды: доля захвата (три), захватчик, хозяин, уровень, поле, штурм, награда опорной точки.
+	return int(is_prize_taken) * 100000000 + int(is_raided) * 10000000 + int(is_shield_up) * 1000000 + level * 100000 + (holder + 1) * 10000 + (taker + 1) * 1000 + int(progress * 100.0)
 
 
 func unpack(value: int) -> void:
@@ -228,9 +369,11 @@ func unpack(value: int) -> void:
 	holder = value / 10000 % 10 - 1
 	taker = value / 1000 % 10 - 1
 	progress = value % 1000 / 100.0
+	is_prize_taken = value / 100000000 % 10 > 0
 	_place_guns()
 	if not Network.is_host():
-		is_shield_up = value >= 1000000
+		is_raided = value / 10000000 % 10 > 0
+		is_shield_up = value / 1000000 % 10 > 0
 		if _dome:
 			_dome.power = _dome.max_power if is_shield_up else 0
 
@@ -258,6 +401,18 @@ func _paint() -> void:
 				text += "\n" + (tr("поле держит") if is_shield_up else tr("поле сбито"))
 			if get_price() >= 0:
 				text += "\n" + (tr("E — улучшить: %d") if is_near else tr("улучшение: %d")) % get_price() + " · " + tr(NEXT[level])
+			if progress > 0.0 and taker == Team.RED:
+				text += "\n" + tr("враг захватывает: %d%%") % roundi(progress * 100.0)
+			elif is_raided:
+				text += "\n" + tr("ШТУРМ! Защити аванпост")
+		elif holder == Team.RED:
+			text = tr("АВАНПОСТ %s · враг · уровень %d") % [letter, level]
+			if has_live_shield():
+				text += "\n" + tr("сбей поле, чтобы захватить")
+			elif progress > 0.0 and taker == Team.BLUE:
+				text += "\n" + tr("захват %d%%") % roundi(progress * 100.0)
+			else:
+				text += "\n" + (tr("поле сбито") + " · " if _dome else "") + tr("выбей охрану и встань в круг")
 		elif progress > 0.0 and taker == Team.BLUE:
 			text += "\n" + tr("захват %d%%") % roundi(progress * 100.0)
 		else:
@@ -267,23 +422,18 @@ func _paint() -> void:
 
 
 ## Сервер: поле заряжается, герои внутри лечатся, импульс бьёт врагов.
+## У вражеского аванпоста поле заряжается так же, а героя внутри жжёт.
 func _guard(delta: float) -> void:
-	if _dome:
-		# Удары принимает сам купол: по убыли его запаса видно, что в него попали.
-		if _dome.power < _shield_seen:
-			_shield_quiet = 0.0
-			_shield_left = _dome.power
-		_shield_quiet += delta
-		if not _dome.is_up():
-			_shield_down += delta
-			if _shield_down >= SHIELD_RETURN:
-				_shield_down = 0.0
-				_shield_left = _dome.max_power
-		elif _shield_quiet > SHIELD_WAIT:
-			_shield_left = minf(_shield_left + _dome.max_power * SHIELD_CHARGE * delta, _dome.max_power)
-		_dome.power = floori(_shield_left)
-		_shield_seen = _dome.power
-		is_shield_up = _dome.is_up()
+	_tend_shield(delta)
+	if holder != Team.BLUE:
+		_burn_time -= delta
+		if _burn_time <= 0.0 and has_live_shield():
+			_burn_time = BURN_TIME
+			for hero: Player in get_tree().get_nodes_in_group("player"):
+				if hero.team != holder and hero.health.is_alive() and hero.global_position.distance_to(global_position) < SHIELD_WIDTH:
+					hero.take_damage(BURN_DAMAGE, Player.Source.OTHER, "Поле аванпоста")
+		return
+	_drain_shield(delta)
 	_heal_time -= delta
 	if _heal_time <= 0.0 and HEAL_SHARE[level - 1] > 0.0:
 		_heal_time = HEAL_TIME
@@ -296,6 +446,40 @@ func _guard(delta: float) -> void:
 		if not _find_foes(PULSE_RADIUS * 0.7).is_empty():
 			_pulse_time = PULSE_COOLDOWN
 			_strike.rpc()
+
+
+## Штурмовой отряд разряжает наше поле: стрелки сами в купол не бьют, а внутрь он их не пускает.
+func _drain_shield(delta: float) -> void:
+	if raiders.is_empty() or not has_live_shield():
+		return
+	_drain_time -= delta
+	_drain += count_near(raiders, SHIELD_WIDTH + DRAIN_REACH) * DRAIN * delta
+	if _drain_time <= 0.0 and _drain >= 1.0:
+		_drain_time = 0.5
+		var whole: int = floori(_drain)
+		_drain -= whole
+		_dome.strike(whole, global_position + Vector3(randf_range(-1.0, 1.0), 0.4, randf_range(-1.0, 1.0)).normalized() * _dome.radius)
+
+
+func _tend_shield(delta: float) -> void:
+	if _dome:
+		# Удары принимает сам купол: по убыли его запаса видно, что в него попали.
+		if _dome.power < _shield_seen:
+			_shield_quiet = 0.0
+			_shield_left = _dome.power
+		_shield_quiet += delta
+		if not _dome.is_up():
+			# Пока герой занимает круг, вражеское поле не вернётся: иначе захват срывался бы на последних секундах.
+			if holder == Team.BLUE or not (progress > 0.0 and taker == Team.BLUE):
+				_shield_down += delta
+			if _shield_down >= (SHIELD_RETURN if holder == Team.BLUE else ENEMY_SHIELD_RETURN):
+				_shield_down = 0.0
+				_shield_left = _dome.max_power
+		elif _shield_quiet > SHIELD_WAIT:
+			_shield_left = minf(_shield_left + _dome.max_power * SHIELD_CHARGE * delta, _dome.max_power)
+		_dome.power = floori(_shield_left)
+		_shield_seen = _dome.power
+		is_shield_up = _dome.is_up()
 
 
 func _find_foes(reach: float) -> Array[Robot]:
@@ -320,9 +504,14 @@ func _strike() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if is_field and holder == Team.BLUE and Network.is_host():
+	if is_field and holder >= 0 and Network.is_host():
 		_guard(delta)
 	_time -= delta
-	if _time <= 0.0 and Network.mode != Network.Mode.SERVER:
+	if _time <= 0.0:
 		_time = 0.12
-		_paint()
+		# Поле врага сбито — его пушки молчат. Так у всех: каждый игрок считает пушки сам.
+		if is_field and holder != Team.BLUE and _dome and not is_shield_up:
+			for gun: Turret in _guns:
+				gun.stun(0.3)
+		if Network.mode != Network.Mode.SERVER:
+			_paint()

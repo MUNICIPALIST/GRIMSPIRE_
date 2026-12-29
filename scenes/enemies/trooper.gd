@@ -63,7 +63,7 @@ func _dress(model: Node3D) -> void:
 ## Кто появился один, прибивается к ближайшему отряду или начинает свой.
 func _join_squad() -> void:
 	for other: Squad in Squad.all:
-		if other.members and other.members.size() < 7 and is_instance_valid(other.members[0]) and other.members[0].team == team and other.members[0].global_position.distance_to(global_position) < 18.0:
+		if other.members and not other.objective.is_finite() and other.members.size() < 7 and is_instance_valid(other.members[0]) and other.members[0].team == team and other.members[0].global_position.distance_to(global_position) < 18.0:
 			other.add(self)
 			return
 	Squad.new().add(self)

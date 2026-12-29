@@ -569,6 +569,10 @@ func _is_landing(spot: Vector3, room: float) -> bool:
 		# Из портала выходит целая толпа.
 		if Vector2(spot.x - portal.global_position.x, spot.z - portal.global_position.z).length() < room + 9.0:
 			return true
+	for post: Outpost in get_tree().get_nodes_in_group("outposts"):
+		# У аванпоста обороны стоят пушки и охрана: круг держим чистым.
+		if post.is_field and Vector2(spot.x - post.global_position.x, spot.z - post.global_position.z).length() < room + Outpost.RANGE:
+			return true
 	for pad: Node in get_tree().get_nodes_in_group("jump_pad"):
 		# Свободны должны быть и место приземления, и вся дорога полёта к нему.
 		var from: Vector3 = pad.global_position

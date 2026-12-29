@@ -21,6 +21,8 @@ const FIGHT_RANGE: float = 34.0
 const MEMORY: float = 4.0
 const FIRE_LIMIT: int = 3
 const SHIFT_TIME: float = 6.5
+## Отряд с объектом (аванпост) не гонится за героем, который дальше этого от объекта.
+const OBJECTIVE_RANGE: float = 40.0
 ## Все отряды, чтобы они не лезли на одного героя с одной стороны.
 static var all: Array[Squad] = []
 
@@ -31,6 +33,8 @@ var seen_ago: float = 100.0
 ## Сколько герой сидит на одном месте. По такому летят гранаты.
 var camp_time: float = 0.0
 var grenade_wait: float = 3.0
+## Место, которое отряд штурмует или охраняет. INF — такого нет, отряд охотится на героев где угодно.
+var objective := Vector3.INF
 
 var _camp_point: Vector3
 var _shift: float = 0.0
@@ -112,6 +116,8 @@ func _choose_victim() -> void:
 	var best_distance: float = INF
 	for hero: Player in members[0].get_tree().get_nodes_in_group("player"):
 		if hero.team == members[0].team or not hero.health.is_alive() or hero.is_hidden:
+			continue
+		if objective.is_finite() and hero.global_position.distance_to(objective) > OBJECTIVE_RANGE:
 			continue
 		var distance: float = hero.global_position.distance_to(center) - (10.0 if hero == victim else 0.0)
 		# Другой отряд уже занят этим героем — возьмём товарища, если он недалеко.

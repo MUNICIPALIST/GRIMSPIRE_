@@ -68,6 +68,33 @@ const SALVAGE_SHARE: float = 0.4
 ## Аванпосты обороны: где стоят и сколько кредитов в секунду дают на первом уровне.
 const FIELD_POSTS: Array[Vector3] = [Vector3(74, 0, 43), Vector3(-74, 0, 43), Vector3(0, 0, -86)]
 const POST_INCOME: float = 1.0
+## Опорные точки врага за кольцом поезда: с начала боя вражеские, их надо отбивать.
+const STRONGHOLDS: Array[Vector3] = [Vector3(164, 0, -95), Vector3(0, 0, 190), Vector3(-164, 0, -95)]
+const STRONGHOLD_LEVEL: int = 3
+## Охрана вражеского аванпоста появляется, когда герой ближе WAKE, и уходит, когда все герои
+## дальше SLEEP столько секунд подряд: иначе охрана шести аванпостов зря занимала бы сервер.
+const GUARD_WAKE: float = 90.0
+const GUARD_SLEEP: float = 110.0
+const GUARD_SLEEP_TIME: float = 20.0
+## Раз в столько секунд к охране приходит один боец, пока поле аванпоста держит.
+const GUARD_REFILL: float = 25.0
+const GUARD_RING: float = 5.8
+## Штурм нашего аванпоста: с какой волны, раз во сколько волн, через сколько секунд после начала волны
+## объявляем, за сколько до выхода отряда, сколько секунд отряд пытается.
+const RAID_WAVE: int = 4
+const RAID_EVERY: int = 2
+const RAID_START: float = 12.0
+const RAID_WARNING: float = 20.0
+const RAID_LIMIT: float = 180.0
+const RAID_MAX: int = 6
+## Отряд штурма крепче обычных солдат: на столько за каждый уровень аванпоста. Иначе пушки аванпоста
+## выбивали бы его раньше, чем он дойдёт до круга.
+const RAID_TOUGH: float = 0.5
+## Вражеские аванпосты поднимают уровень раз в столько волн, а подкрепление шлют с такой волны.
+const POST_GROW_WAVES: int = 3
+const POST_HELP_WAVE: int = 3
+## Кого аванпост в подкрепление не шлёт.
+const POST_HELP_SKIP: Array[String] = ["carrier", "siege", "jammer"]
 ## Задание в здании: через сколько секунд волны и сколько за него дают.
 const MISSION_DELAY: float = 7.0
 const MISSION_REWARD: int = 500
@@ -265,6 +292,17 @@ var _post_money: float = 0.0
 var _post_time: float = 0.0
 var _post_quiet: int = 0
 var _post_states := PackedInt32Array()
+## Охрана вражеских аванпостов: отряды солдат, сколько ждём нового бойца, сколько героев нет рядом.
+var _post_squads: Dictionary[int, Squad] = {}
+var _guard_wait := PackedFloat32Array()
+var _guard_far := PackedFloat32Array()
+## Штурм: какой аванпост (минус один — штурма нет), откуда выйдет отряд, сколько до выхода и до отбоя.
+var _raid_post: int = -1
+var _raid_from := Vector3.ZERO
+var _raid_time: float = 0.0
+var _raid_left: float = 0.0
+var _raid_ring: float = -1.0
+var _raid_squad: Squad
 ## Сохранение боя: только в одиночной обороне.
 var saver: BattleSave
 ## Кого уже встретили в этом бою: подсказку показываем один раз.
@@ -326,6 +364,7 @@ func _ready() -> void:
 
 ## Помощь зданий общая для всех пушек: в следующий бой она не переходит.
 func _exit_tree() -> void:
+	Turret.rushes[Team.RED] = 1.0
 	Turret.speed_factor = 1.0
 	Blaster.team_bonus = 1.0
 
@@ -658,7 +697,11 @@ func _start_next_wave() -> void:
 	var is_resumed: bool = not _rest.is_empty()
 	var groups: Array = _group_rest() if is_resumed else _group_wave(_read_wave(", ".join(_get_parts(wave)), wave + 1), wave + 1)
 	wave += 1
+	# Подкрепление вражеских аванпостов: строки [группа, место]. Выходит первым и входит в счёт волны.
+	var help: Array = _stir_posts(groups) if not is_resumed else []
 	_queue.clear()
+	for row: Array in help:
+		_queue.append_array(row[0])
 	for group: Array in groups:
 		_queue.append_array(group)
 	_robots_left = _queue.size()
@@ -679,6 +722,9 @@ func _start_next_wave() -> void:
 	_unsent = _robots_left
 	_timer = create_tween()
 	_waiting.clear()
+	for row: Array in help:
+		_timer.tween_callback(_waiting.append.bind(row))
+		_timer.tween_interval(spawn_interval)
 	var boss_gate: int = 0
 	for group: Array in groups:
 		var gate: Marker3D = gates.pick_random()
@@ -939,30 +985,42 @@ func _drop_supply(id: int, point: Vector3, reward: int) -> void:
 # --- Аванпосты ---
 
 ## Ставит аванпосты обороны. Места одни и те же у всех, поэтому по сети идут только их состояния.
+## Ближние три — ничьи, дальние (STRONGHOLDS) с начала боя держит враг.
 func _add_field_posts() -> void:
 	if Network.is_dam or not has_node("../Pads"):
 		return
-	for i in FIELD_POSTS.size():
+	# Пушки вражеских аванпостов стреляют реже наших: герою хватает и этого.
+	Turret.rushes[Team.RED] = Outpost.ENEMY_RUSH
+	var places: Array[Vector3] = FIELD_POSTS + STRONGHOLDS
+	for i in places.size():
 		var post: Outpost = load("res://scenes/defense/outpost.tscn").instantiate()
 		post.name = "FieldPost%d" % i
 		post.is_field = true
 		post.index = i
 		post.letter = Outpost.LETTERS[i]
 		post.income = POST_INCOME
-		post.position = FIELD_POSTS[i]
+		post.position = places[i]
+		if i >= FIELD_POSTS.size():
+			post.is_stronghold = true
+			post.start_holder = Team.RED
+			post.start_level = STRONGHOLD_LEVEL
 		post.add_to_group(BattleSave.GROUP)
 		get_node("../Pads").add_child(post)
 		field_posts.append(post)
+		post.reset()
+	_guard_wait.resize(places.size())
+	_guard_far.resize(places.size())
 
 
-## Сервер: кто стоит у аванпостов, доход, рассылка состояний.
+## Сервер: кто стоит у аванпостов, доход, охрана, штурм, рассылка состояний.
 func _watch_field_posts(delta: float) -> void:
 	if field_posts.is_empty():
 		return
 	for post: Outpost in field_posts:
 		var before: int = post.holder
+		var level_was: int = post.level
 		if post.advance(delta):
-			_tell_post.rpc(post.index, post.holder, before)
+			_on_post_taken(post, before, level_was)
 		if post.holder == Team.BLUE:
 			_post_money += post.get_income() * delta
 	if _post_money >= 1.0:
@@ -973,6 +1031,7 @@ func _watch_field_posts(delta: float) -> void:
 	_post_time -= delta
 	if _post_time <= 0.0:
 		_post_time = 0.25
+		_tend_posts(0.25)
 		var states := PackedInt32Array()
 		for post: Outpost in field_posts:
 			states.append(post.pack())
@@ -985,6 +1044,250 @@ func _watch_field_posts(delta: float) -> void:
 			_show_posts.rpc(states)
 
 
+## Аванпост сменил хозяина. Наш захват вражеского — награда, вражеский — отряд остаётся охраной.
+func _on_post_taken(post: Outpost, before: int, level_was: int) -> void:
+	var reward: int = 0
+	var index: int = post.index
+	if post.holder == Team.BLUE:
+		if before == Team.RED:
+			reward = post.take_reward(level_was)
+			take_supply(reward)
+		# Уцелевшая охрана стояла вне круга: место ей держать больше незачем.
+		_release(post.guards, _post_squads.get(index))
+		post.garrison = 0
+	else:
+		post.guards.assign(post.raiders)
+		post.raiders.clear()
+		post.garrison = post.guards.size()
+		for i in post.guards.size():
+			post.guards[i].take_post(_get_ring_place(post, i, GUARD_RING))
+		if _raid_post == index:
+			if _raid_squad:
+				_post_squads[index] = _raid_squad
+			_end_raid()
+	_guard_wait[index] = 0.0
+	_guard_far[index] = 0.0
+	_post_time = 0.0
+	_tell_post.rpc(index, post.holder, before, reward)
+
+
+## Бойцы больше не держат место: идут на базу, как все.
+func _release(troops: Array[Robot], squad: Squad) -> void:
+	for i in troops.size():
+		if is_instance_valid(troops[i]) and troops[i].health.is_alive():
+			troops[i].take_post(Vector3.INF)
+	troops.clear()
+	if squad:
+		squad.objective = Vector3.INF
+
+
+## Убирает из списка погибших и удалённых. Возвращает, сколько убрал.
+func _drop_dead(troops: Array[Robot]) -> int:
+	var gone: int = 0
+	for i in range(troops.size() - 1, -1, -1):
+		# Удалённого бойца нельзя класть в переменную с типом: проверяем по номеру.
+		if not is_instance_valid(troops[i]) or not troops[i].health.is_alive():
+			troops.remove_at(i)
+			gone += 1
+	return gone
+
+
+## Место в кругу у аванпоста, куда можно встать.
+func _get_ring_place(post: Outpost, number: int, ring: float) -> Vector3:
+	var angle: float = TAU * number / 6.0 + 0.35
+	var place: Vector3 = post.global_position * Vector3(1, 0, 1) + Vector3(cos(angle), 0.0, sin(angle)) * ring
+	return NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, place)
+
+
+## Раз в четверть секунды: охрана вражеских аванпостов и штурм нашего.
+func _tend_posts(step: float) -> void:
+	var heroes: Array[Vector3] = []
+	for hero: Player in get_tree().get_nodes_in_group("player"):
+		if hero.health.is_alive():
+			heroes.append(hero.global_position)
+	for post: Outpost in field_posts:
+		_drop_dead(post.raiders)
+		post.garrison = maxi(post.garrison - _drop_dead(post.guards), 0)
+		if post.holder == Team.RED:
+			_tend_guards(post, heroes, step)
+	_tend_raid(step)
+
+
+func _tend_guards(post: Outpost, heroes: Array[Vector3], step: float) -> void:
+	var index: int = post.index
+	# Пока герои сбили поле и штурмуют, новые бойцы не приходят.
+	if post.garrison < post.get_garrison_size() and (post.level < 2 or post.has_live_shield()):
+		_guard_wait[index] += step
+		if _guard_wait[index] >= GUARD_REFILL:
+			_guard_wait[index] = 0.0
+			post.garrison += 1
+	var nearest: float = INF
+	for point: Vector3 in heroes:
+		nearest = minf(nearest, point.distance_to(post.global_position))
+	if nearest < GUARD_WAKE:
+		_guard_far[index] = 0.0
+		# По одному за раз: шесть появлений в один шаг — рывок.
+		if post.guards.size() < post.garrison and get_tree().get_nodes_in_group("enemies").size() < _live_limit + 12:
+			_send_guard(post)
+	elif nearest > GUARD_SLEEP and not post.guards.is_empty():
+		_guard_far[index] += step
+		if _guard_far[index] >= GUARD_SLEEP_TIME:
+			_guard_far[index] = 0.0
+			# Героев рядом давно нет: охрана уходит с карты, но числится за аванпостом.
+			for i in post.guards.size():
+				post.guards[i].queue_free()
+			post.guards.clear()
+
+
+func _send_guard(post: Outpost) -> void:
+	var number: int = post.guards.size()
+	var kinds: Array = Outpost.GARRISON[post.level - 1]
+	var kind: String = kinds[number % kinds.size()]
+	var place: Vector3 = _get_ring_place(post, number, GUARD_RING)
+	# Сверх волны: чтобы она закончилась, охрану выбивать не обязательно. Цель остаётся базой, место держит пост.
+	var robot: Robot = send_extra(kind, place)
+	robot.take_post(place)
+	if number < Outpost.GARRISON_ELITE[post.level - 1] and robot.elite == Robot.Elite.NONE and kind not in CHAMPIONS:
+		robot.make_elite(randi_range(1, 3) as Robot.Elite)
+	post.guards.append(robot)
+	if robot is Trooper:
+		var squad: Squad = _post_squads.get(post.index)
+		if squad == null or squad.is_gone():
+			squad = Squad.new()
+			_post_squads[post.index] = squad
+		squad.objective = post.global_position
+		squad.add(robot)
+
+
+## Начало волны: вражеские аванпосты растут, готовят штурм и шлют подкрепление.
+## Возвращает подкрепление строками [группа, место]: оно выходит из аванпоста, а не из ворот.
+func _stir_posts(groups: Array) -> Array:
+	var help: Array = []
+	if field_posts.is_empty():
+		return help
+	var pool: Array[String] = []
+	for group: Array in groups:
+		var kind: String = group[0][0]
+		if group.size() == 1 and kind not in BOSSES and kind not in CHAMPIONS and kind not in POST_HELP_SKIP:
+			pool.append(kind)
+	var grown := PackedStringArray()
+	var map: RID = get_world_3d().navigation_map
+	for post: Outpost in field_posts:
+		if post.holder != Team.RED:
+			continue
+		if wave % POST_GROW_WAVES == 0 and post.level < Outpost.MAX_LEVEL:
+			post.grow()
+			grown.append(post.letter)
+		if wave < POST_HELP_WAVE:
+			continue
+		var flat: Vector3 = post.global_position * Vector3(1, 0, 1)
+		var way: Vector3 = flat.direction_to(core.global_position * Vector3(1, 0, 1))
+		for i in post.level:
+			var place: Vector3 = flat + way * 12.0 + way.cross(Vector3.UP) * (i - (post.level - 1) * 0.5) * 1.6
+			help.append([[[pool.pick_random() if pool else "robot", 1.0]], NavigationServer3D.map_get_closest_point(map, place)])
+	if not grown.is_empty() or not help.is_empty():
+		_tell_stir.rpc(", ".join(grown), help.size())
+	_plan_raid()
+	_post_time = 0.0
+	return help
+
+
+## Выбирает наш аванпост для штурма: тот, что ближе всех к вражескому аванпосту или к открытым воротам.
+func _plan_raid() -> void:
+	if _raid_post >= 0 or wave < RAID_WAVE or (wave - RAID_WAVE) % RAID_EVERY != 0:
+		return
+	var sources: Array[Vector3] = []
+	for post: Outpost in field_posts:
+		if post.holder == Team.RED:
+			sources.append(post.global_position)
+	for gate: Marker3D in get_open_portals():
+		sources.append(gate.global_position)
+	var best_distance: float = INF
+	for post: Outpost in field_posts:
+		if post.holder != Team.BLUE:
+			continue
+		for point: Vector3 in sources:
+			if point.distance_to(post.global_position) < best_distance:
+				best_distance = point.distance_to(post.global_position)
+				_raid_post = post.index
+				_raid_from = point
+	_raid_time = RAID_START + RAID_WARNING
+	_raid_left = 0.0
+
+
+func _tend_raid(step: float) -> void:
+	if _raid_post < 0:
+		return
+	var post: Outpost = field_posts[_raid_post]
+	if _raid_time > 0.0:
+		# Отряд ещё не вышел.
+		_raid_time -= step
+		if post.holder != Team.BLUE:
+			_end_raid()
+		elif not post.is_raided and _raid_time <= RAID_WARNING:
+			post.is_raided = true
+			_tell_raid.rpc(post.index, roundi(RAID_WARNING))
+		elif _raid_time <= 0.0:
+			_send_raid(post)
+		return
+	_raid_left -= step
+	if post.raiders.is_empty():
+		if post.holder == Team.BLUE:
+			_tell_raid.rpc(post.index, -1)
+		_end_raid()
+		return
+	if _raid_left <= 0.0 or post.holder != Team.BLUE:
+		# Не дошли или аванпост уже не наш: бросают штурм и идут на базу.
+		_release(post.raiders, _raid_squad)
+		_end_raid()
+		return
+	# Пока наше поле держит, внутрь оно не пускает: отряд встаёт у края и разряжает его.
+	var ring: float = Outpost.SHIELD_WIDTH + 2.5 if post.has_live_shield() else 4.2
+	if not is_equal_approx(ring, _raid_ring):
+		_raid_ring = ring
+		for i in post.raiders.size():
+			post.raiders[i].take_post(_get_ring_place(post, i, ring))
+
+
+func _send_raid(post: Outpost) -> void:
+	var map: RID = get_world_3d().navigation_map
+	var flat: Vector3 = _raid_from * Vector3(1, 0, 1)
+	var start: Vector3 = NavigationServer3D.map_get_closest_point(map, flat + flat.direction_to(post.global_position * Vector3(1, 0, 1)) * 12.0)
+	_raid_squad = Squad.new()
+	_raid_squad.objective = post.global_position
+	# Отряд сверх волны: иначе волна не кончилась бы, пока он стоит у аванпоста.
+	for i in clampi(2 + wave / 3 + post.level, 3, RAID_MAX):
+		var robot: Robot = send_extra(SQUAD[i], start + Vector3(1.3 * (i % 3 - 1), 0.0, 1.3 * (i / 3 - 0.5)))
+		robot.health.maximum = roundi(robot.health.maximum * (1.0 + RAID_TOUGH * post.level))
+		robot.health.restore()
+		post.raiders.append(robot)
+		if robot is Trooper:
+			_raid_squad.add(robot)
+	_raid_ring = -1.0
+	_raid_left = RAID_LIMIT
+	_tell_raid.rpc(post.index, 0)
+
+
+func _end_raid() -> void:
+	if _raid_post >= 0 and _raid_post < field_posts.size():
+		field_posts[_raid_post].is_raided = false
+	_raid_post = -1
+	_raid_time = 0.0
+	_raid_squad = null
+	_post_time = 0.0
+
+
+## Новый бой: охраны и штурма нет, враги уже удаляются вместе со всеми.
+func _reset_posts() -> void:
+	_end_raid()
+	_post_squads.clear()
+	_guard_wait.fill(0.0)
+	_guard_far.fill(0.0)
+	for post: Outpost in field_posts:
+		post.reset()
+	_post_time = 0.0
+
+
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _show_posts(states: PackedInt32Array) -> void:
 	for i in mini(states.size(), field_posts.size()):
@@ -992,14 +1295,50 @@ func _show_posts(states: PackedInt32Array) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func _tell_post(index: int, holder: int, before: int) -> void:
-	if Network.mode == Network.Mode.SERVER or index >= field_posts.size():
+func _tell_post(index: int, holder: int, before: int, reward: int) -> void:
+	if Network.mode == Network.Mode.SERVER or index < 0 or index >= field_posts.size():
 		return
 	var post: Outpost = field_posts[index]
-	if holder == Team.BLUE:
+	if holder == Team.BLUE and before == Team.RED:
+		get_tree().call_group("hud", "show_news", tr("Аванпост %s отбит у врага: +%d кредитов") % [post.letter, reward], Color(0.45, 0.9, 1.0))
+	elif holder == Team.BLUE:
 		get_tree().call_group("hud", "show_news", tr("Аванпост %s наш: +%d кредитов в секунду") % [post.letter, floori(post.get_income())], Color(0.45, 0.9, 1.0))
 	elif before == Team.BLUE:
 		get_tree().call_group("hud", "show_news", tr("Аванпост %s потерян!") % post.letter, Color(1.0, 0.4, 0.3))
+
+
+## Штурм аванпоста. seconds больше нуля — объявление заранее, ноль — отряд вышел, минус один — отбит.
+@rpc("authority", "call_local", "reliable")
+func _tell_raid(index: int, seconds: int) -> void:
+	if Network.mode == Network.Mode.SERVER or index < 0 or index >= field_posts.size():
+		return
+	var post: Outpost = field_posts[index]
+	if seconds < 0:
+		get_tree().call_group("hud", "show_news", tr("Штурм аванпоста %s отбит") % post.letter, Color(0.45, 0.9, 1.0))
+		return
+	if seconds == 0:
+		get_tree().call_group("player_ui", "show_big", tr("АВАНПОСТ %s ШТУРМУЮТ") % post.letter)
+		return
+	get_tree().call_group("player_ui", "show_big", tr("АВАНПОСТ %s: ШТУРМ ЧЕРЕЗ %d с") % [post.letter, seconds])
+	get_tree().call_group("hud", "show_news", tr("Враг идёт отбивать аванпост %s") % post.letter, Color(1.0, 0.4, 0.3))
+	var horn := AudioStreamPlayer.new()
+	horn.stream = load("res://assets/audio/alarm.wav")
+	horn.bus = &"SFX"
+	horn.volume_db = -6.0
+	add_child(horn)
+	horn.play()
+	horn.finished.connect(horn.queue_free)
+
+
+## Начало волны: какие аванпосты враг укрепил и сколько врагов из них вышло.
+@rpc("authority", "call_local", "reliable")
+func _tell_stir(letters: String, help: int) -> void:
+	if Network.mode == Network.Mode.SERVER:
+		return
+	if not letters.is_empty():
+		get_tree().call_group("hud", "show_news", tr("Враг укрепил аванпост %s") % letters.left(24), Color(1.0, 0.4, 0.3))
+	elif help > 0:
+		get_tree().call_group("hud", "show_news", tr("Аванпосты врага прислали подкрепление: %d") % help, Color(1.0, 0.4, 0.3))
 
 
 func request_post(index: int) -> void:
@@ -1333,8 +1672,7 @@ func stop_match() -> void:
 		_raids.reset()
 	if _disasters and Network.is_host():
 		_disasters.reset()
-	for post: Outpost in field_posts:
-		post.reset()
+	_reset_posts()
 	get_tree().call_group("rovers", "reset")
 	get_tree().call_group("supplies", "queue_free")
 	get_tree().call_group("salvages", "queue_free")

@@ -126,9 +126,10 @@ static func _stop_at_dome(from: Vector3, to: Vector3, team: int, hit: Dictionary
 ## Взрыв в режиме «Две базы»: ранит чужих героев и постройки.
 ## Мобов взрывы считают сами, как и в обороне.
 static func hurt_others(tree: SceneTree, point: Vector3, radius: float, team: int, hero_damage: int, tower_damage: int, core_damage: int) -> void:
+	# В обороне чужой купол только у вражеского аванпоста: взрыв рядом его разряжает.
+	EnergyDome.take_blast(tree, point, radius, team, maxi(tower_damage, core_damage))
 	if not Network.is_bases:
 		return
-	EnergyDome.take_blast(tree, point, radius, team, maxi(tower_damage, core_damage))
 	for hero: Player in tree.get_nodes_in_group("player"):
 		if hero.team != team and hero.health.is_alive() and hero.get_aim_point().distance_to(point) < radius and not EnergyDome.is_covered(tree, point, hero.get_aim_point(), team):
 			hero.take_damage(mini(hero_damage, MAX_HERO_HIT), Player.Source.SHOT, "Взрыв")

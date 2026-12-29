@@ -89,6 +89,11 @@ const HIT_LAYERS: int = 1 | 4
 const HERO_LAYER: int = 8
 ## Урон по чужому герою: у него мало здоровья, поэтому бьём слабее.
 const HERO_DAMAGE: Dictionary[Kind, int] = {Kind.GUN: 1, Kind.RAIL: 4, Kind.MORTAR: 2, Kind.CRYO: 0, Kind.LASER: 1, Kind.TESLA: 1, Kind.ROCKET: 2, Kind.DOOM: 6, Kind.STORM: 2, Kind.ORBITAL: 6}
+## Пушки вражеского аванпоста в обороне: урон по герою свой, ракет в залпе несколько.
+const FOE_HERO_DAMAGE: Dictionary[Kind, int] = {Kind.MORTAR: 2, Kind.TESLA: 1, Kind.ROCKET: 1, Kind.STORM: 1}
+const FOE_TITLE: String = "Аванпост врага"
+## Насколько вражеский миномёт берёт упреждение: от полного герой не успевал бы уйти.
+const FOE_LEAD: float = 0.6
 
 ## В метель башни видят хуже. Одно число на все башни.
 static var range_factor: float = 1.0
@@ -172,6 +177,19 @@ func get_reach() -> float:
 ## Число выбранного пути: множитель или количество.
 func get_trait(id: String, usual: float = 1.0) -> float:
 	return TurretPaths.get_value(kind, path, id, usual)
+
+
+## Пушка вражеского аванпоста в обороне: стреляет по героям.
+func is_foe() -> bool:
+	return team != Team.BLUE and not Network.is_bases
+
+
+func _get_hero_damage() -> int:
+	return FOE_HERO_DAMAGE.get(kind, HERO_DAMAGE[kind]) if is_foe() else HERO_DAMAGE[kind]
+
+
+func _get_hero_title() -> String:
+	return FOE_TITLE if is_foe() else "Башня «%s»" % NAMES[kind]
 
 
 ## Во сколько раз исследование базы усиливает эту башню.
@@ -275,6 +293,35 @@ func _find_jammer() -> bool:
 		if jammer.team != team and jammer.health.is_alive() and jammer.global_position.distance_to(get_foot()) < JAM_RANGE:
 			return true
 	return false
+
+
+## Где луч упирается в купол врага (зеркальщик, бастион). Только вид: кого и как ранит,
+## решают прежние правила. Купол — полушарие над землёй вокруг своего хозяина.
+func _clip_beam(from: Vector3, end: Vector3) -> Vector3:
+	var best: float = 1.0
+	for dome: Node in get_tree().get_nodes_in_group("aura_domes"):
+		if dome.team == team or not dome.health.is_alive():
+			continue
+		var middle: Vector3 = dome.global_position
+		var reach: float = dome.aura_range
+		var start: Vector3 = from - middle
+		if start.length() < reach:
+			continue
+		var way: Vector3 = end - from
+		var a: float = way.length_squared()
+		var b: float = 2.0 * start.dot(way)
+		var root: float = b * b - 4.0 * a * (start.length_squared() - reach * reach)
+		if a < 0.001 or root < 0.0:
+			continue
+		var part: float = (-b - sqrt(root)) / (2.0 * a)
+		if part > 0.0 and part < best and (from + way * part).y > middle.y - 0.5:
+			best = part
+	if best >= 1.0:
+		return end
+	var point: Vector3 = from.lerp(end, best)
+	if Network.mode != Network.Mode.SERVER and randf() < 0.6:
+		Impact.burst(get_tree(), point, (from - end).normalized())
+	return point
 
 
 func _is_mirrored(victim: Robot) -> bool:
@@ -452,7 +499,8 @@ func _find_target() -> CharacterBody3D:
 	var core: Node3D = _find_home()
 	var best: CharacterBody3D = null
 	var best_distance: float = INF
-	var targets: Array[Node] = get_tree().get_nodes_in_group("enemies")
+	# Вражескому аванпосту в обороне стрелять не в кого, кроме героев: мобы для него свои.
+	var targets: Array[Node] = get_tree().get_nodes_in_group("player" if is_foe() else "enemies")
 	if Network.is_bases:
 		targets.append_array(get_tree().get_nodes_in_group("player"))
 	for body: CharacterBody3D in targets:
@@ -581,13 +629,14 @@ func _annihilate() -> void:
 		Team.hurt_others(get_tree(), end, 4.0, team, HERO_DAMAGE[kind], power, 0)
 	if Network.mode == Network.Mode.SERVER:
 		return
+	var cut: Vector3 = _clip_beam(from, end)
 	for width: float in [9.0, 3.0]:
 		var beam: LaserBeam = LASER_BEAM.instantiate()
 		beam.fade_time = 0.45
 		get_parent().add_child(beam)
 		beam.set_look(RAIL_BEAM, width)
-		beam.show_between(from, end)
-	Blast.burst(get_tree().current_scene, end, 2.4, Blast.Look.PLASMA)
+		beam.show_between(from, cut)
+	Blast.burst(get_tree().current_scene, cut, 2.4, Blast.Look.PLASMA)
 	CameraShake.add(get_viewport().get_camera_3d(), from, 0.4)
 
 
@@ -596,7 +645,7 @@ func _call_storm() -> void:
 	var middle: Vector3 = _aim.global_position if driver == 0 else _aim.global_position + _get_way() * get_reach() * 0.6
 	var reach: float = get_reach() if driver == 0 else get_reach() * 0.6
 	var found: Array = []
-	for robot: Node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("player"):
+	for robot: Node in (get_tree().get_nodes_in_group("player") if is_foe() else get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("player")):
 		if robot.team != team and robot.health.is_alive() and not (robot is Player and robot.is_hidden) and not (robot is Robot and robot.is_cloaked) and robot.global_position.distance_to(middle) < reach:
 			found.append(robot)
 	found.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(middle) < b.global_position.distance_squared_to(middle))
@@ -677,7 +726,7 @@ func _shoot_ray(pierce: int, material: Material, width: float) -> void:
 			break
 		if _is_real():
 			if hit.collider is Player:
-				hit.collider.take_damage(HERO_DAMAGE[kind], Player.Source.SHOT, "Башня «%s»" % NAMES[kind])
+				hit.collider.take_damage(_get_hero_damage(), Player.Source.SHOT, _get_hero_title())
 			else:
 				hit.collider.take_damage(power)
 		if first == null and hit.collider is AnimatableBody3D:
@@ -692,7 +741,7 @@ func _shoot_ray(pierce: int, material: Material, width: float) -> void:
 	var beam: LaserBeam = LASER_BEAM.instantiate()
 	get_parent().add_child(beam)
 	beam.set_look(material, width)
-	beam.show_between(_model.get_muzzle(), end)
+	beam.show_between(_model.get_muzzle(), _clip_beam(_model.get_muzzle(), end))
 
 
 ## Молнии от цели к соседям: искровой заряд и призма.
@@ -718,7 +767,7 @@ func _launch_shell() -> void:
 		if not is_instance_valid(_target):
 			return
 		# Снаряд летит долго, поэтому бьём с упреждением.
-		point = _target.global_position + _target.velocity * MortarShell.FLIGHT_TIME
+		point = _target.global_position + _target.velocity * MortarShell.FLIGHT_TIME * (FOE_LEAD if is_foe() else 1.0)
 	var count: int = int(get_trait("shells"))
 	var turn: float = global_position.x + point.z
 	for i in count:
@@ -727,10 +776,17 @@ func _launch_shell() -> void:
 		shell.team = team
 		shell.radius = MortarShell.RADIUS * get_trait("blast")
 		shell.flight_time = MortarShell.FLIGHT_TIME + i * 0.12
+		if is_foe():
+			# Урон герою идёт тем же путём, что и от гранаты моба.
+			shell.hero_damage = _get_hero_damage()
+			shell.shooter_title = FOE_TITLE
 		get_parent().add_child(shell)
 		# Кассета ложится треугольником вокруг цели.
 		var aside: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, turn + TAU * i / count) * (2.2 if count > 1 else 0.0)
 		shell.launch(_model.get_muzzle(), point + aside, _get_damage(DAMAGE[kind]))
+		if is_foe() and Network.mode != Network.Mode.SERVER:
+			# Герой видит, куда упадёт, и успевает отойти.
+			DangerZone.show_at(get_parent(), point + aside, shell.radius, shell.flight_time)
 
 
 ## Урон с исследованием базы. Лишняя доля копится до следующего выстрела.
@@ -767,7 +823,7 @@ func _burn() -> void:
 		_heat_target = victim
 		_heat *= 0.4
 	_heat = minf(_heat + INTERVAL[kind] / LEVEL_SPEED[level - 1] / HEAT_TIME * get_trait("heat_speed") + 0.02, 1.0)
-	_model.show_beam(trace[1], _heat)
+	_model.show_beam(trace[1] if Network.mode == Network.Mode.SERVER else _clip_beam(_model.get_muzzle(), trace[1]), _heat)
 	if not $ShotSound.playing:
 		$ShotSound.play()
 	$ShotSound.pitch_scale = lerpf(0.85, 1.25, _heat)
@@ -787,7 +843,7 @@ func _hurt(victim: Object, power: int) -> void:
 	if kind in SUPER and victim is Robot and _is_mirrored(victim):
 		return
 	if victim is Player:
-		victim.take_damage(HERO_DAMAGE[kind], Player.Source.SHOT, "Башня «%s»" % NAMES[kind])
+		victim.take_damage(_get_hero_damage(), Player.Source.SHOT, _get_hero_title())
 	elif victim.has_method("take_damage"):
 		victim.take_damage(power)
 	elif victim is Structure and is_manual and Network.is_bases:
@@ -816,7 +872,7 @@ func _strike_chain() -> void:
 
 func _find_chain_target(point: Vector3, reach: float, struck: Array) -> CharacterBody3D:
 	var best: CharacterBody3D = null
-	for node: Node in get_tree().get_nodes_in_group("enemies") + (get_tree().get_nodes_in_group("player") if Network.is_bases else []):
+	for node: Node in (get_tree().get_nodes_in_group("player") if is_foe() else get_tree().get_nodes_in_group("enemies") + (get_tree().get_nodes_in_group("player") if Network.is_bases else [])):
 		var body := node as CharacterBody3D
 		if body == null or body.team == team or body in struck or not body.health.is_alive():
 			continue
@@ -844,6 +900,9 @@ func _launch_rockets() -> void:
 		rocket.team = team
 		rocket.damage = _get_damage(DAMAGE[kind])
 		rocket.radius = HomingRocket.RADIUS * get_trait("blast")
+		if is_foe():
+			rocket.hero_damage = _get_hero_damage()
+			rocket.shooter_title = FOE_TITLE
 		rocket.target = victims[i % victims.size()] if victims else null
 		rocket.point = point
 		get_parent().add_child(rocket)
@@ -875,5 +934,5 @@ func _get_way() -> Vector3:
 
 
 func _cast_ray(from: Vector3, to: Vector3, exclude: Array[RID]) -> Dictionary:
-	var mask: int = HIT_LAYERS | HERO_LAYER if Network.is_bases else HIT_LAYERS
+	var mask: int = HIT_LAYERS | HERO_LAYER if Network.is_bases or is_foe() else HIT_LAYERS
 	return Team.cast_ray(get_world_3d(), from, to, mask, exclude, team)

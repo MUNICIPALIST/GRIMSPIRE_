@@ -171,6 +171,10 @@ func _draw_post(post: Outpost) -> void:
 	QuickDraw.dot(self, place, reach, Color(post.get_color(), 0.75))
 	if post.progress > 0.0 and post.taker >= 0:
 		QuickDraw.arc(self, place, reach + 3.0, -PI * 0.5, -PI * 0.5 + TAU * post.progress, 24, Team.COLORS[post.taker], 3.0)
+	if post.is_raided:
+		# Аванпост штурмуют: от него расходится красное кольцо.
+		var beat: float = fmod(Time.get_ticks_msec() * 0.001, 1.0)
+		QuickDraw.ring(self, place, reach + 3.0 + beat * 10.0 * icon_size, Color(ENEMY, 1.0 - beat))
 	var font: Font = get_theme_default_font()
 	draw_string(font, place + Vector2(-font.get_string_size(post.letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x * 0.5, 4.5), post.letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, EDGE)
 
