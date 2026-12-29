@@ -20,6 +20,12 @@ const FOOT_Z: Array[float] = [-0.34, 0.02, 0.36]
 const STEP_TIME: float = 0.2
 const STEP_LENGTH: float = 0.13
 const STEP_HEIGHT: float = 0.13
+## Ступня ищет землю не дальше этого от уровня тела, в метрах при обычном росте: на ящики не лезет.
+const REACH_UP: float = 1.3
+## Корпус на пружине: жёсткость и затухание, и на сколько проседает за каждую поднятую лапу.
+const SPRING: float = 70.0
+const DAMPING: float = 9.0
+const SAG: float = 0.011
 
 var _jump_wait: float = 6.0
 var _jump_left: float = 0.0
@@ -29,6 +35,13 @@ var _ring_wait: float = 5.0
 const RING_SHOTS: int = 8
 const RING_RADIUS: float = 7.5
 var _legs: Array[Dictionary] = []
+## Узел, в котором лежат тело и ноги: его качает походка, клипы его не трогают.
+var _rig: Node3D
+var _rig_drop: float = 0.0
+var _rig_speed: float = 0.0
+var _rig_lean: Vector2 = Vector2.ZERO
+var _last_way: Vector3 = Vector3.ZERO
+var _was_in_air: bool = false
 
 
 func _init() -> void:
@@ -60,6 +73,7 @@ func pose_model(shown: Node3D) -> void:
 
 
 func _find_legs() -> void:
+	_rig = _model.find_child("Hips", true, false).get_parent()
 	for i in 6:
 		var side: float = -1.0 if i < 3 else 1.0
 		var row: int = i % 3
@@ -70,7 +84,7 @@ func _find_legs() -> void:
 			"home": Vector3(side * FOOT_X[row], 0.0, FOOT_Z[row]),
 			# Ноги шагают тройками, как у жука.
 			"group": (row + (0 if i < 3 else 1)) % 2,
-			"foot": Vector3.INF, "from": Vector3.ZERO, "to": Vector3.ZERO, "step": 1.0,
+			"foot": Vector3.INF, "from": Vector3.ZERO, "ground": 0.0, "step": 1.0,
 		})
 
 
@@ -79,7 +93,9 @@ func _stomp(_delta: float) -> void:
 	pass
 
 
-func _process(delta: float) -> void:
+## Ноги считаются на шаге физики, вместе с телом: между шагами движок сглаживает их разом,
+## и ступни не дрожат.
+func _physics_process(delta: float) -> void:
 	super(delta)
 	if _visual.visible and Network.mode != Network.Mode.SERVER:
 		_move_legs(delta)
@@ -90,29 +106,85 @@ func _move_legs(delta: float) -> void:
 	var size: float = frame.basis.get_scale().x
 	var is_dead: bool = state == State.DEAD
 	var in_air: bool = _visual.position.y > 0.6
-	var lead: Vector3 = Vector3(velocity.x, 0, velocity.z) * STEP_TIME * 1.2
-	var body: Vector3 = _model.get_node(_path_to_hips()).position - Vector3(0, 0.28, 0)
+	# Чем быстрее идёт (для своего роста), тем чаще шаг: иначе лапа не успевает и её тащит по земле.
+	var pace: float = Vector2(velocity.x, velocity.z).length() * 9.0 / size
+	var step_time: float = STEP_TIME * clampf(1.9 / maxf(pace, 0.1), 0.5, 1.0)
+	var lead: Vector3 = Vector3(velocity.x, 0, velocity.z) * step_time * 1.7
 	for leg: Dictionary in _legs:
 		var home: Vector3 = frame * leg.home
 		if in_air or is_dead:
 			# В полёте и после гибели ноги поджаты.
 			var tucked: Vector3 = frame * (leg.home * Vector3(0.62, 1, 0.62) + Vector3.UP * (0.02 if is_dead else -0.06))
 			leg.foot = tucked if leg.foot == Vector3.INF else leg.foot.lerp(tucked, minf(delta * 14.0, 1.0))
+			leg.ground = home.y
 			leg.step = 1.0
 		else:
-			if leg.foot == Vector3.INF or leg.foot.distance_to(home) > size * 0.6:
-				leg.foot = home
+			var is_lost: bool = leg.foot == Vector3.INF or _was_in_air
+			var gap: float = 0.0 if is_lost else ((leg.foot - home) * Vector3(1, 0, 1)).length()
+			if is_lost or gap > size * 0.6:
+				leg.ground = _find_ground(home, size)
+				leg.foot = Vector3(home.x, leg.ground, home.z)
 				leg.step = 1.0
-			if leg.step >= 1.0 and leg.foot.distance_to(home) > size * STEP_LENGTH and _can_step(leg.group):
+			elif leg.step >= 1.0 and gap > size * STEP_LENGTH and _can_step(leg.group):
 				leg.from = leg.foot
 				leg.step = 0.0
+				leg.ground = _find_ground(home + lead, size)
 			if leg.step < 1.0:
-				leg.step = minf(leg.step + delta / STEP_TIME, 1.0)
+				leg.step = minf(leg.step + delta / step_time, 1.0)
 				var to: Vector3 = home + lead * (1.0 - leg.step)
+				to.y = leg.ground
 				leg.foot = leg.from.lerp(to, smoothstep(0.0, 1.0, leg.step)) + Vector3.UP * sin(leg.step * PI) * STEP_HEIGHT * size
 				if leg.step >= 1.0:
 					_put_foot(leg.foot)
-		_bend(leg, frame.affine_inverse() * leg.foot, body)
+	_sway(delta, frame, size, in_air or is_dead)
+	var body: Vector3 = _rig.get_node("Hips").position - Vector3(0, 0.28, 0)
+	var inside: Transform3D = _rig.global_transform.affine_inverse()
+	for leg: Dictionary in _legs:
+		_bend(leg, inside * leg.foot, body)
+
+
+## Высота земли под ступнёй. Слишком высокое и слишком низкое не считается: нога встаёт вровень с телом.
+func _find_ground(point: Vector3, size: float) -> float:
+	var reach: float = REACH_UP * size / 9.0
+	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * reach, point + Vector3.DOWN * reach, 1 | 32)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.position.y if hit else point.y
+
+
+## Корпус держится на ногах: клонится по земле под ступнями, проседает, пока лапы в воздухе,
+## клюёт при разгоне и пружинит после прыжка.
+func _sway(delta: float, frame: Transform3D, size: float, is_free: bool) -> void:
+	var step: float = minf(delta, 0.04)
+	if is_free:
+		_was_in_air = true
+		_rig_drop = lerpf(_rig_drop, 0.0, minf(step * 6.0, 1.0))
+		_rig_speed = 0.0
+		_rig_lean = _rig_lean.lerp(Vector2.ZERO, minf(step * 6.0, 1.0))
+	else:
+		if _was_in_air:
+			# Приземлилась: корпус по инерции идёт вниз.
+			_was_in_air = false
+			_rig_speed = -0.75
+		var wish: float = 0.0
+		var pitch: float = 0.0
+		var roll: float = 0.0
+		for leg: Dictionary in _legs:
+			var height: float = (leg.ground - frame.origin.y) / size
+			wish += height / 6.0 - (SAG if leg.step < 1.0 else 0.0)
+			pitch -= height * signf(leg.home.z) / 4.0 / absf(FOOT_Z[0])
+			roll += height * signf(leg.home.x) / 6.0 / FOOT_X[0]
+			# Поднятая лапа не держит: корпус кренится в её сторону.
+			if leg.step < 1.0:
+				roll -= signf(leg.home.x) * 0.012
+		_rig_speed += ((wish - _rig_drop) * SPRING - _rig_speed * DAMPING) * step
+		_rig_drop = clampf(_rig_drop + _rig_speed * step, -0.11, 0.12)
+		# Разгон: нос вверх, торможение: нос вниз.
+		var way: Vector3 = _visual.global_basis.orthonormalized().inverse() * Vector3(velocity.x, 0, velocity.z)
+		pitch -= clampf((way.z - _last_way.z) / maxf(step, 0.001) * 0.012, -0.1, 0.1)
+		_last_way = way
+		_rig_lean = _rig_lean.lerp(Vector2(clampf(pitch, -0.3, 0.3), clampf(roll, -0.3, 0.3)), minf(step * 7.0, 1.0))
+	_rig.position = Vector3(0, _rig_drop, 0)
+	_rig.rotation = Vector3(_rig_lean.x, 0, _rig_lean.y)
 
 
 ## Другая тройка сейчас в воздухе — ждём, пока встанет.
