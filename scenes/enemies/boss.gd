@@ -14,8 +14,12 @@ const SHIELD_FACTOR: float = 0.6
 ## На какой доле здоровья начинаются вторая и третья фазы.
 const PHASES: Array[float] = [0.66, 0.33]
 const FLAG_INTRO: int = 1 << 8
+## Появление идёт из ворот: игрокам по сети не надо гадать по расстоянию.
+const FLAG_GATE: int = 1 << 11
 const INTRO_TIME: float = 4.6
 ## Ворота ближе этого — босс выходит из них: сколько ворота копят силу и сколько он идёт.
+## Сколько секунд игрок ждёт от сервера признак появления.
+const INTRO_NEWS: float = 1.0
 const GATE_RANGE: float = 14.0
 const GATE_WAIT: float = 1.5
 const GATE_WALK: float = 2.4
@@ -69,6 +73,8 @@ var phase_shouts: Array[String] = ["ФАЗА 2: ПРЫГАЙ ЧЕРЕЗ ВОЛН
 
 ## Идёт появление: титан ещё не дерётся, и ранить его нельзя.
 var _intro_time: float = INTRO_TIME
+var _news_time: float = 0.0
+var _is_from_gate: bool = false
 ## Как босс приходит на поле: падает с орбиты, роется из-под земли или спускается из туч.
 enum Arrival { DROP, BURROW, DESCEND }
 var arrival: Arrival = Arrival.DROP
@@ -160,8 +166,13 @@ func _physics_process(delta: float) -> void:
 	elif _motion.net_flags & FLAG_INTRO == 0:
 		_intro_time = 0.0
 	if not _has_shown_intro and state != State.DEAD:
-		_has_shown_intro = true
-		if health.current == health.maximum and (Network.is_host() or _motion.net_flags & FLAG_INTRO):
+		var is_called: bool = Network.is_host() or _motion.net_flags & FLAG_INTRO != 0
+		# Признак появления приходит с сервера не в первый миг: раньше вошедшие по сети
+		# решали сразу, что его нет, и босс просто возникал.
+		_has_shown_intro = is_called or _news_time > INTRO_NEWS
+		_news_time += delta
+		if is_called and health.current == health.maximum:
+			_intro_time = INTRO_TIME
 			_show_intro()
 	# Отсчёт до взрыва не останавливают ни оглушение, ни прыжок, ни заморозка.
 	if Network.is_host() and _is_melting and health.is_alive():
@@ -225,7 +236,7 @@ func take_damage(amount: int) -> void:
 
 
 func _get_flags(is_warning: bool) -> int:
-	return super(is_warning) | (FLAG_INTRO if _intro_time > 0.0 else 0)
+	return super(is_warning) | (FLAG_INTRO if _intro_time > 0.0 else 0) | (FLAG_GATE if _is_from_gate else 0)
 
 
 func _think(delta: float) -> void:
@@ -357,8 +368,10 @@ func _launch_laser(point: Vector3, side: float, power: int) -> void:
 # --- Детали ---
 
 func get_part(point: Vector3) -> int:
+	# Детали стоят на корпусе и кренятся вместе с ним.
+	var tilt: Transform3D = _model.transform * _model_rest.affine_inverse()
 	for i in parts.size():
-		if not broken >> i & 1 and point.distance_to(_visual.global_transform * parts[i]) < part_radius * giant + 0.25:
+		if not broken >> i & 1 and point.distance_to(_visual.global_transform * tilt * parts[i]) < part_radius * giant + 0.25:
 			return Part.BOSS_PARTS + i
 	return super(point)
 
@@ -441,6 +454,7 @@ func _show_intro() -> void:
 	# Рядом ворота: босс выходит из них. Падение с орбиты и прочее — только там, где ворот нет.
 	var gate: EnemyPortal = _find_gate()
 	if gate:
+		_is_from_gate = true
 		_show_gate(gate)
 		return
 	match arrival:
@@ -454,10 +468,14 @@ func _show_intro() -> void:
 
 func _find_gate() -> EnemyPortal:
 	var best: EnemyPortal = null
+	if not Network.is_host() and _motion.net_flags & FLAG_GATE == 0:
+		return null
+	# Тело по сети уже стоит перед воротами, а не в них.
+	var reach: float = GATE_RANGE if Network.is_host() else GATE_RANGE + 21.0 * maxf(giant, 1.0)
 	# У вошедшего по сети тело ещё не на месте: берём точку, которую прислал сервер.
 	var here: Vector3 = global_position if Network.is_host() else _motion.net_position
 	for portal: Node in get_tree().get_nodes_in_group("enemy_portals"):
-		if portal is EnemyPortal and portal.global_position.distance_to(here) < GATE_RANGE \
+		if portal is EnemyPortal and portal.global_position.distance_to(here) < reach \
 				and (best == null or portal.global_position.distance_to(here) < best.global_position.distance_to(here)):
 			best = portal
 	return best
@@ -494,7 +512,9 @@ func _show_gate(gate: EnemyPortal) -> void:
 	# Тело сразу стоит на месте (решает сервер), а вид идёт к нему от ворот.
 	if Network.is_host():
 		global_position = Vector3(to.x, global_position.y, to.z)
-		reset_physics_interpolation()
+	else:
+		global_position = _motion.net_position
+	reset_physics_interpolation()
 	_visual.global_position = Vector3(from.x, global_position.y + home.y, from.z)
 	_visual.reset_physics_interpolation()
 	var parent: Node = get_parent()
@@ -979,11 +999,11 @@ func _add_pods() -> void:
 	if barrage <= 0 or Network.mode == Network.Mode.SERVER or not _pods.is_empty():
 		return
 	# Мерим и ставим по ровной модели: иначе ракетницы встали бы с её наклоном.
-	var lean: Vector3 = _model.rotation
-	_model.rotation = Vector3.ZERO
+	var lean: Transform3D = _model.transform
+	_model.transform = _model_rest
 	var body: AABB = _measure_body()
 	if body.size == Vector3.ZERO:
-		_model.rotation = lean
+		_model.transform = lean
 		return
 	var size: float = minf(minf(body.size.x, body.size.z), body.size.y) * 0.07
 	var metal := StandardMaterial3D.new()
@@ -1039,6 +1059,7 @@ func _add_pods() -> void:
 		muzzle.position = Vector3(0.0, 0.0, -size * 1.4)
 		pod.add_child(muzzle)
 		_pods.append(muzzle)
+	_model.transform = lean
 
 
 func _get_barrage_point(index: int) -> Vector3:

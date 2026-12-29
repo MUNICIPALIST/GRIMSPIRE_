@@ -220,6 +220,14 @@ func _bend(leg: Dictionary, foot: Vector3, body: Vector3) -> void:
 	leg.shin.transform = thigh.affine_inverse() * shin
 
 
+## Ракетницы ставим на ровный корпус: иначе они навсегда остались бы с его наклоном.
+func _add_pods() -> void:
+	var lean: Transform3D = _rig.transform
+	_rig.transform = Transform3D.IDENTITY
+	super()
+	_rig.transform = lean
+
+
 func _get_pod_home() -> Node3D:
 	return _model.find_child("Hips", true, false)
 

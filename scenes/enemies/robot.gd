@@ -396,7 +396,8 @@ func _show_overlay() -> void:
 
 ## Мелкие детали не отбрасывают тень: её всё равно не разглядеть.
 func _lighten_model() -> void:
-	_meshes.assign($Visual/Model.find_children("*", "MeshInstance3D", true, false))
+	# Пламя двигателей — не броня: плёнка вспышки и пули его не касаются.
+	_meshes.assign($Visual/Model.find_children("*", "MeshInstance3D", true, false).filter(func(mesh: Node) -> bool: return not mesh.get_parent() is JetFlame))
 	for mesh in _meshes:
 		var size: Vector3 = mesh.mesh.get_aabb().size * mesh.global_basis.get_scale().abs() if mesh.mesh else Vector3.ZERO
 		if size.length() < 0.45:
@@ -701,7 +702,7 @@ func _prepare_parts() -> void:
 func get_solid_parts() -> Array[MeshInstance3D]:
 	if _solid_parts.is_empty():
 		for part: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
-			if part.mesh:
+			if part.mesh and not part.get_parent() is JetFlame:
 				_solid_parts.append(part)
 	return _solid_parts
 
