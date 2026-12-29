@@ -46,6 +46,9 @@ const DASH_TIME: float = 1.5
 const DASH_SPEED: float = 21.0
 const DASH_HIT: float = 8.0
 ## Гибель: сколько босс шатается под взрывами и сколько падает.
+## Где искать место перед воротами: вперёд и вбок, в метрах для обычного роста.
+const EXITS: Array[Vector2] = [Vector2(6, 5), Vector2(6, -5), Vector2(9, 0), Vector2(4, 0), Vector2(6, 9), Vector2(6, -9), Vector2(3, 3),
+	Vector2(3, -3), Vector2(12, 0), Vector2(9, 6), Vector2(9, -6), Vector2(2, 0), Vector2(12, 7), Vector2(12, -7), Vector2(16, 0), Vector2(20, 0)]
 const DEATH_SHAKE: float = 1.9
 const DEATH_FALL: float = 1.15
 const SHIELD_COLOR := Color(0.3, 0.75, 1.0)
@@ -472,7 +475,7 @@ func _show_gate(gate: EnemyPortal) -> void:
 		out = Vector3.BACK
 	# Босс встаёт перед воротами на глубину своего корпуса.
 	var from: Vector3 = gate.global_position * Vector3(1, 0, 1) + Vector3.UP * global_position.y
-	# Число без замера модели: у сервера моделей нет, а место должно совпасть у всех.
+	# Число без замера модели: у сервера моделей нет.
 	var to: Vector3 = from + out * (6.0 * maxf(giant, 1.0))
 	# Следом из тех же ворот выходит ещё один: он встаёт сбоку от первого.
 	if gate.is_surging():
@@ -480,6 +483,8 @@ func _show_gate(gate: EnemyPortal) -> void:
 		to += out.cross(Vector3.UP) * (9.0 * maxf(giant, 1.0)) * (1.0 if gate.queue % 2 else -1.0) * ceilf(gate.queue / 2.0)
 	else:
 		gate.queue = 0
+	if Network.is_host() and not is_flying:
+		to = _find_exit(from, out, to)
 	var home: Vector3 = _visual.position
 	gate.surge(GATE_WAIT + GATE_WALK + 0.6, tall * 1.25)
 	_visual.rotation.y = atan2(-out.x, -out.z)
@@ -507,8 +512,10 @@ func _show_gate(gate: EnemyPortal) -> void:
 			_player.play(walk_clip, 0.2)
 		Blast.burst(parent, from + Vector3.UP * tall * 0.5, 2.5, Blast.Look.PLASMA))
 	# Выход: позиция идёт от плоскости ворот к месту, толщина растёт с пройденным путём.
+	# Место выбирает ведущий бой, вошедшие по сети ведут вид туда, где стоит тело.
 	var emerge := func(part: float) -> void:
-		var place: Vector3 = from.lerp(to, part)
+		var end: Vector3 = to if Network.is_host() else Vector3(_motion.net_position.x, to.y, _motion.net_position.z)
+		var place: Vector3 = from.lerp(end, part)
 		_visual.global_position = Vector3(place.x, global_position.y + home.y, place.z)
 		_model.scale = model_scale * Vector3(1.0, 1.0, clampf(part * 1.6, 0.02, 1.0))
 	tween.tween_method(emerge, 0.0, 1.0, GATE_WALK).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
@@ -519,13 +526,45 @@ func _show_gate(gate: EnemyPortal) -> void:
 	tween.tween_callback(func() -> void:
 		_visual.position = home
 		_model.scale = model_scale
-		BossArrival.send_ring(parent, to, 26.0, glow, 0.8)
-		BossArrival.send_ring(parent, to, 14.0, Color(1.0, 0.9, 0.7), 0.45)
-		BossArrival.kick_dust(parent, to, 6.0, 8, 1.1)
-		BossArrival.shove_hero(get_tree(), to, 14.0, 14.0)
-		CameraShake.add(get_viewport().get_camera_3d(), to, 1.3))
+		var here := Vector3(global_position.x, to.y, global_position.z)
+		BossArrival.send_ring(parent, here, 26.0, glow, 0.8)
+		BossArrival.send_ring(parent, here, 14.0, Color(1.0, 0.9, 0.7), 0.45)
+		BossArrival.kick_dust(parent, here, 6.0, 8, 1.1)
+		BossArrival.shove_hero(get_tree(), here, 14.0, 14.0)
+		CameraShake.add(get_viewport().get_camera_3d(), here, 1.3))
 	tween.tween_interval(0.25)
 	tween.tween_callback(_roar)
+
+
+## Свободное место перед воротами. Рядом бывают скалы и дома: босс, поставленный внутрь,
+## оказывался на крыше и «летал» над землёй.
+func _find_exit(from: Vector3, out: Vector3, wish: Vector3) -> Vector3:
+	var map: RID = get_world_3d().navigation_map
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var side: Vector3 = out.cross(Vector3.UP)
+	var size: float = maxf(giant, 1.0)
+	var places: Array[Vector3] = [wish]
+	for step: Vector2 in EXITS:
+		places.append(from + (out * step.x + side * step.y) * size)
+	# Сначала с запасом на плечи, потом хотя бы чтобы стоять.
+	for room: float in [1.9 * size, 1.0 * size]:
+		var ball := SphereShape3D.new()
+		ball.radius = room
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = ball
+		query.collision_mask = 1 | 32
+		for place: Vector3 in places:
+			var ground: Vector3 = NavigationServer3D.map_get_closest_point(map, place)
+			if absf(ground.y - from.y) > 1.0 or Vector2(ground.x - place.x, ground.z - place.z).length() > 0.8:
+				continue
+			query.transform.origin = ground + Vector3.UP * (room + 0.6)
+			if not space.intersect_shape(query, 1).is_empty():
+				continue
+			var is_taken: bool = get_tree().get_nodes_in_group("enemies").any(func(other: Node) -> bool:
+				return other is Boss and other != self and other.global_position.distance_to(ground) < 5.0 * size)
+			if not is_taken:
+				return Vector3(ground.x, wish.y, ground.z)
+	return wish
 
 
 ## Титан падает с орбиты: столб света, огненный след, удар и волна по земле.
