@@ -26,6 +26,8 @@ const PRICES: Dictionary[String, Array] = {
 	"jetpack": [280, 360, 480, 640],
 }
 const CORE_PRICE: int = 100
+## Ещё один аварийный купол базы на эту волну.
+const STAND_PRICE: int = 3000
 ## Ядерный заряд: один бросок. Покупать можно сколько угодно раз.
 const NUKE_PRICE: int = 400
 const CORE_REPAIR: int = 30
@@ -71,6 +73,8 @@ static func get_key(weapon: int) -> String:
 static func get_price(item: String, owned: int) -> int:
 	if item == "core":
 		return CORE_PRICE
+	if item == "stand":
+		return STAND_PRICE
 	if item == "nuke":
 		return NUKE_PRICE
 	if item in CoreGuard.PRICES:

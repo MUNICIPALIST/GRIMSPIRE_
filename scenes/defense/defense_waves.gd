@@ -425,6 +425,8 @@ func _ready() -> void:
 		core.health.died.connect(func() -> void: _finish(Outcome.DEFEAT))
 		core.health.changed.connect(_send_health.bind(0))
 		core.health.changed.connect(_note_core)
+		# Пока держится аварийный купол, башни стреляют быстрее: это шанс отбиться.
+		core.guard.stood.connect(func() -> void: power_time = maxf(power_time, CoreGuard.STAND_TIME))
 	var hero: Player = Player.find_local(get_tree())
 	if hero:
 		watch(hero)
@@ -787,6 +789,11 @@ func _open_next_portals() -> void:
 	open_portals = bits
 
 
+## Новая волна сама вернёт базе купол: в передышке его не продаём.
+func will_refill_stand() -> bool:
+	return is_preparing() and _rest.is_empty()
+
+
 func _note_core(current: int, _maximum: int) -> void:
 	if _core_seen > current:
 		_core_hurt += _core_seen - current
@@ -862,6 +869,7 @@ func _start_next_wave() -> void:
 	var is_resumed: bool = not _rest.is_empty()
 	if not is_resumed:
 		_update_threat()
+		core.guard.refill_stand.rpc()
 	var groups: Array = _group_rest() if is_resumed else _group_wave(_read_wave(", ".join(_get_parts(wave)), wave + 1), wave + 1)
 	wave += 1
 	var surges: Array[Array] = _split_surges(groups)
@@ -2245,6 +2253,8 @@ func _ask_buy(item: String) -> void:
 		count = home.guard.levels[item]
 	var price: int = HeroGear.get_price(item, count)
 	var is_useless: bool = item == "core" and home.health.current >= home.health.maximum
+	if item == "stand":
+		is_useless = home.guard.stand_ready or not CoreGuard.has_stand() or will_refill_stand()
 	# Бронепоезд есть только там, где есть эстакада и одна команда.
 	if item.begins_with("train") and ArmoredTrain.find(get_tree()) == null:
 		price = -1
@@ -2268,6 +2278,8 @@ func _ask_buy(item: String) -> void:
 	match item:
 		"core":
 			home.health.current = mini(home.health.current + maxi(HeroGear.CORE_REPAIR, ceili(home.health.maximum * HeroGear.CORE_REPAIR_SHARE)), home.health.maximum)
+		"stand":
+			home.guard.refill_stand.rpc()
 		"armor":
 			hero.health.maximum += HeroGear.ARMOR_STEP
 			if hero.health.is_alive():

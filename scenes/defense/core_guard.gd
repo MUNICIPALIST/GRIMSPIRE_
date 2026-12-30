@@ -6,6 +6,8 @@ extends Node3D
 
 ## Изменилась ступень защиты или запас щита.
 signal changed
+## Включился аварийный купол.
+signal stood
 
 const PRICES: Dictionary[String, Array] = {
 	"shield": [150, 220, 320, 450, 620],
@@ -59,6 +61,14 @@ const PULSE_COOLDOWN: Array[float] = [0.0, 12.0, 8.0]
 const PULSE_RADIUS: float = 10.0
 ## Волна ждёт, пока кто-то подойдёт так близко к краю базы.
 const PULSE_TRIGGER: float = 2.5
+## «Последний рубеж»: на этой доле здоровья база один раз за волну сама закрывается куполом.
+## Без него она гибла за секунды после того, как лопнул щит, и ответить было нечем.
+const STAND_SHARE: float = 0.35
+const STAND_TIME: float = 12.0
+const STAND_RADIUS: float = 26.0
+const STAND_DAMAGE: int = 90
+const STAND_COLOR := Color(1.0, 0.38, 0.05)
+const ALARM: AudioStream = preload("res://assets/audio/alarm.wav")
 const ORBIT: float = 5.2
 const ORBIT_HEIGHT: float = 5.5
 const WAVE: PackedScene = preload("res://scenes/player/ability_wave.tscn")
@@ -69,6 +79,12 @@ var levels: Dictionary[String, int] = {
 	"ally_drone": 0, "ally_tank": 0, "ally_heli": 0, "ally_medic": 0, "ally_power": 0,
 }
 var dome: EnergyDome
+## Есть ли аварийный купол в запасе и сколько секунд ещё держится включённый.
+var stand_ready: bool = true
+var stand_left: float = 0.0
+## На каком здоровье он включится. База, начавшая волну побитой, не тратит его на первый же укус.
+var _stand_line: int = -1
+var _stand_dome: EnergyDome
 
 ## Дальше от середины, чем стены базы: база растёт, и защита вместе с ней.
 var _orbit: float = ORBIT
@@ -108,10 +124,90 @@ static func get_price(item: String, owned: int) -> int:
 
 ## Щит принимает удар на себя. Возвращает урон, который дошёл до базы.
 func absorb(amount: int) -> int:
+	if stand_left > 0.0:
+		return 0
 	return dome.absorb(amount) if dome.is_up() else amount
 
 
+## Удар опускает базу ниже черты: включаем аварийный купол, и дальше черты удар не проходит.
+func brace(amount: int) -> int:
+	var line: int = ceili(_core.health.maximum * STAND_SHARE)
+	if _stand_line >= 0:
+		line = mini(line, _stand_line)
+	if amount <= 0 or not stand_ready or not has_stand() or _core.health.current - amount > line:
+		return amount
+	_start_stand.rpc()
+	return clampi(_core.health.current - line, 0, amount)
+
+
+## В «базах» купола нет: там две стороны, и каждая спасалась бы за счёт другой.
+static func has_stand() -> bool:
+	return not Network.is_bases
+
+
+@rpc("authority", "call_local", "reliable")
+func _start_stand() -> void:
+	stand_ready = false
+	stand_left = STAND_TIME
+	_raise_stand()
+	for robot: Robot in _find_foes(STAND_RADIUS):
+		robot.chill(0.4, 5.0)
+		if Network.is_host():
+			robot.knock_back(global_position)
+			Robot.hurt_from(Robot.Hurt.BASE, robot, STAND_DAMAGE)
+	stood.emit()
+	changed.emit()
+	if Network.mode == Network.Mode.SERVER:
+		return
+	var wave: AbilityWave = WAVE.instantiate()
+	add_child(wave)
+	wave.play(global_position, STAND_COLOR, STAND_RADIUS)
+	CameraShake.add(get_viewport().get_camera_3d(), global_position, 0.9)
+	var alarm := AudioStreamPlayer.new()
+	alarm.stream = ALARM
+	alarm.bus = &"SFX"
+	alarm.volume_db = -12.0
+	alarm.finished.connect(alarm.queue_free)
+	add_child(alarm)
+	alarm.play()
+	get_tree().call_group("hud", "show_big", "ПОСЛЕДНИЙ РУБЕЖ! Купол держится 12 секунд")
+
+
+## Купол снова в запасе: новая волна или покупка.
+@rpc("authority", "call_local", "reliable")
+func refill_stand() -> void:
+	stand_ready = true
+	_stand_line = ceili(_core.health.current * 0.5)
+	changed.emit()
+
+
+## Новый бой: прежний купол гаснет у всех.
+@rpc("authority", "call_local", "reliable")
+func _reset_stand() -> void:
+	stand_left = 0.0
+	if is_instance_valid(_stand_dome):
+		_stand_dome.queue_free()
+	refill_stand()
+	_stand_line = -1
+
+
+## Сам купол, на столько секунд, сколько осталось: вошедший посреди волны видит его тоже.
+func _raise_stand() -> void:
+	if is_instance_valid(_stand_dome):
+		_stand_dome.queue_free()
+	_stand_dome = EnergyDome.new()
+	_stand_dome.name = "StandDome"
+	_stand_dome.team = _core.team
+	_stand_dome.color = STAND_COLOR
+	_stand_dome.life_time = stand_left
+	add_child(_stand_dome)
+	var edge: float = maxf(SHIELD_RADIUS, _core.radius + 4.0) + 1.5
+	_stand_dome.cover(edge, _core.town.get_top() + 1.5 if _core.town else edge)
+
+
 func get_shield_text() -> String:
+	if stand_left > 0.0:
+		return "     Купол: %d с" % ceili(stand_left)
 	return "     Щит: %d" % dome.power if levels.shield > 0 else ""
 
 
@@ -135,7 +231,7 @@ func set_level(item: String, level: int) -> void:
 
 ## Для новичка: ступени и запас щита.
 func describe() -> Array:
-	return [levels, dome.power]
+	return [levels, dome.power, stand_ready, stand_left]
 
 
 func restore(data: Array) -> void:
@@ -144,6 +240,15 @@ func restore(data: Array) -> void:
 		if levels.has(item):
 			set_level(item, clampi(int(saved[item]), 0, PRICES[item].size()))
 	dome.power = data[1]
+	stand_ready = data[2] if data.size() > 2 else true
+	var left: float = data[3] if data.size() > 3 else 0.0
+	if left > 0.0 and Network.is_online():
+		stand_left = left
+		# Размер базы приходит следом, купол ставим по нему.
+		_raise_stand.call_deferred()
+	elif left > 0.0:
+		# Вышли из боя посреди купола: он ещё не истрачен.
+		stand_ready = true
 	changed.emit()
 
 
@@ -165,6 +270,7 @@ static func upgrade_train(saved: Dictionary) -> Dictionary:
 func reset() -> void:
 	for item: String in levels:
 		set_level.rpc(item, 0)
+	_reset_stand.rpc()
 
 
 func _process(_delta: float) -> void:
@@ -176,6 +282,11 @@ func _process(_delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if stand_left > 0.0:
+		var second: int = ceili(stand_left)
+		stand_left = maxf(stand_left - delta, 0.0)
+		if ceili(stand_left) != second:
+			changed.emit()
 	if not Network.is_host():
 		return
 	_charge_shield(delta)

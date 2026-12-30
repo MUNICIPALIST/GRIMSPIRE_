@@ -16,7 +16,7 @@ const STAGE: PackedScene = preload("res://scenes/defense/model_stage.tscn")
 const HERO_MODEL: PackedScene = preload("res://assets/models/hero/hero.glb")
 const SKELETON: NodePath = ^"Robot_Skeleton/Skeleton3D"
 ## Порядок карточек в магазине.
-const ITEMS: Array[String] = ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "blade", "nuke", "jetpack", "armor", "speed", "regen", "shield", "guards", "wave", "train", "train_guns", "train_ring", "train_field", "train_lance", "train_shot", "core", "ally_drone", "ally_tank", "ally_heli", "ally_medic", "ally_power"] + VEHICLES
+const ITEMS: Array[String] = ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "blade", "nuke", "jetpack", "armor", "speed", "regen", "shield", "guards", "wave", "train", "train_guns", "train_ring", "train_field", "train_lance", "train_shot", "core", "stand", "ally_drone", "ally_tank", "ally_heli", "ally_medic", "ally_power"] + VEHICLES
 ## Техника: названия сцен из scenes/vehicles. Стоит в гараже, пока не купят.
 const VEHICLES: Array[String] = ["rover", "hoverbike", "tank", "artillery", "helicopter", "jet"]
 ## Разделы магазина: название и что в нём лежит. Пустой список — всё подряд.
@@ -24,7 +24,7 @@ const TABS: Array[Array] = [
 	["Всё", []],
 	["Оружие", ["shotgun", "storm", "needle", "pulse", "cannon", "thunder", "judge", "rocket", "hail", "blade", "nuke"]],
 	["Снаряжение", ["jetpack", "armor", "speed", "regen"]],
-	["База", ["shield", "guards", "wave", "train", "train_guns", "train_ring", "train_field", "train_lance", "train_shot", "core"]],
+	["База", ["shield", "guards", "wave", "train", "train_guns", "train_ring", "train_field", "train_lance", "train_shot", "core", "stand"]],
 	["Техника", VEHICLES],
 	["Отряд", ["ally_drone", "ally_tank", "ally_heli", "ally_medic", "ally_power"]],
 ]
@@ -37,7 +37,7 @@ const VEHICLE_HINTS: Dictionary[String, String] = {
 	"jet": "Самый быстрый: заход, залп ракет, уход. Появится на площадке у базы.",
 }
 const TITLES: Dictionary[String, String] = {
-	"armor": "Броня", "speed": "Ускоритель", "regen": "Саморемонт", "jetpack": "Джетпак", "nuke": "Ядерный заряд", "core": "Ремонт базы",
+	"armor": "Броня", "speed": "Ускоритель", "regen": "Саморемонт", "jetpack": "Джетпак", "nuke": "Ядерный заряд", "core": "Ремонт базы", "stand": "Запасной купол",
 }
 const HINTS: Dictionary[String, String] = {
 	"armor": "Каждая ступень: +5 здоровья. Герой носит её на себе.",
@@ -46,9 +46,10 @@ const HINTS: Dictionary[String, String] = {
 	"jetpack": "Держи пробел в воздухе — летишь. На земле топливо копится само. Каждая ступень: бак и тяга больше, потолок выше.",
 	"nuke": "Один бросок, клавиша N. Сносит дома, скалы и всех врагов в круге 18 метров. Между зарядами 25 секунд. Сам отойди подальше!",
 	"core": "Возвращает базе четверть здоровья.",
+	"stand": "Когда у базы остаётся треть здоровья, она сама закрывается куполом на 12 секунд, отбрасывает врагов и ускоряет башни. Один такой купол есть в каждой волне, а этот — ещё один, если первый уже сработал.",
 }
 ## Как лучше повернуть героя, чтобы покупку было видно.
-const HERO_YAWS: Dictionary[String, float] = {"armor": 0.35, "speed": 0.5, "regen": 2.6, "jetpack": 2.6, "core": 0.35}
+const HERO_YAWS: Dictionary[String, float] = {"armor": 0.35, "speed": 0.5, "regen": 2.6, "jetpack": 2.6, "core": 0.35, "stand": 0.35}
 
 var levels: Dictionary[String, int] = {"speed": 0, "armor": 0, "regen": 0, "jetpack": 0}
 
@@ -96,8 +97,8 @@ func _ready() -> void:
 		# Бронепоезд есть только на круглой карте обороны: там эстакада.
 		if item.begins_with("train") and (Network.is_bases or Network.is_dam):
 			continue
-		# Свой отряд — только в обороне: в «Базах» вместо него армия.
-		if item.begins_with("ally_") and Network.is_bases:
+		# Свой отряд и аварийный купол — только в обороне.
+		if (item.begins_with("ally_") or item == "stand") and Network.is_bases:
 			continue
 		if item not in VEHICLES:
 			_add_card(item)
@@ -452,6 +453,8 @@ func _create_model(item: String) -> Node3D:
 		return _copy_look(sample.get_node("Model"))
 	if item == "core":
 		return _create_core_model()
+	if item == "stand":
+		return TowerLook.create(5)
 	if item in CoreGuard.PRICES:
 		return _create_guard_model(item)
 	if item == "nuke":
@@ -677,6 +680,10 @@ func _update_shop() -> void:
 func _get_state(item: String) -> String:
 	if item == "core":
 		return "база цела" if waves.get_own_core().health.current >= waves.get_own_core().health.maximum else ""
+	if item == "stand":
+		if waves.get_own_core().guard.stand_ready:
+			return "есть в запасе"
+		return "вернётся с новой волной" if waves.will_refill_stand() else ""
 	if item in VEHICLES:
 		if _find_vehicle(item) == null:
 			return "на этой карте нет"

@@ -45,7 +45,7 @@ func take_robot_damage(amount: int) -> void:
 ## Сначала удар принимает щит, остальное достаётся самой постройке.
 func _lose(amount: int) -> void:
 	if guard:
-		amount = guard.absorb(amount)
+		amount = guard.brace(guard.absorb(amount))
 	if amount > 0:
 		health.take_damage(amount)
 
