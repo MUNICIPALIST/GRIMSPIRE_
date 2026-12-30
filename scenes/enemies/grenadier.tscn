@@ -18,13 +18,13 @@ radius = 0.4
 height = 1.85
 
 [sub_resource type="BoxShape3D" id="hit0"]
-size = Vector3(0.6, 0.75, 0.6)
+size = Vector3(0.63, 0.78, 0.63)
 
 [sub_resource type="BoxShape3D" id="hit1"]
 size = Vector3(0.5, 1, 0.45)
 
 [sub_resource type="BoxShape3D" id="hit2"]
-size = Vector3(0.34, 0.38, 0.38)
+size = Vector3(0.36, 0.4, 0.4)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_charge"]
 albedo_color = Color(0, 0, 0, 1)
@@ -66,8 +66,8 @@ role = 1
 aim_height = 1.25
 hunt_range = 60.0
 walk_clip_speed = 3.06
-head_point = Vector3(0, 1.74, -0.02)
-head_radius = 0.23
+head_point = Vector3(0, 1.82, -0.02)
+head_radius = 0.24
 limb_height = 0.85
 body_half_width = 0.4
 
@@ -99,7 +99,7 @@ script = ExtResource("5_hitbox")
 robot = NodePath("../..")
 
 [node name="Shape1" type="CollisionShape3D" parent="Visual/Hitbox"]
-position = Vector3(0, 1.32, 0.05)
+position = Vector3(0, 1.38, 0.05)
 shape = SubResource("hit0")
 
 [node name="Shape2" type="CollisionShape3D" parent="Visual/Hitbox"]
@@ -107,7 +107,7 @@ position = Vector3(0, 0.5, 0)
 shape = SubResource("hit1")
 
 [node name="Shape3" type="CollisionShape3D" parent="Visual/Hitbox"]
-position = Vector3(0, 1.73, 0)
+position = Vector3(0, 1.81, 0)
 shape = SubResource("hit2")
 
 [node name="Muzzle" type="Marker3D" parent="Visual"]

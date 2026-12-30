@@ -624,7 +624,9 @@ func _get_solid(mesh: Mesh) -> Shape3D:
 		# Листва не держит: берём только ствол, камень и прочее твёрдое.
 		var faces := PackedVector3Array()
 		for i in mesh.get_surface_count():
-			if String(mesh.surface_get_material(i).get_meta("kind", "")) in SOFT:
+			# «Тостер» меняет скалы на гранёные камни, у которых своего материала нет.
+			var look: Material = mesh.surface_get_material(i)
+			if look and String(look.get_meta("kind", "")) in SOFT:
 				continue
 			var arrays: Array = mesh.surface_get_arrays(i)
 			for index: int in arrays[Mesh.ARRAY_INDEX]:

@@ -22,6 +22,16 @@ enum Role { RIFLE, GRENADIER, SHIELD, HEAVY }
 
 ## Какая деталь модели у какой роли.
 const PARTS: Dictionary[String, Array] = {"Rifle": [Role.RIFLE, Role.SHIELD], "Launcher": [Role.GRENADIER], "Minigun": [Role.HEAVY], "Shield": [Role.SHIELD]}
+## Навесная броня у каждой роли своя: по силуэту видно, кто идёт. Лепит deploy/soldiers/soldiers.py.
+const KIT: String = "res://assets/models/monsters/squad_kit.glb"
+const KIT_NAMES: Array[String] = ["Rifle", "Launcher", "Shield", "Minigun"]
+const KIT_JOINTS: Array[String] = ["Hips", "Torso", "Head", "ArmL", "ArmR", "ThighL", "ThighR", "ShinL", "ShinR", "Shield"]
+## Во столько раз модель солдата мельче своего настоящего роста: детали слеплены в метрах.
+const KIT_SCALE: float = 3.35
+## Краски брони по ролям: основная и пятна.
+const KIT_PAINTS: Array[Array] = [
+	[Color(0.37, 0.38, 0.35), Color(0.16, 0.17, 0.165)], [Color(0.24, 0.265, 0.16), Color(0.1, 0.11, 0.075)],
+	[Color(0.19, 0.225, 0.28), Color(0.08, 0.09, 0.115)], [Color(0.225, 0.165, 0.14), Color(0.1, 0.088, 0.085)]]
 const RUN_FACTOR: float = 1.25
 ## Щит держит такую долю здоровья бойца, пока не разлетится.
 const SHIELD_TOUGHNESS: float = 1.4
@@ -30,6 +40,10 @@ const GRENADE_MIN: float = 8.0
 const GRENADE_TIME: float = 1.35
 const GRENADE_RADIUS: float = 3.4
 const TRIES: int = 9
+
+static var _kit: PackedScene
+static var _plates: Dictionary[Role, ShaderMaterial] = {}
+static var _paints: Dictionary[String, Material] = {}
 
 var squad: Squad
 var duty: Squad.Duty = Squad.Duty.MARCH
@@ -58,6 +72,71 @@ func _dress(model: Node3D) -> void:
 		var node: Node3D = model.find_child(part, true, false)
 		if node:
 			node.visible = role in PARTS[part]
+	_add_armor(model)
+
+
+## Точки брони даны от ступней солдата, поэтому место сустава вычитается.
+func _add_armor(model: Node3D) -> void:
+	# Набор держим в памяти: солдаты выходят отрядами, и читать его каждый раз с диска — рывок.
+	if _kit == null:
+		_kit = load(KIT)
+	var box: Node = _kit.instantiate()
+	for joint: String in KIT_JOINTS:
+		var source := box.get_node_or_null("%s_%s" % [KIT_NAMES[role], joint]) as MeshInstance3D
+		var holder: Node3D = model.find_child(joint, true, false)
+		if source == null or holder == null:
+			continue
+		var place := Vector3.ZERO
+		var node: Node3D = holder
+		while node != model:
+			place += node.position
+			node = node.get_parent()
+		var part := MeshInstance3D.new()
+		part.name = "Armor" + joint
+		part.mesh = source.mesh
+		part.scale = Vector3.ONE / KIT_SCALE
+		part.position = -place
+		for i in part.mesh.get_surface_count():
+			var look: Material = part.mesh.surface_get_material(i)
+			var kind: String = look.resource_name if look else "plate"
+			part.set_surface_override_material(i, _get_plate(role) if kind == "plate" else Carrier._get_looks()[kind])
+		if joint not in ["Torso", "Head", "Shield"]:
+			# Издали поножей и наручей не разглядеть, а рисовать их дорого. Запас — для оптики.
+			part.visibility_range_end = 150.0
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(part)
+	box.free()
+
+
+static func _get_plate(kind: Role) -> ShaderMaterial:
+	if kind not in _plates:
+		var plate: ShaderMaterial = Carrier._get_looks()["plate"].duplicate()
+		plate.set_shader_parameter("paint", KIT_PAINTS[kind][0])
+		plate.set_shader_parameter("paint_b", KIT_PAINTS[kind][1])
+		plate.set_shader_parameter("splinter", 5.0)
+		plate.set_shader_parameter("share_c", 0.04)
+		plate.set_shader_parameter("panel", 9.0)
+		plate.set_shader_parameter("wear", 0.5)
+		_plates[kind] = plate
+	return _plates[kind]
+
+
+## Броня уже своего цвета, оттенок ей нужен только в «Базах»: там это цвет команды.
+## Краска одна на всех солдат одной роли, а не своя у каждого.
+func _paint_any(source: Material) -> Material:
+	if source is not ShaderMaterial:
+		return super(source)
+	var is_kit: bool = source in _plates.values() or source in Carrier._get_looks().values()
+	if is_kit and not Network.is_bases:
+		return source
+	var key: String = "%d %s" % [source.get_instance_id(), tint.to_html()]
+	if key not in _paints:
+		_paints[key] = super(source)
+		if source in _plates.values():
+			# Краска роли спорила бы с цветом команды: под ним лист светлый и серый.
+			_paints[key].set_shader_parameter("paint", Color(0.5, 0.51, 0.52))
+			_paints[key].set_shader_parameter("paint_b", Color(0.24, 0.245, 0.25))
+	return _paints[key]
 
 
 ## Кто появился один, прибивается к ближайшему отряду или начинает свой.
@@ -301,10 +380,11 @@ func _animate(_is_warning: bool) -> void:
 # --- Щит ---
 
 ## Щит — отдельное тело: попадание в него не считается попаданием в солдата.
+## Навесное, кроме шлема, пули не ловит: ранец закрывал бы голову от выстрела сзади.
 func get_solid_parts() -> Array[MeshInstance3D]:
 	if _solid_parts.is_empty():
 		var plate: Node = $Visual/Model.find_child("Shield", true, false)
-		_solid_parts = super().filter(func(part: Node) -> bool: return plate == null or not (part == plate or plate.is_ancestor_of(part)))
+		_solid_parts = super().filter(func(part: Node) -> bool: return (not part.name.begins_with("Armor") or part.name == "ArmorHead") and (plate == null or not (part == plate or plate.is_ancestor_of(part))))
 	return _solid_parts
 
 

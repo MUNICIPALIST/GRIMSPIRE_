@@ -8,3 +8,4 @@ addons/**/~*.dll
 
 # Большие файлы Blender
 /concepts/*.blend*
+__pycache__/

@@ -2,7 +2,7 @@
 export type Lang = 'en' | 'ru';
 
 /** Версия и размер на случай, если latest.json не ответит. Свежие числа страница берёт сама. */
-export const RELEASE = { version: '0.52.0', size: 690 };
+export const RELEASE = { version: '0.52.1', size: 690 };
 export const DOWNLOAD = '/GrimSpire.zip';
 /** Сборка для Mac с процессором Apple. Собирается отдельно: см. CLAUDE.md. */
 export const DOWNLOAD_MAC = '/GrimSpire-mac.zip';
@@ -64,7 +64,7 @@ const en = {
     list: {
       'titan-fight': 'Titan, phase one', 'dam-fight': 'On the canyon floor', 'forest-fight': 'Holding the road in the forest', helicopter: 'Helicopter over the volcano',
       command: 'Commander view', tower: 'Command tower, level five', 'alien-eyes': 'First person on the alien planet', titan: 'Titan arrives', tank: 'Tank on the military base',
-      menu: 'Choosing a fighter', 'desert-fight': 'Close combat in the desert', rocket: 'The rocket lifts off', reactor: 'Fusion reactor in the outer ring', dreadnought: 'The new Dreadnought', terminal: 'Spaceport terminal hall', factory: 'Assembly plant', research: 'The core of the research complex', 'space-outpost': 'A space outpost among giant mushrooms', 'alien-base': 'The base from above', flood: 'The floodgate is open', dam: 'The Dam from the cliffs',
+      menu: 'Choosing a fighter', 'desert-fight': 'Close combat in the desert', rocket: 'The rocket lifts off', reactor: 'Fusion reactor in the outer ring', dreadnought: 'The new Dreadnought', squad: 'Rifleman, grenadier, shield bearer, machine gunner', terminal: 'Spaceport terminal hall', factory: 'Assembly plant', research: 'The core of the research complex', 'space-outpost': 'A space outpost among giant mushrooms', 'alien-base': 'The base from above', flood: 'The floodgate is open', dam: 'The Dam from the cliffs',
     },
   },
   inside: {
@@ -86,6 +86,7 @@ const en = {
     get: 'Download {v}',
     older: 'Earlier versions',
     list: [
+      ['0.52.1', '30 Dec 2026', 'Four different soldiers', ['Enemy soldiers no longer look alike. The rifleman wears a peaked helmet and a radio pack, the grenadier a gas mask and a drum of grenades on his back, the shield bearer a crested knight helmet, the machine gunner heavy armour with an ammo belt running from the box to the gun.', 'The shield is new: ribbed plates, a viewing slit and a ram at the bottom.', 'Headshots on the grenadier and the machine gunner now match where the helmet really is.', 'Toaster mode: you no longer walk through rocks.']],
       ['0.52.0', '30 Dec 2026', 'Last stand', ['When the base drops to about a third of its health, it covers itself with an emergency dome for 12 seconds: no damage gets through, nearby enemies are thrown back and slowed, and the towers fire faster. Once per wave, in the defence and on the dam.', 'Already used it? A spare dome is on sale in the shop for 3000 credits.', 'Before, a rich base could stand untouched and then fall within seconds of its shield breaking.']],
       ['0.51.0', '30 Dec 2026', 'Enemy surges', ['From wave 5 the enemy comes in surges: a dense crowd, a short lull, then the next crowd. Before, enemies walked out one by one and a strong base shot each of them at the gate.', 'Slow enemies leave the gates first and fast ones follow, so the surge hits closer together. Bosses are spread between the surges.', 'Threat speeds up when nobody has scratched your base for several late waves, and drops just as fast after a hard one. There is no speed-up on Easy.', 'Lost a wave? Every retry of it is a little easier.', 'Joining a game in the middle of a boss fight now shows the boss health bar.', 'Repairing the core in the middle of a wave no longer makes a hard wave look like a clean one.']],
       ['0.50.1', '30 Dec 2026', 'Faster ground', ['Ground, rocks and metal are cheaper to draw: in the open a frame is about 5 to 15 percent faster and looks the same.', 'Ramps to the roofs are concrete now, without the squeezed wavy pattern on their sides.', 'Barrels, floor lamps and the frames of the enemy gates are solid now.', 'New menu backgrounds for the defence, the dam and the base battles.']],
@@ -220,7 +221,7 @@ const ru: typeof en = {
     list: {
       'titan-fight': 'Титан, первая фаза', 'dam-fight': 'На дне каньона', 'forest-fight': 'Держим дорогу в лесу', helicopter: 'Вертолёт над вулканом',
       command: 'Вид командира', tower: 'Командная вышка пятого уровня', 'alien-eyes': 'От первого лица на чужой планете', titan: 'Появление Титана', tank: 'Танк на военной базе',
-      menu: 'Выбор бойца', 'desert-fight': 'Ближний бой в пустыне', rocket: 'Ракета стартует', reactor: 'Термоядерный реактор во внешнем кольце', dreadnought: 'Новый Дредноут', terminal: 'Зал терминала космопорта', factory: 'Сборочный цех', research: 'Ядро исследовательского комплекса', 'space-outpost': 'Космический аванпост среди гигантских грибов', 'alien-base': 'База сверху', flood: 'Шлюз открыт', dam: 'Плотина со скал',
+      menu: 'Выбор бойца', 'desert-fight': 'Ближний бой в пустыне', rocket: 'Ракета стартует', reactor: 'Термоядерный реактор во внешнем кольце', dreadnought: 'Новый Дредноут', squad: 'Стрелок, гранатомётчик, щитоносец, пулемётчик', terminal: 'Зал терминала космопорта', factory: 'Сборочный цех', research: 'Ядро исследовательского комплекса', 'space-outpost': 'Космический аванпост среди гигантских грибов', 'alien-base': 'База сверху', flood: 'Шлюз открыт', dam: 'Плотина со скал',
     },
   },
   inside: {
@@ -242,6 +243,7 @@ const ru: typeof en = {
     get: 'Скачать {v}',
     older: 'Прошлые версии',
     list: [
+      ['0.52.1', '30 декабря 2026', 'Четыре разных солдата', ['Солдаты врага больше не на одно лицо. Стрелок в каске с козырьком и с рацией, гранатомётчик в противогазе и с барабаном гранат за спиной, щитоносец в рыцарском шлеме с гребнем, пулемётчик в тяжёлой броне, и лента идёт из короба прямо к пулемёту.', 'Щит новый: ребристые листы, смотровая щель и таран снизу.', 'Попадания в голову гранатомётчика и пулемётчика теперь совпадают с шлемом.', '«Тостер»: сквозь камни больше не пройти.']],
       ['0.52.0', '30 декабря 2026', 'Последний рубеж', ['Когда у базы остаётся около трети здоровья, она сама закрывается аварийным куполом на 12 секунд: урон не проходит, врагов рядом отбрасывает и замедляет, башни стреляют быстрее. Один раз за волну, в обороне и на «Плотине».', 'Уже сработал? Запасной купол продаётся в магазине за 3000 кредитов.', 'Раньше богатая база стояла нетронутой, а потом гибла за секунды после того, как лопнул щит.']],
       ['0.51.0', '30 декабря 2026', 'Валы врагов', ['С 5-й волны враги идут валами: плотная толпа, короткая передышка, следующая толпа. Раньше они выходили по одному, и сильная база расстреливала каждого у ворот.', 'Медленные выходят из ворот первыми, быстрые — следом, поэтому вал бьёт плотнее. Боссы распределены между валами.', '«Угроза» разгоняется, если поздние волны подряд никто не царапает базу, и так же быстро спадает после тяжёлой волны. На «Лёгкой» разгона нет.', 'Проиграли волну? Каждая новая попытка чуть легче.', 'Кто вошёл посреди боя с боссом, теперь видит полоску его здоровья.', 'Ремонт базы посреди боя больше не выдаёт тяжёлую волну за чистую.']],
       ['0.50.1', '30 декабря 2026', 'Быстрее на открытой местности', ['Земля, скалы и металл рисуются быстрее: на открытой местности кадр легче примерно на 5–15 %, а выглядит так же.', 'Въезды на крыши теперь бетонные, без сжатой волнистой сетки по бокам.', 'Бочки, напольные фонари и рамы вражеских ворот теперь твёрдые.', 'Новые фоны меню для обороны, плотины и боёв за базы.']],
