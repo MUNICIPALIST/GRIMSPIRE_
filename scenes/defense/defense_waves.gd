@@ -208,6 +208,23 @@ const LIVE_FLOOR: int = 60
 const SPEED_TOP: float = 1.2
 const VETERAN_WAVE: int = 10
 const VETERAN_HEALTH: float = 1.5
+## С этой волны враги выходят валами: плотной толпой, потом передышка, потом следующая толпа.
+## Поодиночке сильная оборона успевала убить каждого ещё у ворот.
+const SURGE_FROM: int = 5
+## Сколько групп в одном валу на волне SURGE_FROM и прибавка за волну. Валов не больше SURGE_COUNT:
+## большую волну команды делим на валы крупнее.
+const SURGE_SIZE: int = 24
+const SURGE_GROWTH: int = 3
+const SURGE_COUNT: int = 5
+## За сколько секунд выходит вал, самый частый выход, через сколько после медленных идут быстрые
+## и самая долгая передышка перед следующим валом.
+const SURGE_TIME: float = 9.0
+const SURGE_STEP: float = 0.12
+const SURGE_GAP: float = 6.0
+const SURGE_PAUSE: float = 10.0
+## Медленные выходят первыми, быстрые последними: так вал подходит к базе вместе.
+const SLOW: Array[String] = ["strider", "siege", "bastion", "wartank", "mirror", "carrier", "jammer", "charger", "oracle", "siphon", "surgeon", "mender"]
+const QUICK: Array[String] = ["swarmer", "spider", "drone", "wasp", "kite", "raider", "warjet", "interceptor", "gunship", "bomber", "phantom"]
 @export var start_credits: int = 250
 @export var credits_per_wave: int = 140
 ## Пауза между мобами, выходящими из ворот.
@@ -258,7 +275,24 @@ const THREAT_WEALTH: float = 0.35
 var threat: float = 1.0
 var _kill_income: int = 0
 var _form: float = 0.0
-var _wave_core: int = -1
+## Базу никто не царапает несколько волн подряд — «Угроза» разгоняется: шаг растёт, потолок поднимается
+## на ROOM_STEP за волну. Тяжёлая волна опускает его обратно. На «Лёгкой» этого нет.
+const ROOM_STEP: float = 0.2
+const ROOM_TOP: float = 1.6
+const CLEAN_STEP: float = 0.05
+const CLEAN_STEP_TOP: float = 0.3
+## Вниз «Угроза» идёт быстрее: команде, которую продавили, нужна помощь сразу.
+const EASE_STEP: float = 0.4
+## Боссы и гиганты растут только до этой «Угрозы», дальше прибывает толпа: иначе первый же
+## гигант сносил базу, которую до него никто не поцарапал.
+const THREAT_BOSS: float = 1.4
+var _clean: int = 0
+var _room: float = 0.0
+## Меряем ли эту волну и сколько здоровья база потеряла с её начала. Считаем сам урон:
+## ремонт посреди волны не должен выдавать тяжёлую волну за чистую.
+var _is_measured: bool = false
+var _core_seen: int = -1
+var _core_hurt: int = 0
 var _wave_deaths: int = 0
 ## Доля здоровья базы, потерянная за волну: меряем в её конце, до починки и улучшений.
 var _wave_lost: float = 0.0
@@ -390,6 +424,7 @@ func _ready() -> void:
 	if Network.is_host():
 		core.health.died.connect(func() -> void: _finish(Outcome.DEFEAT))
 		core.health.changed.connect(_send_health.bind(0))
+		core.health.changed.connect(_note_core)
 	var hero: Player = Player.find_local(get_tree())
 	if hero:
 		watch(hero)
@@ -630,7 +665,7 @@ func _scale_count(kind: String, count: int, number: int = 1) -> int:
 		return count + maxi(get_tree().get_nodes_in_group("player").size() - 1, 0)
 	var teammates: int = maxi(get_tree().get_nodes_in_group("player").size() - 1, 0)
 	# С каждой волной толпа больше: к 20-й волне — вдвое с лишним.
-	count = roundi(count * WaveTwist.get_value(twist, "count", 1.0) * (1.0 + count_growth * (number - 1)) * pow(threat, 0.4))
+	count = roundi(count * WaveTwist.get_value(twist, "count", 1.0) * (1.0 + count_growth * (number - 1)) * pow(threat, 0.6))
 	return maxi(roundi(count * Difficulty.get_value("count") * (1.0 + mobs_per_teammate * teammates)), 1)
 
 
@@ -752,20 +787,37 @@ func _open_next_portals() -> void:
 	open_portals = bits
 
 
+func _note_core(current: int, _maximum: int) -> void:
+	if _core_seen > current:
+		_core_hurt += _core_seen - current
+	_core_seen = current
+
+
 ## Считает угрозу на новую волну. Вложенное видно по доходу сверх убийств: от него же считаются
 ## очки прокачки, на него куплены башни, база и поезд. Прошлая волна без потерь добавляет, тяжёлая — снимает.
 func _update_threat() -> void:
 	if Network.is_bases or core == null:
 		return
 	var heroes: int = maxi(get_tree().get_nodes_in_group("player").size(), 1)
-	if _wave_core >= 0 and wave > 0:
+	var is_easy: bool = Difficulty.level < Difficulty.NORMAL
+	if _is_measured and wave > 0:
 		var lost: float = _wave_lost
 		if lost <= 0.02 and _wave_deaths == 0:
-			_form += 0.1
+			# Разгон начинается с поздних волн, а на «Лёгкой» его нет совсем.
+			_clean = 0 if is_easy or wave < THREAT_LATE - 1 else _clean + 1
+			_form += 0.1 * clampi(_clean, 1, 4)
+			if _clean > 1:
+				_room = minf(_room + ROOM_STEP, ROOM_TOP)
 		elif lost > 0.12 or _wave_deaths >= heroes * 2:
-			_form -= 0.15
-		_form = clampf(_form, -0.2, 0.3 + THREAT_GROWTH * maxi(wave - THREAT_LATE, 0))
-	_wave_core = core.health.current
+			_form -= 0.15 + minf(_room, ROOM_STEP)
+			_clean = 0
+			_room = maxf(_room - ROOM_STEP, 0.0)
+		else:
+			_clean = 0
+		_form = clampf(_form, -0.2, 0.2 if is_easy else 0.3 + THREAT_GROWTH * maxi(wave - THREAT_LATE, 0) + _room)
+	_is_measured = true
+	_core_seen = core.health.current
+	_core_hurt = 0
 	_wave_deaths = 0
 	_wave_lost = 0.0
 	# Вложенное — это потраченное: сколько пришло минус сколько лежит. Сравниваем с тем, что дают
@@ -774,11 +826,24 @@ func _update_threat() -> void:
 	var plain: float = maxf(_kill_income / (1.0 + _get_team_bonus("bounty", Team.BLUE)) + credits_per_wave * wave, 300.0)
 	var spent: float = maxf(start_credits + earned - credits, 0.0)
 	var extra: float = clampf(spent / plain - 1.0, 0.0, 1.5)
-	var top: float = THREAT_HIGH_EASY if Difficulty.level < Difficulty.NORMAL else THREAT_HIGH + THREAT_GROWTH * maxi(wave - THREAT_LATE, 0)
+	var top: float = THREAT_HIGH_EASY if is_easy else THREAT_HIGH + THREAT_GROWTH * maxi(wave - THREAT_LATE, 0) + _room
 	var before: float = threat
-	threat = move_toward(threat, clampf(1.0 + THREAT_WEALTH * extra + _form, THREAT_LOW, top), THREAT_STEP_LATE if wave >= THREAT_LATE else THREAT_STEP)
+	var step: float = THREAT_STEP
+	if wave >= THREAT_LATE:
+		step = minf(THREAT_STEP_LATE + CLEAN_STEP * _clean * float(_room > 0.0), CLEAN_STEP_TOP)
+	var goal: float = clampf(1.0 + THREAT_WEALTH * extra + _form, THREAT_LOW, top)
+	threat = move_toward(threat, goal, step if goal > threat else EASE_STEP)
 	if wave > 0 and absf(threat - before) > 0.005:
 		_tell_threat.rpc(roundi(threat * 100.0), threat > before)
+
+
+## Проиграли волну и пробуем снова: враг слабеет с каждой попыткой.
+func ease_threat(state: Dictionary) -> void:
+	state.threat = maxf(state.get("threat", 1.0) - 0.25, THREAT_LOW)
+	state.form = maxf(state.get("form", 0.0) - 0.3, -0.2)
+	state.room = maxf(state.get("room", 0.0) - ROOM_STEP, 0.0)
+	state.clean = 0
+	state.erase("lost")
 
 
 @rpc("authority", "call_local", "reliable")
@@ -799,6 +864,10 @@ func _start_next_wave() -> void:
 		_update_threat()
 	var groups: Array = _group_rest() if is_resumed else _group_wave(_read_wave(", ".join(_get_parts(wave)), wave + 1), wave + 1)
 	wave += 1
+	var surges: Array[Array] = _split_surges(groups)
+	groups = []
+	for surge: Array in surges:
+		groups.append_array(surge)
 	# Подкрепление вражеских аванпостов: строки [группа, место]. Выходит первым и входит в счёт волны.
 	var help: Array = _stir_posts(groups) if not is_resumed else []
 	_queue.clear()
@@ -828,8 +897,25 @@ func _start_next_wave() -> void:
 		_timer.tween_callback(_waiting.append.bind(row))
 		_timer.tween_interval(spawn_interval)
 	var boss_gate: int = 0
-	for group: Array in groups:
+	# Конец каждого вала, считая с начала волны.
+	var ends: Array[int] = []
+	for surge: Array in surges:
+		ends.append(surge.size() + (ends.back() if not ends.is_empty() else 0))
+	var step: float = spawn_interval
+	var pause: float = 0.0
+	if wave >= SURGE_FROM and not Network.is_bases:
+		var size: int = maxi(surges[0].size(), 1)
+		step = clampf(SURGE_TIME / size, SURGE_STEP, spawn_interval)
+		# Волна не должна тянуться дольше, чем если бы враги шли ровной цепочкой.
+		pause = clampf(size * (spawn_interval - step) - SURGE_GAP, 3.0, SURGE_PAUSE)
+	var last_gate: Marker3D = null
+	for i in groups.size():
+		var group: Array = groups[i]
 		var gate: Marker3D = gates.pick_random()
+		# Соседи по толпе не выходят из одних ворот подряд: иначе появятся друг в друге.
+		if gate == last_gate and gates.size() > 1:
+			gate = gates[(gates.find(gate) + 1) % gates.size()]
+		last_gate = gate
 		# Боссы расходятся по разным порталам: каждому свой.
 		if group[0][0] in BOSSES:
 			gate = gates[boss_gate % gates.size()]
@@ -840,7 +926,47 @@ func _start_next_wave() -> void:
 			if not far.is_empty():
 				gate = far[boss_gate % far.size()]
 		_timer.tween_callback(_waiting.append.bind([group, gate.global_position]))
-		_timer.tween_interval(spawn_interval)
+		_timer.tween_interval(step)
+		if pause <= 0.0 or i + 1 == groups.size():
+			continue
+		var number: int = ends.find(i + 1) + 2
+		if number > 1:
+			_timer.tween_interval(pause)
+			# Пустая группа — знак начала вала: новость выйдет, когда до него дойдёт очередь.
+			_timer.tween_callback(_waiting.append.bind([[], number, surges.size()]))
+		elif _get_turn(groups[i + 1][0][0]) == 3 and _get_turn(group[0][0]) < 3:
+			_timer.tween_interval(SURGE_GAP)
+
+
+## Делит волну на валы. Боссы остаются впереди, внутри вала медленные идут первыми.
+func _split_surges(groups: Array) -> Array[Array]:
+	if Network.is_bases or wave < SURGE_FROM or groups.is_empty():
+		return [groups]
+	var size: int = SURGE_SIZE + SURGE_GROWTH * (wave - SURGE_FROM)
+	var count: int = mini(ceili(float(groups.size()) / size), SURGE_COUNT)
+	size = ceili(float(groups.size()) / count)
+	var surges: Array[Array] = []
+	for i in count:
+		var surge: Array = groups.slice(i * size, (i + 1) * size)
+		var sorted: Array = []
+		for part in 4:
+			sorted.append_array(surge.filter(func(group: Array) -> bool: return _get_turn(group[0][0]) == part))
+		surges.append(sorted)
+	return surges
+
+
+func _get_turn(kind: String) -> int:
+	return 0 if kind in BOSSES else 1 if kind in SLOW else 3 if kind in QUICK else 2
+
+
+func _tell_surge(number: int, count: int) -> void:
+	if outcome == Outcome.NONE:
+		_show_surge.rpc(number, count)
+
+
+@rpc("authority", "call_local", "reliable")
+func _show_surge(number: int, count: int) -> void:
+	get_tree().call_group("hud", "show_news", tr("Вал %d из %d: враги идут толпой") % [number, count], Color(1.0, 0.55, 0.3))
 
 
 ## Кто с кем выходит: солдаты отрядом, остальные по одному.
@@ -876,6 +1002,10 @@ func _send_waiting() -> void:
 	if _waiting.is_empty() or not Network.is_host():
 		return
 	var group: Array = _waiting[0][0]
+	if group.is_empty():
+		_tell_surge(_waiting[0][1], _waiting[0][2])
+		_waiting.remove_at(0)
+		return
 	if group[0][0] not in BOSSES and get_tree().get_nodes_in_group("enemies").size() >= _live_limit:
 		return
 	_send_group(group, _waiting[0][1])
@@ -985,7 +1115,7 @@ func _send_robot(kind: String, point: Vector3) -> Robot:
 	var robot: Robot = _spawn_robot(point, SCENES[kind])
 	robot.goal = core
 	var crowd: float = 1.0 + health_per_teammate * maxi(get_tree().get_nodes_in_group("player").size() - 1, 0)
-	robot.health.maximum = maxi(roundi(robot.health.maximum * (1.0 + health_growth * (wave - 1)) * WaveTwist.get_value(twist, "health", 1.0) * crowd * pow(threat, 0.6)), 1)
+	robot.health.maximum = maxi(roundi(robot.health.maximum * (1.0 + health_growth * (wave - 1)) * WaveTwist.get_value(twist, "health", 1.0) * crowd * (pow(minf(threat, THREAT_BOSS), 0.6) if kind in BOSSES else pow(threat, 0.5))), 1)
 	robot.walk_speed *= WaveTwist.get_value(twist, "speed", 1.0) * minf(1.0 + speed_growth * maxi(wave - 1, 0), SPEED_TOP)
 	robot.damage = maxi(roundi(robot.damage * (1.0 + damage_growth * (wave - 1))), 1)
 	Difficulty.apply(robot)
@@ -1730,8 +1860,8 @@ func _on_robot_died() -> void:
 	if _robots_left <= 0:
 		return
 	if _robots_left == 1:
-		if core and _wave_core >= 0:
-			_wave_lost = float(_wave_core - core.health.current) / maxf(core.health.maximum, 1.0)
+		if core and _is_measured:
+			_wave_lost = float(_core_hurt) / maxf(core.health.maximum, 1.0)
 		credits += credits_per_wave
 		earned += credits_per_wave
 		while is_endless and waves.size() <= wave:
@@ -1785,7 +1915,10 @@ func stop_match() -> void:
 	threat = 1.0
 	_kill_income = 0
 	_form = 0.0
-	_wave_core = -1
+	_clean = 0
+	_room = 0.0
+	_is_measured = false
+	_core_hurt = 0
 	_wave_deaths = 0
 	fight_time = 0.0
 	next_wave_time = 0.0
@@ -1824,7 +1957,7 @@ func describe_battle() -> Dictionary:
 	var passed: int = wave if is_preparing() else wave - 1
 	return {
 		"kind": Network.get_kind(), "difficulty": Difficulty.level, "wave": passed, "rest": rest, "is_endless": is_endless,
-		"score": score, "credits": credits, "kills": kills, "hero_kills": hero_kills, "earned": earned, "fight_time": fight_time, "threat": threat, "kill_income": _kill_income, "form": _form, "lab": lab.describe() if lab else [-1, 0],
+		"score": score, "credits": credits, "kills": kills, "hero_kills": hero_kills, "earned": earned, "fight_time": fight_time, "threat": threat, "kill_income": _kill_income, "form": _form, "clean": _clean, "room": _room, "lost": _wave_lost, "deaths": _wave_deaths, "hurt": _core_hurt, "lab": lab.describe() if lab else [-1, 0],
 		"twist": twist, "portals": open_portals, "portal_order": _portal_order, "sites": _sites, "met": _met,
 		"strike_time": strike_times[0], "power_time": power_time, "ammo_time": ammo_time,
 		"core": [core.health.current, core.health.maximum], "guard": core.guard.describe(), "town": core.town.describe(),
@@ -1893,9 +2026,15 @@ func resume_battle(state: Dictionary) -> void:
 	threat = state.get("threat", 1.0)
 	_kill_income = state.get("kill_income", earned)
 	_form = state.get("form", 0.0)
+	_clean = state.get("clean", 0)
+	_room = state.get("room", 0.0)
 	if lab:
 		lab.restore(state.get("lab", [-1, 0]))
-	_wave_core = -1
+	_is_measured = state.has("lost")
+	_wave_lost = state.get("lost", 0.0)
+	_wave_deaths = state.get("deaths", 0)
+	_core_seen = core.health.current
+	_core_hurt = state.get("hurt", 0)
 	fight_time = state.fight_time
 	score = state.score
 	credits = state.credits

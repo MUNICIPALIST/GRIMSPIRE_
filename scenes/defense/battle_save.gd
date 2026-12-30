@@ -64,6 +64,7 @@ func retry() -> void:
 
 func _on_defeated() -> void:
 	if checkpoint:
+		_waves.ease_threat(checkpoint)
 		Saves.write(_id, checkpoint.duplicate())
 	else:
 		Saves.remove(_id)

@@ -762,7 +762,8 @@ func _update_labels() -> void:
 ## Показывает здоровье босса, пока он жив.
 func _watch_boss(boss: Boss) -> void:
 	_boss = boss
-	if mode == Mode.HERO and _hero.health.is_alive():
+	# Кто входит посреди боя, видит босса раньше, чем появится его герой.
+	if mode == Mode.HERO and _hero and _hero.health.is_alive():
 		BossIntro.start(boss, _hero)
 	%BossBar.max_value = boss.health.maximum
 	%BossBar.value = boss.health.current
