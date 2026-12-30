@@ -278,7 +278,7 @@ var _form: float = 0.0
 ## Базу никто не царапает несколько волн подряд — «Угроза» разгоняется: шаг растёт, потолок поднимается
 ## на ROOM_STEP за волну. Тяжёлая волна опускает его обратно. На «Лёгкой» этого нет.
 const ROOM_STEP: float = 0.2
-const ROOM_TOP: float = 1.6
+const ROOM_TOP: float = 1.0
 const CLEAN_STEP: float = 0.05
 const CLEAN_STEP_TOP: float = 0.3
 ## Вниз «Угроза» идёт быстрее: команде, которую продавили, нужна помощь сразу.
@@ -839,8 +839,8 @@ func _update_threat() -> void:
 
 ## Проиграли волну и пробуем снова: враг слабеет с каждой попыткой.
 func ease_threat(state: Dictionary) -> void:
-	state.threat = maxf(state.get("threat", 1.0) - 0.25, THREAT_LOW)
-	state.form = maxf(state.get("form", 0.0) - 0.3, -0.2)
+	state.threat = maxf(state.get("threat", 1.0) * 0.8, THREAT_LOW)
+	state.form = maxf(minf(state.get("form", 0.0), state.threat - 1.0) - 0.3, -0.2)
 	state.room = maxf(state.get("room", 0.0) - ROOM_STEP, 0.0)
 	state.clean = 0
 	state.erase("lost")
@@ -938,20 +938,26 @@ func _start_next_wave() -> void:
 			_timer.tween_interval(SURGE_GAP)
 
 
-## Делит волну на валы. Боссы остаются впереди, внутри вала медленные идут первыми.
+## Делит волну на валы. Боссы расходятся по валам поровну: все разом они сносили базу за секунды.
+## Внутри вала босс идёт первым, за ним медленные, быстрые последними.
 func _split_surges(groups: Array) -> Array[Array]:
 	if Network.is_bases or wave < SURGE_FROM or groups.is_empty():
 		return [groups]
 	var size: int = SURGE_SIZE + SURGE_GROWTH * (wave - SURGE_FROM)
 	var count: int = mini(ceili(float(groups.size()) / size), SURGE_COUNT)
-	size = ceili(float(groups.size()) / count)
+	var bosses: Array = groups.filter(func(group: Array) -> bool: return group[0][0] in BOSSES)
+	var others: Array = groups.filter(func(group: Array) -> bool: return group[0][0] not in BOSSES)
+	size = ceili(float(others.size()) / count)
 	var surges: Array[Array] = []
 	for i in count:
-		var surge: Array = groups.slice(i * size, (i + 1) * size)
-		var sorted: Array = []
-		for part in 4:
-			sorted.append_array(surge.filter(func(group: Array) -> bool: return _get_turn(group[0][0]) == part))
-		surges.append(sorted)
+		var surge: Array = []
+		for number in range(i, bosses.size(), count):
+			surge.append(bosses[number])
+		var part: Array = others.slice(i * size, (i + 1) * size)
+		for turn in [1, 2, 3]:
+			surge.append_array(part.filter(func(group: Array) -> bool: return _get_turn(group[0][0]) == turn))
+		if not surge.is_empty():
+			surges.append(surge)
 	return surges
 
 
