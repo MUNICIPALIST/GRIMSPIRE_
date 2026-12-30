@@ -69,9 +69,15 @@ void fragment() {
 	}
 	float bare = lane * 0.75 + (patches - 0.5) * 1.1 + 0.08;
 	// Снег держится в ямках бетона, а с бугорков его сдувает.
-	vec3 arh = texture(road_arh, p / 5.0).rgb;
 	// Кое-где плиту выломали: видна земля, по краям крошка. Вокруг базы и колец всё цело.
 	float lost = step(0.93, cell.x) * smoothstep(0.02, 0.3, rim - small * 0.35) * step(ring + 2.0, length(p));
+	float ready = bare + earth.a * 1.6 - lost * 0.6;
+	// Далеко от дороги бетон не читаем вовсе: его там не видно.
+	bool has_road = ready > 0.14;
+	vec3 arh = vec3(1.0, 0.7, mix(0.5, dust.a, soil));
+	if (has_road) {
+		arh = textureGrad(road_arh, p / 5.0, px / 5.0, py / 5.0).rgb;
+	}
 	float cast = bare + (arh.b - 0.5) * 0.16 + earth.a * 1.6 - (dust.a - 0.45) * 0.3 * soil - lost * 0.6;
 	float road = smoothstep(0.47, 0.53, cast);
 	// Тень под кромкой бетона: он лежит слоем, а не нарисован.
@@ -112,7 +118,7 @@ void fragment() {
 
 	// Колеи: машины ездят по дорогам от базы к воротам.
 	float rut = 0.0;
-	if (ring > 0.0) {
+	if (ring > 0.0 && dot(p, p) < road_end * road_end) {
 		float r0 = length(p);
 		float a0 = atan(p.y, p.x);
 		float across = (fract(a0 / 1.0471976) - 0.5) * 1.0471976 * r0 + sin(r0 * 0.21) * 0.35;
@@ -160,7 +166,7 @@ void fragment() {
 		float oil = textureGrad(noise_texture, p * 0.17 + 0.61, px * 0.17, py * 0.17).r;
 		asphalt *= mix(1.0, 0.5, smoothstep(0.62, 0.86, oil + (small - 0.5) * 0.12));
 	}
-	if (ring > 0.0) {
+	if (ring > 0.0 && road > 0.004) {
 		float r = length(p);
 		float angle = atan(p.y, p.x);
 		float worn = smoothstep(0.32, 0.5, small * 0.6 + arh.g * 0.4);
@@ -175,9 +181,20 @@ void fragment() {
 		asphalt = mix(asphalt, vec3(0.62, 0.64, 0.66), arrow * worn * 0.7);
 	}
 
-	ALBEDO = mix(snow, asphalt, road) * mix(crisp(road_albedo, p * 0.93, far * 1.3), 1.0, soil * (1.0 - road));
+	ALBEDO = mix(snow, asphalt, road) ;
+	float detail = 1.0 - soil * (1.0 - road);
+	if (detail > 0.01) {
+		vec2 fine = p * 0.93;
+		ALBEDO *= mix(1.0, crisp_grad(road_albedo, fine, px * 0.93, py * 0.93, far * 1.3), detail);
+	}
 	ALBEDO *= 1.0 - brink * 0.45;
-	vec3 normal = mix(mix(texture(snow_normal, p / 5.0).rgb, vec3(relief.xy, 1.0), soil), texture(road_normal, p / 5.0).rgb, road);
+	vec3 normal = vec3(relief.xy, 1.0);
+	if (soil < 0.99) {
+		normal = mix(textureGrad(snow_normal, p / 5.0, px / 5.0, py / 5.0).rgb, normal, soil);
+	}
+	if (road > 0.004) {
+		normal = mix(normal, textureGrad(road_normal, p / 5.0, px / 5.0, py / 5.0).rgb, road);
+	}
 	if (bald > 0.01) {
 		normal = mix(normal, textureGrad(road_normal, p / 2.7, px / 2.7, py / 2.7).rgb, bald);
 	}

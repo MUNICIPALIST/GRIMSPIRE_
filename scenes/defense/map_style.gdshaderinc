@@ -104,10 +104,8 @@ void rain_wet(vec3 point, float up, float outside, inout vec3 color, inout float
 
 // Мелкий рисунок вблизи: снимок ещё раз, но в несколько раз мельче. Без него
 // стена в метре от глаз выглядит размытой. away — расстояние до камеры.
-float crisp(sampler2D image, vec2 uv, float away) {
+float crisp_grad(sampler2D image, vec2 uv, vec2 dx, vec2 dy, float away) {
 	float near = 1.0 - smoothstep(6.0, 18.0, away);
-	vec2 dx = dFdx(uv);
-	vec2 dy = dFdy(uv);
 	if (near <= 0.0) {
 		return 1.0;
 	}
@@ -115,6 +113,10 @@ float crisp(sampler2D image, vec2 uv, float away) {
 	float sharp = dot(textureGrad(image, uv, dx, dy).rgb, weight);
 	float soft = dot(textureLod(image, uv, 7.0).rgb, weight);
 	return mix(1.0, clamp(sharp / max(soft, 0.02), 0.4, 1.8), near * 0.6);
+}
+
+float crisp(sampler2D image, vec2 uv, float away) {
+	return crisp_grad(image, uv, dFdx(uv), dFdy(uv), away);
 }
 
 float grain_noise(vec2 p) {
@@ -144,34 +146,38 @@ void style_soil(vec2 p, float part, out vec4 color, out vec4 relief) {
 	vec2 dy = dFdy(near);
 	vec2 wx = dFdx(wide);
 	vec2 wy = dFdy(wide);
-	vec4 one;
-	vec4 two;
-	vec4 slope;
-	vec4 turned;
-	if (part < 0.5) {
-		one = textureGrad(style_soil_a, near, dx, dy);
-		two = textureGrad(style_soil_a, wide, wx, wy);
-		slope = textureGrad(style_relief_a, near, dx, dy);
-		turned = textureGrad(style_relief_a, wide, wx, wy);
-	} else {
-		one = textureGrad(style_soil_b, near, dx, dy);
-		two = textureGrad(style_soil_b, wide, wx, wy);
-		slope = textureGrad(style_relief_b, near, dx, dy);
-		turned = textureGrad(style_relief_b, wide, wx, wy);
-	}
+	// Читаем только то, что видно: картинки грунта — самое дорогое в кадре.
+	bool is_new = part >= 0.5;
 	// Выше тот, у кого в этом месте камень или комок: стык идёт по ним.
-	float mask = grain_noise(p * 0.16) * 0.7 + grain_noise(p * 0.47 + 9.0) * 0.3;
-	float blend = smoothstep(-0.09, 0.09, (mask - 0.5) * 1.5 + (two.a - one.a) * 0.45);
-	vec2 back = turned.xy * 2.0 - 1.0;
-	turned.xy = vec2(back.x * 0.8 - back.y * 0.6, back.x * 0.6 + back.y * 0.8) * 0.5 + 0.5;
+	float mask = (grain_noise(p * 0.16) * 0.7 + grain_noise(p * 0.47 + 9.0) * 0.3 - 0.5) * 1.5;
+	vec4 one = vec4(0.0);
+	vec4 two = vec4(0.0);
+	if (mask < 0.36) {
+		one = is_new ? textureGrad(style_soil_b, near, dx, dy) : textureGrad(style_soil_a, near, dx, dy);
+	}
+	if (mask > -0.36) {
+		two = is_new ? textureGrad(style_soil_b, wide, wx, wy) : textureGrad(style_soil_a, wide, wx, wy);
+	}
+	float blend = mask >= 0.36 ? 1.0 : mask <= -0.36 ? 0.0 : smoothstep(-0.09, 0.09, mask + (two.a - one.a) * 0.45);
+	vec4 slope = vec4(0.5, 0.5, 0.9, 1.0);
+	vec4 turned = slope;
+	if (blend < 0.99) {
+		slope = is_new ? textureGrad(style_relief_b, near, dx, dy) : textureGrad(style_relief_a, near, dx, dy);
+	}
+	if (blend > 0.01) {
+		turned = is_new ? textureGrad(style_relief_b, wide, wx, wy) : textureGrad(style_relief_a, wide, wx, wy);
+		vec2 back = turned.xy * 2.0 - 1.0;
+		turned.xy = vec2(back.x * 0.8 - back.y * 0.6, back.x * 0.6 + back.y * 0.8) * 0.5 + 0.5;
+	}
 	color = mix(one, two, blend);
 	relief = mix(slope, turned, blend);
 }
 
 // То же для уступов скал: одного снимка хватает.
+vec3 style_ledge_grad(vec2 p, vec2 px, vec2 py, float part) {
+	return part < 0.5 ? textureGrad(style_soil_a, p / 4.0, px / 4.0, py / 4.0).rgb : textureGrad(style_soil_b, p / 4.0, px / 4.0, py / 4.0).rgb;
+}
+
 vec3 style_ledge(vec2 p, float part) {
-	vec2 uv = p / 4.0;
-	vec2 dx = dFdx(uv);
-	vec2 dy = dFdy(uv);
-	return part < 0.5 ? textureGrad(style_soil_a, uv, dx, dy).rgb : textureGrad(style_soil_b, uv, dx, dy).rgb;
+	return style_ledge_grad(p, dFdx(p), dFdy(p), part);
 }

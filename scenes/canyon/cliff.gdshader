@@ -30,21 +30,40 @@ void fragment() {
 	// Три стороны света: у каждой свой вес, стык короткий и потому незаметен.
 	vec3 weight = pow(abs(up), vec3(6.0));
 	weight /= weight.x + weight.y + weight.z;
+	// Сторону, которой почти не видно, не читаем: у большинства точек она одна.
+	weight = max(weight - 0.05, vec3(0.0));
+	weight /= weight.x + weight.y + weight.z;
 	vec3 p = world_point / detail_size;
-	vec3 fine = texture(detail_albedo, p.zy).rgb * weight.x + texture(detail_albedo, p.xz).rgb * weight.y + texture(detail_albedo, p.xy).rgb * weight.z;
-	vec3 arh = texture(detail_arh, p.zy).rgb * weight.x + texture(detail_arh, p.xz).rgb * weight.y + texture(detail_arh, p.xy).rgb * weight.z;
-	vec2 nx = texture(detail_normal, p.zy).xy * 2.0 - 1.0;
-	vec2 ny = texture(detail_normal, p.xz).xy * 2.0 - 1.0;
-	vec2 nz = texture(detail_normal, p.xy).xy * 2.0 - 1.0;
+	vec3 px = dFdx(p);
+	vec3 py = dFdy(p);
+	vec3 fine = vec3(0.0);
+	vec3 arh = vec3(0.0);
+	vec2 nx = vec2(0.0);
+	vec2 ny = vec2(0.0);
+	vec2 nz = vec2(0.0);
 	// Те же складки камня, но в пять раз крупнее: издали стена не гладкая.
-	vec3 far = p * 0.19;
-	vec2 bx = texture(detail_normal, far.zy).xy * 2.0 - 1.0;
-	vec2 by = texture(detail_normal, far.xz).xy * 2.0 - 1.0;
-	vec2 bz = texture(detail_normal, far.xy).xy * 2.0 - 1.0;
-	nx += bx * 1.3;
-	ny += by * 0.8;
-	nz += bz * 1.3;
-	float broad = texture(detail_arh, far.zy).b * weight.x + texture(detail_arh, far.xz).b * weight.y + texture(detail_arh, far.xy).b * weight.z;
+	float broad = 0.0;
+	if (weight.x > 0.0) {
+		fine += textureGrad(detail_albedo, p.zy, px.zy, py.zy).rgb * weight.x;
+		arh += textureGrad(detail_arh, p.zy, px.zy, py.zy).rgb * weight.x;
+		nx = textureGrad(detail_normal, p.zy, px.zy, py.zy).xy * 2.0 - 1.0;
+		nx += (textureGrad(detail_normal, p.zy * 0.19, px.zy * 0.19, py.zy * 0.19).xy * 2.0 - 1.0) * 1.3;
+		broad += textureGrad(detail_arh, p.zy * 0.19, px.zy * 0.19, py.zy * 0.19).b * weight.x;
+	}
+	if (weight.y > 0.0) {
+		fine += textureGrad(detail_albedo, p.xz, px.xz, py.xz).rgb * weight.y;
+		arh += textureGrad(detail_arh, p.xz, px.xz, py.xz).rgb * weight.y;
+		ny = textureGrad(detail_normal, p.xz, px.xz, py.xz).xy * 2.0 - 1.0;
+		ny += (textureGrad(detail_normal, p.xz * 0.19, px.xz * 0.19, py.xz * 0.19).xy * 2.0 - 1.0) * 0.8;
+		broad += textureGrad(detail_arh, p.xz * 0.19, px.xz * 0.19, py.xz * 0.19).b * weight.y;
+	}
+	if (weight.z > 0.0) {
+		fine += textureGrad(detail_albedo, p.xy, px.xy, py.xy).rgb * weight.z;
+		arh += textureGrad(detail_arh, p.xy, px.xy, py.xy).rgb * weight.z;
+		nz = textureGrad(detail_normal, p.xy, px.xy, py.xy).xy * 2.0 - 1.0;
+		nz += (textureGrad(detail_normal, p.xy * 0.19, px.xy * 0.19, py.xy * 0.19).xy * 2.0 - 1.0) * 1.3;
+		broad += textureGrad(detail_arh, p.xy * 0.19, px.xy * 0.19, py.xy * 0.19).b * weight.z;
+	}
 	float light = dot(fine, vec3(0.35, 0.5, 0.15));
 
 	// Камень: серый с оттенком стиля, крупные пятна выветривания, светлые рёбра.
@@ -68,9 +87,13 @@ void fragment() {
 	vec3 lumps = texture(snow_normal, world_point.xz * 0.21 + world_point.y * 0.07).xyz * 2.0 - 1.0;
 	float height = up.y + lumps.x * 0.5 + (arh.b - 0.5) * 0.4 - (1.0 - shade) * 0.15;
 	float cover = smoothstep(0.66, 0.82, height - (1.0 - style.a) * 0.75) * snow;
-	vec3 white = texture(snow_albedo, world_point.xz / 5.0).rgb * vec3(0.96, 1.02, 1.12) * style.rgb;
-	float own_soil = 1.0 - mix(style_extra_a.g, style_extra_b.g, part);
-	white = own_soil > 0.5 ? style_ledge(world_point.xz, part) : white;
+	vec3 white = vec3(0.0);
+	vec2 flat_x = dFdx(world_point.xz) / 5.0;
+	vec2 flat_y = dFdy(world_point.xz) / 5.0;
+	if (cover > 0.004) {
+		float own_soil = 1.0 - mix(style_extra_a.g, style_extra_b.g, part);
+		white = own_soil > 0.5 ? style_ledge_grad(world_point.xz, flat_x * 5.0, flat_y * 5.0, part) : textureGrad(snow_albedo, world_point.xz / 5.0, flat_x, flat_y).rgb * vec3(0.96, 1.02, 1.12) * style.rgb;
+	}
 	white *= 0.82 + 0.3 * light;
 
 	float rough = clamp(0.62 + arh.g * 0.35, 0.3, 1.0);

@@ -67,23 +67,40 @@ void fragment() {
 	float metallic = mix(metal, 0.85, chips * (1.0 - rust));
 
 	vec3 world_normal = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-	float uneven = texture(snow_normal, world_point.xz * 0.23 + world_point.y * 0.11).x;
-	float cap = smoothstep(0.62, 0.8, world_normal.y + (uneven - 0.5) * 0.7 - (1.0 - style.a) * 0.6);
+	vec2 flat_x = dFdx(world_point.xz);
+	vec2 flat_y = dFdy(world_point.xz);
+	// Насколько мелка картинка издали: без этого рисунок рябит.
+	float blur = log2(max(length(VERTEX), 1.0));
+	// Стены и верх вещей без снега дальше не считаем.
+	float cap = 0.0;
+	float facing = world_normal.y - (1.0 - style.a) * 0.6;
+	if (snow > 0.0 && facing > 0.25) {
+		float uneven = textureLod(snow_normal, world_point.xz * 0.23 + world_point.y * 0.11, blur - 2.0).x;
+		cap = smoothstep(0.62, 0.8, facing + (uneven - 0.5) * 0.7);
+	}
 	// Намело неровно: где-то по щиколотку, где-то ничего.
-	float bank = texture(mask_texture, (world_point.xz + world_point.zx * 0.31) * 0.13).b;
-	float crumbs = texture(snow_normal, vec2(world_point.x + world_point.z, world_point.y * 1.3) * 0.9).x;
-	float foot = smoothstep(0.05, -0.03, height - (bank - 0.38) * 0.42 + (crumbs - 0.5) * 0.09);
+	float foot = 0.0;
+	if (snow > 0.0 && height < 0.36 && style.a > 0.05) {
+		vec2 heap = (world_point.xz + world_point.zx * 0.31) * 0.13;
+		float bank = textureLod(mask_texture, heap, blur - 2.5).b;
+		float crumbs = textureLod(snow_normal, vec2(world_point.x + world_point.z, world_point.y * 1.3) * 0.9, blur).x;
+		foot = smoothstep(0.05, -0.03, height - (bank - 0.38) * 0.42 + (crumbs - 0.5) * 0.09);
+	}
 	float cover = max(cap, foot * 0.9 * smoothstep(0.05, 0.5, style.a)) * snow;
 
 	rain_wet(world_point, world_normal.y, 1.0, color, rough);
 	vec3 mound = vec3(0.8, 0.86, 0.95) * style.rgb;
 	if (cover > 0.01 && mix(style_extra_a.g, style_extra_b.g, part) < 0.5) {
-		mound = style_ledge(world_point.xz, part) * 0.9;
+		mound = style_ledge_grad(world_point.xz, flat_x, flat_y, part) * 0.9;
 	}
 	ALBEDO = mix(color, mound, cover);
 	ROUGHNESS = clamp(mix(rough, 0.8, cover), 0.05, 1.0);
 	METALLIC = metallic * (1.0 - cover);
 	SPECULAR = 0.45;
-	NORMAL_MAP = mix(texture(normal_texture, surface_uv).rgb, texture(snow_normal, world_point.xz * 0.4).rgb, cover);
+	vec3 bump = texture(normal_texture, surface_uv).rgb;
+	if (cover > 0.01) {
+		bump = mix(bump, textureGrad(snow_normal, world_point.xz * 0.4, flat_x * 0.4, flat_y * 0.4).rgb, cover);
+	}
+	NORMAL_MAP = bump;
 	NORMAL_MAP_DEPTH = 0.8;
 }
