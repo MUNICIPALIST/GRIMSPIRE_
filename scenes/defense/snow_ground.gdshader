@@ -78,6 +78,8 @@ void fragment() {
 	if (has_road) {
 		arh = textureGrad(road_arh, p / 5.0, px / 5.0, py / 5.0).rgb;
 	}
+	// Высота для луж под дождём: у дороги плавно переходит от грунта к бетону.
+	float pit = mix(mix(0.5, dust.a, soil), arh.b, smoothstep(0.14, 0.3, ready));
 	float cast = bare + (arh.b - 0.5) * 0.16 + earth.a * 1.6 - (dust.a - 0.45) * 0.3 * soil - lost * 0.6;
 	float road = smoothstep(0.47, 0.53, cast);
 	// Тень под кромкой бетона: он лежит слоем, а не нарисован.
@@ -215,7 +217,7 @@ void fragment() {
 	float close = 1.0 - smoothstep(14.0, 30.0, far);
 	float film = 0.0;
 	if (style_wet > 0.01) {
-		float low = middle * 0.7 + small * 0.2 + (0.5 - arh.b) * 0.22 + rut * 0.1 + joint * road * 0.05;
+		float low = middle * 0.7 + small * 0.2 + (0.5 - pit) * 0.22 + rut * 0.1 + joint * road * 0.05;
 		float edge = 0.62 - style_wet * 0.13;
 		float shape = smoothstep(edge, edge + 0.018, low);
 		ice = max(ice, shape * style_wet * (1.0 - sand));

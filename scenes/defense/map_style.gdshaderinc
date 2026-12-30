@@ -152,13 +152,13 @@ void style_soil(vec2 p, float part, out vec4 color, out vec4 relief) {
 	float mask = (grain_noise(p * 0.16) * 0.7 + grain_noise(p * 0.47 + 9.0) * 0.3 - 0.5) * 1.5;
 	vec4 one = vec4(0.0);
 	vec4 two = vec4(0.0);
-	if (mask < 0.36) {
+	if (mask < 0.54) {
 		one = is_new ? textureGrad(style_soil_b, near, dx, dy) : textureGrad(style_soil_a, near, dx, dy);
 	}
-	if (mask > -0.36) {
+	if (mask > -0.54) {
 		two = is_new ? textureGrad(style_soil_b, wide, wx, wy) : textureGrad(style_soil_a, wide, wx, wy);
 	}
-	float blend = mask >= 0.36 ? 1.0 : mask <= -0.36 ? 0.0 : smoothstep(-0.09, 0.09, mask + (two.a - one.a) * 0.45);
+	float blend = mask >= 0.54 ? 1.0 : mask <= -0.54 ? 0.0 : smoothstep(-0.09, 0.09, mask + (two.a - one.a) * 0.45);
 	vec4 slope = vec4(0.5, 0.5, 0.9, 1.0);
 	vec4 turned = slope;
 	if (blend < 0.99) {

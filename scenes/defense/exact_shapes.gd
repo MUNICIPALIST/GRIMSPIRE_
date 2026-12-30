@@ -10,6 +10,8 @@ const COARSE_LAYER: int = 32
 const WORLD_LAYER: int = 1
 ## Для каких вещей нужна точная форма: слово в названии блока.
 const KINDS: Array[String] = ["Ridge", "Watch", "Drill", "Dish", "Habitat", "Truck", "Train", "Container", "Box"]
+## Мелочь без своего короба: твёрдая только для героя.
+const SMALL: Array[String] = ["Box", "Barrel", "Gas", "Light"]
 const FORT: PackedScene = preload("res://assets/models/center_base/command.glb")
 
 static var _shapes: Dictionary[Mesh, Shape3D] = {}
@@ -37,11 +39,16 @@ static func fit(level: Node) -> void:
 	# Ящики без своего короба твёрдые только для героя (слой 5): врагам и карте проходов
 	# они не мешают, и на сервере, где моделей нет, всё так же.
 	for thing: Node in decor.get_children():
-		if thing is Node3D and "Box" in thing.name and not thing.has_meta("solid"):
+		if thing is Node3D and not thing is Light3D and not thing.has_meta("solid") and SMALL.any(func(word: String) -> bool: return word in thing.name):
 			thing.set_meta("solid", true)
 			for mesh: MeshInstance3D in ([thing] if thing is MeshInstance3D else []) + thing.find_children("*", "MeshInstance3D", true, false):
 				if mesh.mesh:
 					add_solid(mesh, 16)
+	# Рама ворот держит только героя: враги выходят сквозь неё свободно.
+	for portal: Node in level.get_tree().get_nodes_in_group("enemy_portals"):
+		for mesh: MeshInstance3D in portal.get_node("Model").find_children("*", "MeshInstance3D", true, false):
+			if mesh.name != "Field":
+				add_solid(mesh, 16)
 	var field: Node = level.get_node_or_null("Field")
 	for thing: Node in field.get_children() if field else []:
 		if thing is StaticBody3D and thing.has_node("Model"):

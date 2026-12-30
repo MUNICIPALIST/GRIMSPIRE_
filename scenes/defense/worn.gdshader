@@ -67,23 +67,23 @@ void fragment() {
 	float metallic = mix(metal, 0.85, chips * (1.0 - rust));
 
 	vec3 world_normal = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-	vec2 flat_x = dFdx(world_point.xz);
-	vec2 flat_y = dFdy(world_point.xz);
-	// Насколько мелка картинка издали: без этого рисунок рябит.
-	float blur = log2(max(length(VERTEX), 1.0));
+	vec3 step_x = dFdx(world_point);
+	vec3 step_y = dFdy(world_point);
+	vec2 flat_x = step_x.xz;
+	vec2 flat_y = step_y.xz;
 	// Стены и верх вещей без снега дальше не считаем.
 	float cap = 0.0;
 	float facing = world_normal.y - (1.0 - style.a) * 0.6;
 	if (snow > 0.0 && facing > 0.25) {
-		float uneven = textureLod(snow_normal, world_point.xz * 0.23 + world_point.y * 0.11, blur - 2.0).x;
+		float uneven = textureGrad(snow_normal, world_point.xz * 0.23 + world_point.y * 0.11, flat_x * 0.23 + step_x.y * 0.11, flat_y * 0.23 + step_y.y * 0.11).x;
 		cap = smoothstep(0.62, 0.8, facing + (uneven - 0.5) * 0.7);
 	}
 	// Намело неровно: где-то по щиколотку, где-то ничего.
 	float foot = 0.0;
 	if (snow > 0.0 && height < 0.36 && style.a > 0.05) {
 		vec2 heap = (world_point.xz + world_point.zx * 0.31) * 0.13;
-		float bank = textureLod(mask_texture, heap, blur - 2.5).b;
-		float crumbs = textureLod(snow_normal, vec2(world_point.x + world_point.z, world_point.y * 1.3) * 0.9, blur).x;
+		float bank = textureGrad(mask_texture, heap, (flat_x + flat_x.yx * 0.31) * 0.13, (flat_y + flat_y.yx * 0.31) * 0.13).b;
+		float crumbs = textureGrad(snow_normal, vec2(world_point.x + world_point.z, world_point.y * 1.3) * 0.9, vec2(step_x.x + step_x.z, step_x.y * 1.3) * 0.9, vec2(step_y.x + step_y.z, step_y.y * 1.3) * 0.9).x;
 		foot = smoothstep(0.05, -0.03, height - (bank - 0.38) * 0.42 + (crumbs - 0.5) * 0.09);
 	}
 	float cover = max(cap, foot * 0.9 * smoothstep(0.05, 0.5, style.a)) * snow;
