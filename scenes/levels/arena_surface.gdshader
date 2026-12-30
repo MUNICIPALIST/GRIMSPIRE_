@@ -24,14 +24,11 @@ void vertex() {
 		surface_uv = point.xz;
 		tangent = vec3(1.0, 0.0, 0.0);
 		binormal = vec3(0.0, 0.0, -1.0);
-	} else if (side.x > side.z) {
-		surface_uv = vec2(-point.z * sign(normal.x), -point.y);
-		tangent = vec3(0.0, 0.0, -sign(normal.x));
-		binormal = vec3(0.0, 1.0, 0.0);
 	} else {
-		surface_uv = vec2(point.x * sign(normal.z), -point.y);
-		tangent = vec3(sign(normal.z), 0.0, 0.0);
+		// Вдоль самой стены, как бы она ни была повёрнута: иначе рисунок сжимается волнами.
+		tangent = normalize(vec3(normal.z, 0.0, -normal.x));
 		binormal = vec3(0.0, 1.0, 0.0);
+		surface_uv = vec2(dot(point, tangent), -point.y);
 	}
 	mat3 to_local = inverse(mat3(MODEL_MATRIX));
 	TANGENT = normalize(to_local * tangent);

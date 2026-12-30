@@ -31,7 +31,6 @@
 [ext_resource type="PackedScene" path="res://assets/models/center_base/barricade.glb" id="e7"]
 [ext_resource type="PackedScene" path="res://assets/models/center_base/tower.glb" id="e8"]
 [ext_resource type="PackedScene" path="res://assets/models/snow_base/train.glb" id="e9"]
-[ext_resource type="Material" path="res://assets/models/arena/arena_deck.tres" id="e10"]
 [ext_resource type="Material" path="res://assets/models/snow_base/base_metal.tres" id="e11"]
 [ext_resource type="Material" path="res://assets/models/snow_base/blue_light.tres" id="e12"]
 [ext_resource type="ArrayMesh" path="res://assets/models/arena/box_red.res" id="e13"]
@@ -1199,7 +1198,7 @@ material_overlay = ExtResource("e4")
 use_collision = true
 polygon = PackedVector2Array(0, 0, 3.84, 1.2, 3.84, 0)
 depth = 4
-material = ExtResource("e10")
+material = ExtResource("e5")
 
 [node name="StationTerraceWall1" type="CSGBox3D" parent="Geometry"]
 position = Vector3(10.5, 1.65, -40.15)
@@ -1263,7 +1262,7 @@ material_overlay = ExtResource("e4")
 use_collision = true
 polygon = PackedVector2Array(0, 0, 6.4, 2.0, 6.4, 0)
 depth = 4
-material = ExtResource("e10")
+material = ExtResource("e5")
 
 [node name="IceTerraceWall1" type="CSGBox3D" parent="Geometry"]
 position = Vector3(37.423, 2.45, -9.482)
@@ -1295,7 +1294,7 @@ material_overlay = ExtResource("e4")
 use_collision = true
 polygon = PackedVector2Array(0, 0, 15, 5.02, 15, 0)
 depth = 3.2
-material = ExtResource("e10")
+material = ExtResource("e5")
 
 [node name="DepotContainerBody1" type="CSGBox3D" parent="Geometry"]
 visible = false
@@ -1352,7 +1351,7 @@ material_overlay = ExtResource("e4")
 use_collision = true
 polygon = PackedVector2Array(0, 0, 7.68, 2.4, 7.68, 0)
 depth = 4
-material = ExtResource("e10")
+material = ExtResource("e5")
 
 [node name="RigTerraceWall1" type="CSGBox3D" parent="Geometry"]
 position = Vector3(-10.5, 2.85, 36.15)
